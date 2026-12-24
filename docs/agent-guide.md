@@ -36,6 +36,10 @@ Passing tests does not mean it is good. For anything visible, build and look at 
 npx vite build && node scripts/play.mjs open "?scenario=sandbox" --name yourname -- wait 2 -- shot /absolute/path/a.png
 ```
 
-`scripts/play.mjs` keeps a browser open between commands (usage at the top of the file). Always pass `--name` with your own name, take screenshots into your scratch folder, open them with the Read tool, and look at them critically. Close the browser when done. Software rendering is slow here: never judge frame rate, track `window.__dc.stats()` (draw calls, triangles, step time).
+`scripts/play.mjs` keeps a browser open between commands (usage at the top of the file). Close it (`play.mjs close --name yourname`) as soon as you stop looking: each open browser draws in software and takes most of a processor core, which turns everybody's tests into timeouts. Always pass `--name` with your own name, take screenshots into your scratch folder, open them with the Read tool, and look at them critically. Close the browser when done. Software rendering is slow here: never judge frame rate, track `window.__dc.stats()` (draw calls, triangles, step time).
 
 URL parameters: `scenario`, `seed`, `speed`, `paused=1`, `view=table|bridge|window`, `layer`, `quality=low`, `skip=SECONDS` (jump ahead). In the page, `__dc.game` is the Game, `__dc.order({...})` gives an order, `__dc.skip(seconds)` advances time.
+
+## Ship positions
+
+Never write a ship coordinate as a number outside `src/sim/data/layout.ts`. Use `DECK`, `STRIP`, `CATS`, `LIFTS`, `ISLAND`, `HANGAR`, `spotDef(id)`, and `AIR.wires` for the wires. Copies drift apart: when the ship grew from 168 to 220 m, five copies of the wire positions disagreed with the simulation.

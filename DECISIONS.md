@@ -37,6 +37,15 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Fonts: B612 and B612 Mono (made for cockpit displays, Open Font License), Saira Stencil One for paint on the real deck.
 - No pointer lock on the bridge. The browser would take Escape, and the cursor is needed for the stations.
 
+## Flight
+
+- A cleared drone holds in the stack until about 25 s from the wire. Landers follow each other by 36 s.
+- Wave-offs and bolters go to the front of the stack and need a new clearance. Turning the ship 14 degrees while one is on final usually forces a wave-off, and the report says so.
+- Drones come home by themselves with 30 s of battery to spare and ask for the strip 30 s before the stack.
+- A launch or landing with more than 25 percent chance of a crash is refused, with an override in the refusal.
+- An open scout cannot use catapult 1 while a lifter stands on the pad. Narrow airframes can.
+- 90 degrees of turn takes about 60 s, 10 to 25 knots 72 s. From catapult to wire is about 3:24 in First watch, and never more than 60 s without something to see or hear. `scripts/sortie.ts` checks that.
+
 ## Longer ship (owner's request, 24 December)
 
 - *DCV Halcyon* went from 168 to 220 m with the same 54 m beam, 4.1 to 1. Rearranged, not scaled: aircraft, island, lifts and catapult width keep their size.
