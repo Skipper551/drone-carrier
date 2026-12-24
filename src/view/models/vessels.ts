@@ -6,7 +6,7 @@ import { Mesher, type Paint } from './mesher.ts';
 type V3 = [number, number, number];
 const RUST: Paint = { color: 0x6b3a2c, rough: 0.85 }, WHITE: Paint = { color: 0xc3c6c1, rough: 0.7 }, GREY: Paint = { color: 0x5c666a, rough: 0.75 }, DARK: Paint = { color: 0x22282a, rough: 0.6 }, BLUE: Paint = { color: 0x2d4a5c, rough: 0.75 };
 function hull(m: Mesher, L: number, B: number, free: number, p: Paint, sheer = 1.4): void {
-  const rows: V3[][] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, x = -L / 2 + t * L, w = (B / 2) * (t > 0.7 ? Math.pow(1 - (t - 0.7) / 0.3, 0.6) : t < 0.08 ? 0.82 + t * 2.2 : 1) + 0.05, y = free * (1 + (t > 0.75 ? ((t - 0.75) / 0.25) ** 2 * sheer * 0.4 : 0)); rows.push([[x, y, -w], [x, y, w], [x + (t - 0.5) * 0.02 * L * 0, 0, w * 0.93], [x, -3, w * 0.8], [x, -3, -w * 0.8], [x, 0, -w * 0.93]]); }
+  const rows: V3[][] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, x = -L / 2 + t * L, w = (B / 2) * (t > 0.7 ? Math.pow(Math.max(0, 1 - (t - 0.7) / 0.3), 0.6) : t < 0.08 ? 0.82 + t * 2.2 : 1) + 0.05, y = free * (1 + (t > 0.75 ? ((t - 0.75) / 0.25) ** 2 * sheer * 0.4 : 0)); rows.push([[x, y, -w], [x, y, w], [x + (t - 0.5) * 0.02 * L * 0, 0, w * 0.93], [x, -3, w * 0.8], [x, -3, -w * 0.8], [x, 0, -w * 0.93]]); }
   m.paint(p).loft(rows);
 }
 const BUILD: Partial<Record<ActorKind, (m: Mesher) => void>> = {
