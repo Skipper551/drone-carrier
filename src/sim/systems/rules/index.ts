@@ -55,7 +55,7 @@ function pending(s: SimState, r: Rule, t: RuleTask, x: Subject): boolean {
   // Under the player's hand it waits. Once the player has decided where the drone goes, there is nothing left to do.
   if (d?.manual) { if (onBoard(d) && (m?.source.by === 'player' || d.plan.length || d.job)) return false; if (t.state === 'open') t.since = s.time; }
   if (t.state === 'kept') return s.time - t.since < RULES.stay; if (s.time - t.since < RULES.patience) return true;
-  if (t.why && !t.waiting && t.tries) report(s, 'warn', 'Rules', `${r.name}: gave up on ${x.name}. ${t.why.text}.`, { cause: byRule(r.id), ref: x.ref }); return false;
+  if (t.why && !t.waiting && t.tries) report(s, 'warn', 'Rules', `Gave up on ${x.name}. ${t.why.text}.`, { cause: byRule(r.id), ref: x.ref }); return false;
 }
 /** Let go of what a task keeps. A tow or a landing under way is finished all the same. */
 function drop(s: SimState, r: Rule, t: RuleTask, all = false): void { release(s, r, (h) => h.task === t.key && h.until === 'reason'); if (!all) { t.state = 'open'; t.act = null; } }
@@ -126,7 +126,7 @@ function tend(s: SimState, r: Rule, t: RuleTask, look: Look): void {
   if (t.waiting) { t.next = s.time + 1; return; }
   // Nothing worked. Try again, less and less often, and say so once.
   t.tries++; t.next = s.time + Math.min(RULES.retryMost, RULES.retry * (1 << Math.min(8, t.tries - 1)));
-  if (t.tries === RULES.sayAfter && why && tell(s, `rules:stuck:${r.id}:${why.code}`, RULES.quiet)) report(s, 'warn', 'Rules', `${r.name}: ${x.kind === 'ship' ? 'has to wait' : `nothing to be done for ${x.name} yet`}. ${why.text}.`, { cause: byRule(r.id), ref: x.ref });
+  if (t.tries === RULES.sayAfter && why && tell(s, `rules:stuck:${r.id}:${why.code}`, RULES.quiet)) report(s, 'warn', 'Rules', `${x.kind === 'ship' ? 'Has to wait' : `Nothing to be done for ${x.name} yet`}. ${why.text}.`, { cause: byRule(r.id), ref: x.ref });
 }
 
 /** Who above this rule, or which other task of the same rule, has it already and wants it otherwise. */
@@ -148,7 +148,7 @@ function lost(s: SimState, r: Rule, t: RuleTask, to: Rule, key: string): void {
 function clash(s: SimState, winner: Rule | 'player', loser: Rule, ref: Ref, text: string, say = false): void {
   const id = winner === 'player' ? winner : winner.id, same = s.clashes.find((c) => c.winner === id && c.loser === loser.id && c.ref.kind === ref.kind && c.ref.id === ref.id && s.time - c.t < RULES.quiet); if (same) { same.t = s.time; same.text = text; return; }
   s.clashes.push({ t: s.time, winner: id, loser: loser.id, ref, text }); if (s.clashes.length > RULES.clashes) s.clashes.shift(); emit(s, 'clash', refOf(loser));
-  if (say || (winner !== 'player' && tell(s, `rules:clash:${id}:${loser.id}`, RULES.quiet))) report(s, 'info', 'Rules', `${text}.`, { cause: winner === 'player' ? { by: 'player' } : byRule(winner.id), ref });
+  if (say || (winner !== 'player' && tell(s, `rules:clash:${id}:${loser.id}`, RULES.quiet))) report(s, 'info', 'Rules', `${text}.`, { ref });
 }
 /** What a key stands for, in words. */
 export function thing(s: SimState, key: string, start = false): { name: string; ref: Ref } {
@@ -165,15 +165,15 @@ export function thing(s: SimState, key: string, start = false): { name: string; 
 
 function ask(s: SimState, r: Rule, t: RuleTask, step: Step): void {
   if (s.ruleAsks.length >= RULES.asks) { t.waiting = true; t.why = reason('asks', 'Other questions are waiting for you first'); return; }
-  t.state = 'asked'; t.why = null; s.ruleAsks.push({ id: s.nextId++, rule: r.id, task: t.key, text: step.text, ref: step.ref, until: s.time + RULES.ask }); report(s, 'warn', 'Rules', `${r.name} asks: ${step.text}?`, { cause: byRule(r.id), ref: step.ref });
+  t.state = 'asked'; t.why = null; s.ruleAsks.push({ id: s.nextId++, rule: r.id, task: t.key, text: step.text, ref: step.ref, until: s.time + RULES.ask }); report(s, 'warn', 'Rules', `May I? ${step.text}.`, { cause: byRule(r.id), ref: step.ref });
 }
 /** Remember it, say so once with the name of the rule, and watch for rules running in circles. */
 function acted(s: SimState, r: Rule, x: Subject, step: Step, w: { key: string; value: string }, before: number): void {
   r.fired++; r.lastFired = s.time; s.ruleLog.push({ t: s.time, rule: r.id, key: w.key, value: w.value, on: x.key, text: step.text, ref: step.ref }); if (s.ruleLog.length > RULES.log) s.ruleLog.splice(0, s.ruleLog.length - RULES.log);
   emit(s, 'rule', refOf(r), { x: 0, y: 0, mag: step.tell === 'pause' ? 2 : step.tell ? 1 : 0.5 });
-  // The station that carries it out may have said so already. Then only the name of the rule is missing.
+  // The cause names the rule, every list of reports shows it. The station that carries it out may have said so already.
   const said = s.reports.findLast((p) => p.id >= before && p.cause?.by === 'rule' && p.cause.ruleId === r.id);
-  if (said) said.text += ` Rule: ${r.name}.`; else if (step.tell || tell(s, `rules:did:${r.id}:${step.text}`, RULES.quiet)) report(s, step.tell ? 'warn' : 'info', 'Rules', `${r.name}: ${step.text}.`, { cause: byRule(r.id), ref: step.ref });
+  if (!said && (step.tell || tell(s, `rules:did:${r.id}:${step.text}`, RULES.quiet))) report(s, step.tell ? 'warn' : 'info', 'Rules', `${step.text}.`, { cause: byRule(r.id), ref: step.ref });
   circles(s, r, x, w.key);
 }
 function circles(s: SimState, r: Rule, x: Subject, key: string): void {
@@ -188,5 +188,5 @@ function circles(s: SimState, r: Rule, x: Subject, key: string): void {
 /** A rule that goes round in circles stands down for a while, longer every time. */
 function rest(s: SimState, r: Rule, why: Reason): void {
   if (s.time - r.restUntil > RULES.restMost * 2) r.rests = 0; const sec = Math.min(RULES.restMost, RULES.rest * (r.rests + 1)); r.rests++; r.restUntil = s.time + sec; r.restWhy = why;
-  for (const t of r.tasks) drop(s, r, t); report(s, 'warn', 'Rules', `${why.text}. "${r.name}" stands down for ${sec} seconds.`, { cause: byRule(r.id), ref: refOf(r) });
+  for (const t of r.tasks) drop(s, r, t); report(s, 'warn', 'Rules', `${why.text}. "${r.name}" stands down for ${sec} seconds.`, { ref: refOf(r) });
 }

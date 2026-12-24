@@ -138,7 +138,7 @@ describe('actions, one by one', () => {
     const two = fire(c('team', { task: 'firefight', count: 2 })), sent = two.teams.filter((t) => t.task.kind === 'firefight'); expect(sent.length).toBe(2); expect(sent.every((t) => t.taskSource.by === 'rule')).toBe(true); const shut = fire(c('seal')), ds = shut.doors.filter((d) => d.id.split('-').includes('CAT')); expect(ds.length).toBeGreaterThan(0); expect(ds.every((d) => d.state === 'sealed' && d.cause?.by === 'rule')).toBe(true);
     const s = box(); s.doors.forEach((d) => { if (d.id.includes('CAT')) d.state = 'sealed'; }); s.comps.find((x) => x.id === 'CAT')!.fire = 0.4; add(s, def('crew', c('comp'), c('fire'), [], [c('open')])); look(s, 2); expect(s.doors.filter((d) => d.id.split('-').includes('CAT')).every((d) => d.state === 'open')).toBe(true);
   });
-  test('alarm and stopped clock are said once, and the game stops', () => { const g = new Game(); g.start(SCENARIOS.sandbox!, 1); g.order({ type: 'ruleAdd', def: def('Stop', SHIP, c('stripClear'), [], [c('pause')]) }); g.update(0.2); g.update(0.2); expect(g.paused).toBe(true); g.paused = false; for (let i = 0; i < 20; i++) g.update(0.2); expect(g.paused).toBe(false); expect(g.state.reports.filter((r) => r.text.startsWith('Stop:')).length).toBe(1); });
+  test('alarm and stopped clock are said once, and the game stops', () => { const g = new Game(); g.start(SCENARIOS.sandbox!, 1); g.order({ type: 'ruleAdd', def: def('Stop', SHIP, c('stripClear'), [], [c('pause')]) }); g.update(0.2); g.update(0.2); expect(g.paused).toBe(true); g.paused = false; for (let i = 0; i < 20; i++) g.update(0.2); expect(g.paused).toBe(false); expect(g.state.reports.filter((r) => r.text === 'Clock stopped. Look at the ship.').length).toBe(1); });
 });
 
 describe('who has the say', () => {
@@ -179,7 +179,7 @@ describe('who has the say', () => {
 describe('when rules go wrong', () => {
   const said = (s: SimState, re: RegExp): number => s.reports.filter((r) => re.test(r.text)).length;
   test('a refused rule says why, tries less and less often, and does not flood the radio', () => {
-    const s = box(); add(s, def('No room', c('tail', { tail: 'N-07' }), c('batteryAbove', { value: 0 }), [], [c('spot', { spot: 'H5' })])); look(s, 1200); const t = s.rules[0]!.tasks[0]!; expect(t.tries).toBeGreaterThan(5); expect(t.tries).toBeLessThan(40); expect(now(s, 'No room')).toMatchObject({ mood: 'refused', why: { code: 'occupied' } }); expect(now(s, 'No room').line).toContain('S-01 is on H5'); expect(said(s, /No room/)).toBe(1);
+    const s = box(); add(s, def('No room', c('tail', { tail: 'N-07' }), c('batteryAbove', { value: 0 }), [], [c('spot', { spot: 'H5' })])); look(s, 1200); const t = s.rules[0]!.tasks[0]!; expect(t.tries).toBeGreaterThan(5); expect(t.tries).toBeLessThan(40); expect(now(s, 'No room')).toMatchObject({ mood: 'refused', why: { code: 'occupied' } }); expect(now(s, 'No room').line).toContain('S-01 is on H5'); expect(s.reports.filter((r) => r.cause?.by === 'rule' && r.cause.ruleId === s.rules[0]!.id).map((r) => r.text)).toEqual(['Nothing to be done for N-07 yet. S-01 is on H5.']);
   });
   test('two rules undoing each other: reported by name, the lower one stands down, the log stays quiet', () => {
     const s = box(), swap = (name: string, from: string, to: string): RuleDef => def(name, c('tail', { tail: 'N-07' }), c('batteryAbove', { value: 0 }), [c('zone', { zone: from })], [c('go', { group: to })]); add(s, swap('Up', 'plug', 'ready'), swap('Down', 'parked', 'deckCharger')); s.rules[1]!.ifs[0] = c('zone', { zone: 'plug' }, true); const N = tail(s, 'N-07');
@@ -229,7 +229,7 @@ describe('rules alone', () => {
   test('work a quiet deck for 20 minutes without losing anybody', () => {
     const p = playRules(SCENARIOS.sandbox!, 1, DECK_DRILL, 1200, (s) => { if (s.tick % 20 === 0) expect(checkInvariants(s)).toEqual([]); }); expect(p.lost).toEqual([]); expect(p.launches).toBeGreaterThan(8); expect(p.landings).toBeGreaterThan(6); expect(p.state.confidence).toBe(100); expect(p.state.reports.length).toBeLessThan(200);
     // The deck would tow them to a plug anyway. The rule still shows as the one that did it.
-    expect(p.fired['After landing, plug in']).toBe(p.landings); expect(p.state.reports.some((r) => /^After landing, plug in: N-\d\d to /.test(r.text) && r.cause?.by === 'rule')).toBe(true);
+    expect(p.fired['After landing, plug in']).toBe(p.landings); expect(p.state.reports.some((r) => /^N-\d\d to /.test(r.text) && r.cause?.by === 'rule' && r.cause.ruleId === p.state.rules.find((x) => x.name === 'After landing, plug in')!.id)).toBe(true);
     for (const r of p.state.reports) expect(r.text).not.toMatch(/undefined|NaN|\{/);
   }, 60000);
   test('bring the first watch home', () => { const p = playRules(SCENARIOS.firstWatch!, 1, RULES_ONLY, 1500); expect(p.lost).toEqual([]); expect(p.state.outcome?.won).toBe(true); }, 60000);
