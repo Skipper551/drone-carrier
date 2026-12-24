@@ -56,7 +56,7 @@ describe('a second team is a decision', () => {
 describe('the fleet remembers', () => {
   test('dead crew and lost rooms cost confidence that no success wins back, and the end says so', () => {
     const s = fresh(); for (const m of s.teams[0]!.members.slice(0, 3)) { m.state = 'dead'; m.left = null; m.care = 'team'; } s.stats['crewLost'] = 3; const c = room(s, 'WKS'); c.worst = c.health = 0; run(s, 2); const cost = DIRECTOR.confidence.crewDeath * 3 + DIRECTOR.confidence.roomLost; expect(s.confidence).toBeLessThanOrEqual(100 + cost);
-    s.confidence = 100; run(s, 1); expect(s.confidence).toBeLessThan(100 + DIRECTOR.scar * cost + 0.5); finish(s, true, 'The watch is over'); expect(s.outcome?.why.join(' ')).toMatch(/3 of the crew were killed, workshop lost \(-18\)/);
+    s.confidence = 100; run(s, 1); expect(s.confidence).toBeLessThan(100 + DIRECTOR.scar * cost + 0.5); finish(s, true, 'The watch is over'); expect(s.outcome?.why.join(' ')).toMatch(/3 of the crew were killed, workshop lost \(-19\)/);
   });
 });
 
