@@ -1,2 +1,3 @@
-import * as THREE from 'three';
-document.getElementById('app')!.textContent = 'Drone Carrier: hull laid down (three r' + THREE.REVISION + ')';
+import { startTableDev } from './view/table/dev.ts';
+
+startTableDev(document.getElementById('app')!);

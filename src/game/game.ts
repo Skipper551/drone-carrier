@@ -31,6 +31,8 @@ export class Game {
   /** Milliseconds per simulation step, smoothed. */
   stepMs = 0;
   private acc = 0;
+  /** The world before each order given in this pause, newest last. */
+  private past: { state: string; log: number; t: number }[] = [];
   /** Longest stretch of real time one frame may catch up. Raised in slow test browsers. */
   maxCatchUp = 0.25;
 
@@ -41,15 +43,30 @@ export class Game {
 
   /** Give an order as the player. Works while paused. */
   order(o: Order, at: Ref | null = null): OrderResult {
+    const before = this.paused ? JSON.stringify(this.state) : null, logged = this.log.length;
     const r = applyOrder(this.state, o, { by: 'player' });
+    if (before && r.ok) { this.past.push({ state: before, log: logged, t: performance.now() }); if (this.past.length > 40) this.past.shift(); }
     this.log.push({ tick: this.state.tick, order: JSON.parse(JSON.stringify(o)) as Order, ok: r.ok, code: r.ok ? null : r.reason.code });
     if (!r.ok) this.ui.refusal = { reason: r.reason, at: at ?? r.reason.refs[0] ?? null, t: performance.now() / 1000 };
     return r;
   }
 
+  /**
+   * Take back the last order given while paused. No time has passed since, so putting the old
+   * state back and forgetting the order leaves an honest replay log.
+   */
+  undo(): boolean {
+    if (!this.paused || !this.past.length) return false;
+    const last = this.past[this.past.length - 1]!; let to = last;
+    // One gesture can give two orders: they go together.
+    while (this.past.length && last.t - this.past[this.past.length - 1]!.t < 40) to = this.past.pop()!;
+    this.state = JSON.parse(to.state) as SimState; this.log.length = to.log; return true;
+  }
+
   /** Advance by real seconds. */
   update(dt: number): void {
     if (this.paused || this.state.outcome) return;
+    this.past.length = 0;
     this.acc += Math.min(dt, this.maxCatchUp) * this.speed;
     const t0 = performance.now(); let n = 0;
     while (this.acc >= DT) { step(this.state); this.acc -= DT; n++; }
