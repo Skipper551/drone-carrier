@@ -102,7 +102,7 @@ function droneActions(s: SimState, d: Drone): Action[] {
   }
   if (d.level === 0 && !cat) { const bay = freeSpots(s, d, 1)[0]; out.push({ id: 'below', label: 'Strike below to the hangar', orders: bay ? [{ type: 'move', drone: id, to: bay }] : [], ...(bay ? {} : { off: 'Hangar is full' }) }); }
   if (d.level === 1 && !move) { const up = freeSpots(s, d, 0)[0]; if (!a.big) out.push({ id: 'up', label: 'Bring up to the deck park', orders: up ? [{ type: 'move', drone: id, to: up }] : [], ...(up ? {} : { off: 'No free parking on deck' }) }); }
-  if (sp?.charger && d.battery < 0.995) { out.push({ id: 'charge', label: 'Charge', on: d.charge === 1, orders: [{ type: 'charge', drone: id, rate: d.charge === 1 ? 0 : 1 }] }, { id: 'fast', label: 'Charge fast', on: d.charge === 2, orders: [{ type: 'charge', drone: id, rate: d.charge === 2 ? 0 : 2 }] }); }
+  if (sp?.charger && d.battery < 0.995) { out.push({ id: 'charge', label: 'Charge', on: d.charge === 1, orders: d.charge === 1 ? [] : [{ type: 'charge', drone: id, rate: 1 }] }, { id: 'fast', label: 'Charge fast', on: d.charge === 2, orders: [{ type: 'charge', drone: id, rate: d.charge === 2 ? 1 : 2 }] }); if (d.charge) out.push({ id: 'unplug', label: 'Unplug', orders: [{ type: 'charge', drone: id, rate: 0 }] }); }
   else if (d.battery < 0.6 && sp && !cat) out.push({ id: 'charge', label: 'Charge', orders: [], off: 'No plug at this spot' });
   if (d.job) out.push({ id: 'cancelJob', label: 'Stop the work on it', orders: [{ type: 'cancelJob', drone: id }] });
   else {
