@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { Game } from '../../game/game.ts';
 import { DT } from '../../sim/index.ts';
-import { LIFTS } from '../../sim/data/layout.ts';
 import type { LiftId } from '../../sim/types.ts';
 import { lerp, placeShip, shipNow, type ShipNow } from '../app/frames.ts';
 import { HANGAR_DROP, LAYER_ISLAND } from '../bridge/plan.ts';
 import type { Frame, OutsideView } from '../contracts.ts';
 import { Atmos, buildSky } from './atmos.ts';
+import { Life } from './life.ts';
 import { Sea } from './sea.ts';
 import { buildShip, type ShipModel } from './shipmodel.ts';
 
@@ -18,11 +18,11 @@ export class Outside implements OutsideView {
   readonly scene = new THREE.Scene(); readonly atmos = new Atmos();
   /** Everything in ship axes hangs here: heading, pitch, roll and heave. */
   readonly ship = new THREE.Group(); readonly now: ShipNow = { x: 0, y: 0, heading: 0, speed: 0, yawRate: 0, roll: 0, pitch: 0, heave: 0 };
-  readonly model: ShipModel; readonly sea: Sea; readonly sun = new THREE.DirectionalLight(0xffffff, 3); private sky: THREE.Mesh; private hemi = new THREE.HemisphereLight(0xffffff, 0x223036, 1); private fog = new THREE.FogExp2(0x9aa4a8, 1e-4);
+  readonly model: ShipModel; readonly life: Life; readonly sea: Sea; readonly sun = new THREE.DirectionalLight(0xffffff, 3); private sky: THREE.Mesh; private hemi = new THREE.HemisphereLight(0xffffff, 0x223036, 1); private fog = new THREE.FogExp2(0x9aa4a8, 1e-4);
   private low: boolean;
 
   constructor(readonly game: Game, maxTex: number) {
-    this.low = game.settings.quality === 'low'; this.sky = buildSky(this.atmos); this.sea = new Sea(this.atmos); this.model = buildShip(this.low, maxTex); this.ship.add(this.model.group);
+    this.low = game.settings.quality === 'low'; this.sky = buildSky(this.atmos); this.sea = new Sea(this.atmos); this.model = buildShip(this.low, maxTex); this.life = new Life(this.model); this.ship.add(this.model.group, this.life.deck); this.scene.add(this.life.world);
     this.scene.add(this.sky, this.sea.mesh, this.ship, this.hemi, this.sun, this.sun.target); this.scene.fog = this.fog;
     const c = this.sun.shadow.camera; c.left = c.bottom = -96; c.right = c.top = 96; c.near = 10; c.far = 420; c.layers.enable(LAYER_ISLAND); this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.setQuality(this.low);
   }
@@ -40,6 +40,6 @@ export class Outside implements OutsideView {
     this.hemi.color.copy(A.zenith).lerp(A.horizon, 0.55); this.hemi.groundColor.copy(A.horizon).multiplyScalar(0.28); this.hemi.intensity = 3.4; this.fog.color.copy(A.horizon); this.fog.density = A.fogDensity * 0.85;
     const wet = Math.min(1, s.env.rain * 1.6); this.model.metal.u.uWet.value = wet; this.model.deckMaterial.roughness = lerp(0.93, 0.42, wet); this.model.deckMaterial.color.setScalar(lerp(1, 0.62, wet));
     for (const l of s.deck.lifts) this.model.lifts[l.id as LiftId].position.y = -lerp(l.ppos, l.pos, a) * HANGAR_DROP;
-    void LIFTS;
+    this.life.update(f, a, this.now, this.ship.matrixWorld, A);
   }
 }

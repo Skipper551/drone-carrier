@@ -44,8 +44,8 @@ function shell(m: Mesher): void {
   m.bar(at(plat[3]!, 0.004), at(plat[4]!, 0.004), 0.016, 4).bar(at(plat[0]!, 0.004), at(plat[5]!, 0.004), 0.016, 4);
   // Steps down on both sides.
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-    const y = -0.19 * (i + 1), x = s * (X + 0.13 + i * 0.26); m.paint(PAINT.deckPlate).at(x, y - 0.02, 1.35, () => m.box(0.27, 0.04, 1.1, 0.008)); m.paint(PAINT.nosing).at(x + s * 0.12, y + 0.002, 1.35, () => m.box(0.035, 0.006, 1.06));
-    m.paint(PAINT.wallLow).at(s * (X + 0.45), -0.45, 0.79, () => m.box(0.8, 0.6, 0.03)).at(s * (X + 0.45), -0.45, 1.91, () => m.box(0.8, 0.6, 0.03));
+    const y = -0.19 * (i + 1), x = s * (X + 0.13 + i * 0.26); m.paint(PAINT.deckPlate).at(x, y - 0.02, -0.12, () => m.box(0.27, 0.04, 1.1, 0.008)); m.paint(PAINT.nosing).at(x + s * 0.12, y + 0.002, -0.12, () => m.box(0.035, 0.006, 1.06));
+    m.paint(PAINT.wallLow).at(s * (X + 0.4), -0.5, 0.45, () => m.box(0.75, 0.5, 0.03)).at(s * (X + 0.4), -0.5, -0.69, () => m.box(0.75, 0.5, 0.03));
   }
   // Walls under the glass, window frames and mullions.
   const bot = glassLine(lean(R.pit) * 0.3);
@@ -96,12 +96,11 @@ function shell(m: Mesher): void {
   m.paint({ color: 0x8a4c22, rough: 0.9 }); for (let i = 0; i < 3; i++) m.at(3.15 + i * 0.34, 1.25, R.back - 0.1, () => m.box(0.28, 0.5, 0.16, 0.05));
 }
 
-/** Handrails along the platform edge. */
+/** Handrails along the platform edge, aft of the steps so they never cross the view of the deck. */
 function rails(m: Mesher): void {
   const X = ROOM.platform.x - 0.05, h = 0.92;
   for (const s of [-1, 1]) {
-    m.paint(PAINT.rail).pipe([[s * X, 0, -0.72], [s * X, h, -0.72], [s * X, h, 0.72], [s * X, 0, 0.72]], 0.019, 7); m.bar([s * X, 0.48, -0.72], [s * X, 0.48, 0.72], 0.012, 6); m.bar([s * X, 0, 0], [s * X, h, 0], 0.016, 6);
-    m.pipe([[s * X, 0, 1.98], [s * X, h, 1.98], [s * X, h, ROOM.back]], 0.019, 7); m.bar([s * X, 0.48, 1.98], [s * X, 0.48, ROOM.back], 0.012, 6);
+    m.paint(PAINT.rail).pipe([[s * X, 0, 0.62], [s * X, h, 0.62], [s * X, h, ROOM.back]], 0.019, 7); m.bar([s * X, 0.48, 0.62], [s * X, 0.48, ROOM.back], 0.012, 6); m.bar([s * X, 0, 1.7], [s * X, h, 1.7], 0.016, 6);
   }
 }
 

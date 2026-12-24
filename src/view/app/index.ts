@@ -55,9 +55,10 @@ export class App {
     const r = this.renderer; this.rig.update(0, this.W, this.H); this.outside.prepare(this.frame); this.outside.update(this.frame, this.far); this.bridge.update(this.frame); this.bridge.showRoom(true); this.eyes();
     r.setViewport(0, 0, 8, 8); this.far.layers.enable(LAYER_ISLAND); r.clear(); r.render(this.outside.scene, this.far); r.clearDepth(); r.render(this.bridge.scene, this.rig.camera); if (!this.orbit) this.far.layers.disable(LAYER_ISLAND); r.setViewport(0, 0, this.W, this.H);
   }
+  private pv = new THREE.Matrix4();
   /** Outside eye = ship attitude x room place x head. The room itself never moves. */
   private eyes(): void {
-    const c = this.rig.camera, f = this.far;
+    const c = this.rig.camera, f = this.far; this.bridge.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     if (this.orbit) { const t = this.params.look ?? 215, a = (t * Math.PI) / 180, d = Number(new URLSearchParams(location.search).get('dist') ?? 170), n = this.outside.now, hd = Math.PI / 2 - n.heading; f.position.set(Math.cos(hd - a) * d, 16 + d * 0.32, -Math.sin(hd - a) * d); f.up.set(0, 1, 0); f.lookAt(0, 14, 0); f.fov = 40; f.aspect = this.W / this.H; f.updateProjectionMatrix(); f.updateMatrix(); f.matrixWorld.copy(f.matrix); f.matrixWorldInverse.copy(f.matrixWorld).invert(); return; }
     f.fov = c.fov; f.aspect = c.aspect; f.updateProjectionMatrix(); f.matrixWorld.multiplyMatrices(this.outside.ship.matrixWorld, this.roomInShip).multiply(c.matrixWorld); f.matrixWorldInverse.copy(f.matrixWorld).invert();
   }
@@ -71,7 +72,7 @@ export class App {
     this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled;
     this.table.update(f); this.bridge.update(f); this.bridge.showRoom(!flat); this.audio.update(f);
     const k = flat ? this.rig.kickPx() : { x: 0, y: 0 }, css = k.x || k.y ? `translate(${k.x.toFixed(2)}px,${k.y.toFixed(2)}px)` : ''; if (this.stage.style.transform !== css) this.stage.style.transform = css;
-    this.sheet.place(this.rig.camera, flat); const cur = flat ? this.table.cursor : 'default'; if (this.stage.style.cursor !== cur) this.stage.style.cursor = cur; this.draw(f); this.frameMs = lerp(this.frameMs, performance.now() - t0, 0.1);
+    this.sheet.place(this.rig.camera, flat); const cur = flat ? this.table.cursor : this.handy ? 'pointer' : 'default'; if (this.stage.style.cursor !== cur) this.stage.style.cursor = cur; this.draw(f); this.frameMs = lerp(this.frameMs, performance.now() - t0, 0.1);
   };
   private draw(f: Frame): void {
     const r = this.renderer, out = this.glassInView(); r.info.reset(); r.clear(); this.eyes();
@@ -96,7 +97,7 @@ export class App {
     this.sheet.layer.inert = v !== 'table'; if (v !== 'table' && !this.noted) { this.noted = true; this.game.order({ type: 'note', what: 'lookUp' }); }
     this.hint.textContent = v === 'bridge' ? 'E  table     V  window     A D W S  helm' : v === 'window' ? 'V  back from the glass     Esc  table' : ''; this.hint.style.opacity = v === 'table' ? '0' : '1'; clearTimeout(this.hintT); this.hintT = window.setTimeout(() => { this.hint.style.opacity = '0'; }, 4500);
   }
-  private hintT = 0;
+  private hintT = 0; private handy = false;
   private at(kind: SheetPointer['kind'], e: PointerEvent | WheelEvent | MouseEvent | null, x: number, y: number): SheetPointer {
     return { kind, x, y, button: e?.button ?? 0, shift: e?.shiftKey ?? false, alt: e?.altKey ?? false, ctrl: (e?.ctrlKey || e?.metaKey) ?? false, delta: (e as WheelEvent | null)?.deltaY ?? 0, touch: (e as PointerEvent | null)?.pointerType === 'touch' };
   }
@@ -106,7 +107,7 @@ export class App {
     const send = (kind: SheetPointer['kind'], e: PointerEvent | WheelEvent | MouseEvent): void => {
       const [x, y] = box(e); if (this.view === 'table') { if (this.rig.settled || kind === 'up' || kind === 'cancel') this.table.pointer(this.at(kind, e, x, y), this.frame); return; }
       if (kind !== 'down' && kind !== 'up' && kind !== 'move') return; this.ndc.set((x / this.W) * 2 - 1, 1 - (y / this.H) * 2); this.ray.setFromCamera(this.ndc, this.rig.camera);
-      if (this.bridge.pointer?.(this.ray, kind, this.frame)) return; if (kind === 'down' && this.view === 'bridge' && this.rig.lookUp > 0.9 && this.sheet.at(x, y, this.rig.camera, false)) this.setView('table');
+      if (this.bridge.pointer(this.ray, kind, this.frame)) return; const glass = this.view === 'bridge' && this.rig.lookUp > 0.9 && this.sheet.at(x, y, this.rig.camera, false) !== null; if (kind === 'move') this.handy = glass || this.bridge.hot(this.ray); if (kind === 'down' && glass) this.setView('table');
     };
     addEventListener('pointermove', (e) => { const [x, y] = box(e); if (e.pointerType !== 'touch') this.rig.cursor(clamp((x / this.W) * 2 - 1, -1, 1), clamp((y / this.H) * 2 - 1, -1, 1)); });
     c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } c.focus({ preventScroll: true }); if (e.pointerType === 'touch' && this.view !== 'table') this.touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY }; send('down', e); });

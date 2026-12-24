@@ -23,10 +23,10 @@ export const ROOM = {
   platform: { x: 2.75, z0: -1.25 },
 };
 
-export const TABLE = { w: 2.4, d: 1.5, y: 0.9, rim: 0.085 };
+export const TABLE = { w: 2.4, d: 1.5, y: 0.88, rim: 0.085 };
 
 /** Where the eye is when looking up, and at the window. */
-export const EYE = { x: 0, y: 1.66, z: 1.16 };
+export const EYE = { x: 0, y: 1.74, z: 1.12 };
 export const FOV = { table: 58, bridge: 56, window: 62 };
 /** At the glass: standing in the pit by the forward corner or the aft corner. */
 export const WINDOW_EYE = { bow: { x: 3.75, y: 1.02, z: -1.75 }, aft: { x: -3.75, y: 1.02, z: -1.75 }, port: { x: 0, y: 1.02, z: -2.35 } };

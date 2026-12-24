@@ -28,7 +28,7 @@ export function paintDeck(low: boolean, maxSize: number): THREE.CanvasTexture {
   for (let i = 0; i < 46; i++) { const o = (rnd() - 0.5) * 5, a = STRIP.touchdown - 4 + rnd() * 9; seg(a, o, a + 12 + rnd() * 34, o + (rnd() - 0.5) * 1.2, 0.28 + rnd() * 0.3, `rgba(9,10,11,${0.05 + rnd() * 0.12})`); }
   const hw = STRIP.width / 2; for (const e of [-1, 1]) seg(1, e * hw, L - 1, e * hw, 0.45, PAINT + '0.72)'); seg(6, 0, L - 2, 0, 0.5, PAINT + '0.8)', [6, 4]);
   for (let i = -3; i <= 3; i++) if (i) seg(1.5, i * 1.75, 8, i * 1.75, 0.8, PAINT + '0.66)'); seg(9.6, -hw, 9.6, hw, 0.6, PAINT + '0.7)');
-  for (let w = 0; w < 4; w++) seg(STRIP.touchdown - 5.4 + w * 3.6, -hw - 1, STRIP.touchdown - 5.4 + w * 3.6, hw + 1, 0.16, 'rgba(12,13,14,0.9)');
+  for (let w = 0; w < 4; w++) seg(STRIP.touchdown - 7 + w * 5, -hw - 1, STRIP.touchdown - 7 + w * 5, hw + 1, 0.5, 'rgba(14,16,17,0.45)');
   { const p = at(17, 0); text('27', p[0], p[1], 7.5, Math.atan2(uy, ux) + Math.PI / 2, PAINT + '0.55)'); }
   // Foul line on the starboard side of the strip.
   seg(2, hw + 1.6, L - 4, hw + 1.6, 0.3, YELLOW + '0.7)', [2.4, 1.2]);

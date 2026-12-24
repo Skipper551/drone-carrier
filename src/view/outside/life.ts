@@ -1,0 +1,82 @@
+import * as THREE from 'three';
+import { CATS, LIFTS, STRIP } from '../../sim/data/layout.ts';
+import { DT } from '../../sim/index.ts';
+import type { Actor, Drone, LiftId, SimState } from '../../sim/types.ts';
+import { clamp, ease, lerp, poseNow, smooth01, worldPoint, type PoseNow, type ShipNow } from '../app/frames.ts';
+import { HANGAR_DROP } from '../bridge/plan.ts';
+import type { Frame } from '../contracts.ts';
+import { towRobot } from '../models/airframes.ts';
+import { Fleet } from '../models/fleet.ts';
+import { surfaceMaterial } from '../models/surface.ts';
+import { isAir, vesselGeometry } from '../models/vessels.ts';
+import type { Atmos } from './atmos.ts';
+import { Puffs } from './puffs.ts';
+import type { ShipModel } from './shipmodel.ts';
+
+const SL = Math.hypot(STRIP.to.x - STRIP.from.x, STRIP.to.y - STRIP.from.y), UX = (STRIP.to.x - STRIP.from.x) / SL, UY = (STRIP.to.y - STRIP.from.y) / SL, NW = 4, SEG = 10;
+const onStrip = (a: number, o: number): [number, number] => [STRIP.from.x + UX * a - UY * o, STRIP.from.y + UY * a + UX * o];
+/** Distance along the strip of each arresting wire, as on the table. */
+export const wireAt = (n: number): number => STRIP.touchdown - 7 + (n - 1) * 5;
+
+/** Airframes, tow robots, wires, shuttles, steam and other traffic: everything that moves, straight from the state. */
+export class Life {
+  readonly deck = new THREE.Group(); readonly world = new THREE.Group(); readonly puffs = new Puffs();
+  private aboard = new Fleet(24); private air = new Fleet(24); private bots: THREE.InstancedMesh; private wires: THREE.Mesh; private wirePos: THREE.BufferAttribute; private twang: { n: number; t: number } | null = null; private shuttle = [CATS.C1.from.x, CATS.C2.from.x];
+  private traffic = new Map<number, THREE.Mesh>(); private trafficMat = surfaceMaterial({ wear: 0.3, scale: 0.05 }); private seen = -1; private bank = new Map<number, number>();
+  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private light = new THREE.Color(); private owed = 0;
+
+  constructor(readonly model: ShipModel) {
+    this.aboard.prepare(); this.air.prepare(); this.deck.add(this.aboard.group, this.puffs.mesh); this.world.add(this.air.group); this.bots = new THREE.InstancedMesh(towRobot(), model.metal, 8); this.bots.castShadow = true; this.bots.frustumCulled = false; this.deck.add(this.bots);
+    const g = new THREE.BufferGeometry(), idx: number[] = []; this.wirePos = new THREE.BufferAttribute(new Float32Array(NW * (SEG + 1) * 2 * 3), 3); for (let w = 0; w < NW; w++) for (let i = 0; i < SEG; i++) { const a = (w * (SEG + 1) + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setAttribute('position', this.wirePos); g.setIndex(idx);
+    this.wires = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x17191a, side: THREE.DoubleSide })); this.wires.frustumCulled = false; this.deck.add(this.wires);
+  }
+
+  /** Height below the flight deck for something on a moving lift, or null when it stands on fixed deck. */
+  private sunk(s: Readonly<SimState>, d: Drone, a: number): number | null {
+    for (const l of s.deck.lifts) { const L = LIFTS[l.id as LiftId]; if (Math.abs(d.pose.x - L.x) > L.l / 2 || Math.abs(d.pose.y - L.y) > L.w / 2) continue; const mv = d.place.kind === 'tow' ? s.deck.moves.find((k) => k.drone === d.id) : null, on = (d.place.kind === 'spot' && d.place.spot === l.id) || (mv?.via === l.id && (mv.phase === 'liftRide' || mv.phase === 'liftWait')); if (on || d.level === 1) return -lerp(l.ppos, l.pos, a) * HANGAR_DROP; }
+    return null;
+  }
+  private drone(s: Readonly<SimState>, d: Drone, a: number, ship: ShipNow, shipM: THREE.Matrix4, now: number, dt: number): void {
+    if (d.place.kind === 'gone') { this.bank.delete(d.id); return; } const p = poseNow(d.pose, a, this.p), run = d.phase === 'rollout' || d.phase === 'final' || d.phase === 'bolter' || d.phase === 'waveOff', flying = d.place.kind === 'air', near = d.phase === 'launch' || run || d.phase === 'hover';
+    const item = { matrix: this.m, fold: smooth01(d.fold), lamps: flying || near ? (Math.sin(now * 5 + d.id) > 0.8 ? 1.6 : 0.8) : 0, hook: run ? 1 : 0, gear: !flying || near ? 1 : 0, stores: Object.values(d.stores).some((n) => n > 0) || d.type === 'subhunter', units: d.units };
+    if (d.frame === 'ship') {
+      const z = this.sunk(s, d, a); if (d.level === 1 && z === null) return; const slump = d.place.kind === 'wreck' ? 0.16 : 0; this.e.set(slump, -p.h, slump * 0.5); this.m.compose(this.v.set(p.x, p.z + (z ?? 0) - slump * 2.5, p.y), this.q.setFromEuler(this.e), this.one); this.aboard.add(d.type, item); return;
+    }
+    const rate = (d.pose.h - d.pose.ph + Math.PI * 3) % (Math.PI * 2) - Math.PI, goal = clamp(Math.atan((d.speed * rate) / DT / 9.81), -1, 1), b0 = this.bank.get(d.id) ?? 0, bank = b0 + (goal - b0) * ease(dt, 0.35); this.bank.set(d.id, bank);
+    const climb = d.speed > 5 && d.type !== 'lifter' ? Math.atan((d.pose.z - d.pose.pz) / DT / d.speed) : -Math.min(0.2, d.speed * 0.003); worldPoint(ship, p.x, p.y, p.z, this.v);
+    // The simulation flies to a level deck. Close in, ride with the real one so wheels meet steel.
+    const far = Math.hypot(this.v.x, this.v.z), k = near ? 1 - smooth01((far - 90) / 200) : 0; if (k > 0) { const l = Math.cos(Math.PI / 2 - ship.heading), n = Math.sin(Math.PI / 2 - ship.heading), sx = l * this.v.x - n * this.v.z, sz = n * this.v.x + l * this.v.z, y = shipM.elements[1]! * sx + shipM.elements[9]! * sz + ship.heave; this.v.y += y * k; }
+    this.e.set(bank, Math.PI / 2 - p.h, climb + (d.phase === 'final' ? 0.07 : 0)); this.m.compose(this.v, this.q.setFromEuler(this.e), this.one); this.air.add(d.type, item);
+  }
+
+  private cables(s: Readonly<SimState>, a: number, dt: number): void {
+    const lander = s.drones.find((d) => d.phase === 'rollout' && d.landing && d.landing.wire > 0) ?? null, held = lander && lander.leg >= 1 && lander.leg < 2 ? lander : null; let tail: [number, number] | null = null; if (held) { const p = poseNow(held.pose, a, this.p); tail = [p.x - Math.cos(p.h) * 3.4, p.y - Math.sin(p.h) * 3.4]; this.twang = { n: held.landing!.wire, t: 0 }; } else if (this.twang) { this.twang.t += dt; if (this.twang.t > 2.2) this.twang = null; }
+    const P = this.wirePos, r = 0.035; for (let w = 0; w < NW; w++) for (let i = 0; i <= SEG; i++) {
+      const o = (i / SEG - 0.5) * (STRIP.width + 2), at = wireAt(w + 1); let [x, y] = onStrip(at, o), lift = 0.09; if (tail && held!.landing!.wire === w + 1) { const t = i / SEG, [ax, ay] = onStrip(at, -STRIP.width / 2 - 1), [bx, by] = onStrip(at, STRIP.width / 2 + 1); if (t < 0.5) { x = lerp(ax, tail[0], t * 2); y = lerp(ay, tail[1], t * 2); } else { x = lerp(tail[0], bx, t * 2 - 1); y = lerp(tail[1], by, t * 2 - 1); } lift = 0.09 + 0.25 * (1 - Math.abs(t - 0.5) * 2); }
+      else if (this.twang && this.twang.n === w + 1) { const q = Math.exp(-this.twang.t * 2.4) * Math.cos(this.twang.t * 34) * Math.sin((i / SEG) * Math.PI) * 1.6; x += UX * q; y += UY * q; lift += Math.abs(q) * 0.12; }
+      const k = (w * (SEG + 1) + i) * 2; P.setXYZ(k, x - UX * r, lift, y - UY * r); P.setXYZ(k + 1, x + UX * r, lift + 0.03, y + UY * r);
+    } P.needsUpdate = true;
+  }
+  private smoke(s: Readonly<SimState>, dt: number): void {
+    if (this.seen < 0 || this.seen > s.eventSeq) this.seen = s.eventSeq; const P = this.puffs, R = Math.random;
+    for (const e of s.events) if (e.n > this.seen) { this.seen = e.n; if (e.frame !== 'ship') continue;
+      if (e.kind === 'catFire') for (let i = 0; i < 26; i++) P.add(e.x + i * 1.7 + R(), 0.2, e.y + (R() - 0.5) * 0.9, 9 + R() * 8, 1.2 + R() * 1.6, (R() - 0.5) * 1.5, 1.6 + R() * 2.2, 0.35, 2.1 + R() * 1.7, 1.15, 0.5);
+      else if (e.kind === 'touch') for (let i = 0; i < 9; i++) P.add(e.x - i * 0.6, 0.2, e.y + (i % 2 ? 1 : -1) * 0.9, 10, 0.9, (R() - 0.5) * 2, 0.9 + R() * 0.7, 0.3, 1.9, 0.62, 0.55);
+      else if (e.kind === 'crash') for (let i = 0; i < 34; i++) P.add(e.x + (R() - 0.5) * 5, 0.6, e.y + (R() - 0.5) * 5, (R() - 0.5) * 9, 3 + R() * 5, (R() - 0.5) * 9, 3 + R() * 3, 0.9, 5.5, 0.12 + R() * 0.2, 0.85); }
+    // Thin steam from the catapult slots, thick while one is under tension. Black smoke from burning deck.
+    this.owed += dt; if (this.owed < 0.09) return; this.owed = 0; for (const c of s.deck.cats) { const k = CATS[c.id], hot = c.phase !== 'idle'; if (R() < (hot ? 0.95 : 0.16)) P.add(k.from.x + R() * (hot ? 14 : 48), 0.15, k.from.y + (R() - 0.5) * 0.3, 0, 0.5 + R() * 0.5, 0, 1.4 + R(), 0.2, hot ? 1.5 : 0.9, 1.1, hot ? 0.42 : 0.2); }
+    for (const c of s.comps) if (c.fire > 0.05 && c.id.startsWith('FD')) P.add((c.id === 'FD1' ? -55 : c.id === 'FD2' ? -5 : 55) + (R() - 0.5) * 9, 0.8, -4 + (R() - 0.5) * 9, 0, 3 + R() * 2.5, 0, 5 + R() * 3, 1.2, 7 + c.fire * 5, 0.1 + R() * 0.08, 0.8);
+  }
+  private others(s: Readonly<SimState>, a: number, ship: ShipNow, now: number): void {
+    const live = new Set<number>(); for (const o of s.actors as Actor[]) { if (o.dead && o.kind !== 'wreck') continue; live.add(o.id); let m = this.traffic.get(o.id); if (!m) { m = new THREE.Mesh(vesselGeometry(o.kind), this.trafficMat); m.rotation.order = 'YZX'; m.name = o.kind; this.traffic.set(o.id, m); this.world.add(m); } const p = poseNow(o.pose, a, this.p), up = isAir(o.kind) ? p.z : o.kind === 'submarine' && p.z < -5 ? -60 : Math.sin(now * 0.55 + o.id) * s.env.seaState * 0.22; worldPoint(ship, p.x, p.y, up, m.position); m.rotation.set(Math.sin(now * 0.43 + o.id) * 0.012 * s.env.seaState, Math.PI / 2 - p.h, Math.sin(now * 0.6 + o.id * 2) * 0.007 * s.env.seaState); }
+    for (const [id, m] of this.traffic) if (!live.has(id)) { this.world.remove(m); this.traffic.delete(id); }
+  }
+
+  update(f: Frame, a: number, ship: ShipNow, shipM: THREE.Matrix4, A: Atmos): void {
+    const s = f.game.state, dt = f.game.paused ? 0 : f.dt, wet = Math.min(1, s.env.rain * 1.6); this.aboard.begin(); this.air.begin(); for (const d of s.drones) this.drone(s, d, a, ship, shipM, s.time, dt); this.aboard.end(wet); this.air.end(0);
+    let n = 0; for (const b of s.deck.bots) { if (b.level !== 0) continue; const p = poseNow(b.pose, a, this.p); this.m.compose(this.v.set(p.x, 0, p.y), this.q.setFromEuler(this.e.set(0, -p.h, 0)), this.one); this.bots.setMatrixAt(n++, this.m); } this.bots.count = n; this.bots.instanceMatrix.needsUpdate = true;
+    s.deck.cats.forEach((c, i) => { const k = CATS[c.id], d = s.drones.find((x) => x.phase === 'launch' && x.frame === 'ship' && Math.abs(x.pose.y - k.from.y) < 1 && x.leg === 1); if (d) this.shuttle[i] = Math.min(k.to.x, poseNow(d.pose, a, this.p).x + 2.6); else if (c.phase !== 'firing') this.shuttle[i] = Math.max(k.from.x + 2.6, this.shuttle[i]! - 11 * dt); this.model.shuttles.setMatrixAt(i, this.m.makeTranslation(this.shuttle[i]!, 0, k.from.y)); }); this.model.shuttles.instanceMatrix.needsUpdate = true;
+    this.cables(s, a, dt); this.smoke(s, dt); this.others(s, a, ship, s.time); const sun = A.sunPower * 0.12; this.light.copy(A.horizon).multiplyScalar(1.25); this.light.r += A.sunColor.r * sun; this.light.g += A.sunColor.g * sun; this.light.b += A.sunColor.b * sun;
+    this.puffs.update(dt, -s.ship.wod.cat.head, -s.ship.wod.cat.cross, this.light);
+  }
+}
