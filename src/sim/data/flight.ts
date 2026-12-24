@@ -93,7 +93,8 @@ export const AIR = {
   /** Distances along the strip, metres from the stern. The third is the one to catch. */
   wires: [-12, -6, 0, 6].map((x) => STRIP.touchdown + x),
   touchBefore: 5,
-  rollout: { recoil: 2, recoilTime: 0.7, /** Share of the distance off the line that the wire takes back. */ centre: 0.6 },
+  /** `centre` is the share of the distance off the line that the wire takes back. */
+  rollout: { recoil: 2, recoilTime: 0.7, centre: 0.6 },
   /** A wreck comes to rest this far along the strip, still between the wires and the angled end. */
   wreckStop: STRIP.touchdown + 48,
 

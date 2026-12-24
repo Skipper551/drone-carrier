@@ -3,12 +3,13 @@ import { bump, emit, report } from '../../core/log.ts';
 import { roll } from '../../core/rng.ts';
 import { compDef, pose } from '../../core/state.ts';
 import { FIRST, HURT, LAST, TEAMS } from '../../data/crew.ts';
-import { HANGAR_DROP } from '../../data/layout.ts';
+import { DECK_POSTS, HANGAR_DROP } from '../../data/layout.ts';
 import type { CrewMember, SimState, Team, Vec2 } from '../../types.ts';
 
 export const levelZ = (level: 0 | 1 | 2): number => -HANGAR_DROP * level;
 /** Where this team stands in a compartment: teams side by side, not on top of each other. */
 export function standAt(comp: string, team: number): Vec2 {
+  const deck = DECK_POSTS[comp]; if (deck) { const p = deck[(team - 1) % deck.length]!; return { x: p.x + Math.floor((team - 1) / deck.length) * 2.2, y: p.y }; }
   const c = compDef(comp), w = c.x1 - c.x0, h = c.y1 - c.y0, col = (team - 1) % 3, row = Math.floor((team - 1) / 3) % 4;
   return { x: c.x0 + w * (0.3 + col * 0.2), y: c.y0 + h * (0.26 + row * 0.16) };
 }

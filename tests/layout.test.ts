@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { convexOverlap, distPointPoly, placePoly, pointInPoly, polyRadius } from '../src/sim/core/geom.ts';
+import { convexOverlap, distPointPoly, distPointSeg, placePoly, pointInPoly, polyRadius } from '../src/sim/core/geom.ts';
 import { compAt, spotDef } from '../src/sim/core/state.ts';
 import { AIRFRAMES } from '../src/sim/data/airframes.ts';
 import { TOW } from '../src/sim/data/deck.ts';
 import { ROOM } from '../src/view/bridge/plan.ts';
 import { AIR } from '../src/sim/data/flight.ts';
-import { BOT_HOMES, BULKHEADS, CATS, COMPS, DECK, DOORS, HANGAR, HULL_LINES, ISLAND, LIFTS, MOUNTS, SPOTS, STRIP, type SpotDef } from '../src/sim/data/layout.ts';
+import { BOT_HOMES, BULKHEADS, CATS, COMPS, DECK, DECK_POSTS, DOORS, HANGAR, HULL_LINES, ISLAND, LIFTS, MOUNTS, SPOTS, STRIP, type SpotDef } from '../src/sim/data/layout.ts';
 import { STRIP_LENGTH } from '../src/sim/systems/ship/api.ts';
 import { DECK_POLY, HANGAR_POLY, ISLAND_POLY, liftPoly, nearestEdge } from '../src/sim/systems/deck/grid.ts';
 import { lanePoly } from '../src/sim/systems/deck/obstacles.ts';
@@ -112,6 +112,19 @@ describe('the trouble in the layout is the trouble we meant', () => {
   test('a bolter flies over P1 and P2', () => {
     const dx = STRIP.to.x - STRIP.from.x, dy = STRIP.to.y - STRIP.from.y, y = (x: number) => STRIP.from.y + (dy * (x - STRIP.from.x)) / dx;
     for (const p of ['P1', 'P2']) expect(Math.abs(y(spotDef(p).x) - spotDef(p).y)).toBeLessThan(STRIP.width / 2 + 4);
+  });
+});
+
+describe('waiting deck teams', () => {
+  test('stand clear of the strip, the catapults, the lifts and every parking spot, in their own part of the deck', () => {
+    for (const [comp, posts] of Object.entries(DECK_POSTS)) for (const p of posts) {
+      const name = `${comp} at ${p.x}, ${p.y}`, box = COMPS.find((c) => c.id === comp)!; expect(p.x > box.x0 && p.x < box.x1, name).toBe(true);
+      expect(pointInPoly(p.x, p.y, DECK_POLY) && nearestEdge(p.x, p.y, DECK_POLY) > 2, name).toBe(true); expect(distPointPoly(p.x, p.y, ISLAND_POLY), name).toBeGreaterThan(2);
+      expect(distPointSeg(p.x, p.y, STRIP.from.x, STRIP.from.y, STRIP.to.x, STRIP.to.y) - STRIP.width / 2, name).toBeGreaterThan(2);
+      for (const c of Object.values(CATS)) expect(distPointSeg(p.x, p.y, c.from.x, c.from.y, c.to.x, c.to.y) - c.width / 2, name).toBeGreaterThan(2);
+      for (const id of ['L1', 'L2'] as const) expect(distPointPoly(p.x, p.y, liftPoly(id)), name).toBeGreaterThan(2);
+      for (const sp of SPOTS) if (sp.level === 0) expect(Math.hypot(p.x - sp.x, p.y - sp.y), `${name}, ${sp.id}`).toBeGreaterThan(6.5);
+    }
   });
 });
 

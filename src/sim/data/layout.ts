@@ -141,6 +141,13 @@ export interface DoorDef { id: string; a: string; b: string; x: number; y: numbe
 
 const d = (a: string, b: string, x: number, y: number, ladder = false): DoorDef => ({ id: `${a}-${b}`, a, b, x, y, ladder });
 
+/** Where teams wait on the flight deck: clear of the strip, the catapults, the lifts and every parking spot. */
+export const DECK_POSTS: Record<string, Vec2[]> = {
+  FD1: [{ x: -40, y: 8 }, { x: -77, y: -17 }, { x: -93, y: -15.5 }, { x: -62, y: -18.5 }],
+  FD2: [{ x: -2, y: 13 }, { x: -36, y: 9 }, { x: -1, y: 5 }, { x: 0, y: 20.5 }],
+  FD3: [{ x: 82, y: -21.5 }, { x: 100, y: 16.5 }, { x: 80, y: 23 }, { x: 88, y: -21 }],
+};
+
 export const DOORS: DoorDef[] = [
   // The flight deck is open: these two are not real doors and cannot be shut.
   d('FD1', 'FD2', -38, 10), d('FD2', 'FD3', 38, 10),
