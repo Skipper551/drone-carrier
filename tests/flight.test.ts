@@ -235,6 +235,20 @@ describe('missions and battery', () => {
   });
 });
 
+test('First watch can be flown: S-03 goes after the turn, S-01 arrives by the script and is landed', () => {
+  const s = createState(SCENARIOS.firstWatch!, 1), out = s.drones.find((d) => d.tail === 'S-03')!, late = (): Drone | undefined => s.drones.find((d) => d.tail === 'S-01');
+  expect(q.launchCheck(s, out.id, 'C1').odds.good).toBeLessThan(0.95); order(s, { type: 'helm', heading: 35 * DEG }); run(s, 40, () => q.launchCheck(s, out.id, 'C1').odds.good > 0.95);
+  order(s, { type: 'launch', drone: out.id }); run(s, 60, () => out.phase === 'station'); expect(out.mission).toMatchObject({ kind: 'scout', x: 3200, y: 4200 });
+  run(s, 170, () => !!late()); const d = late()!; expect(d.phase).toBe('return'); run(s, 1); expect(q.landCheck(s, d.id).odds.good).toBeGreaterThan(0.93);
+  order(s, { type: 'land', drone: d.id }); run(s, 150, () => d.place.kind !== 'air'); run(s, 6); expect(d.place.kind).not.toBe('wreck'); expect(d.landing!.wire).toBeGreaterThan(0); expect(d.battery).toBeGreaterThan(0.12);
+});
+test('coming home it asks for the strip once, unless it is already cleared', () => {
+  for (const cleared of [false, true]) {
+    const s = world({ group: [{ type: 'scout', num: 1, air: { x: 0, y: 7000, phase: 'station' } }] }), d = only(s); order(s, { type: 'recall', drone: d.id }); if (cleared) order(s, { type: 'land', drone: d.id });
+    run(s, 110); expect(s.reports.filter((r) => /asking to land/.test(r.text))).toHaveLength(cleared ? 0 : 1);
+  }
+});
+
 describe('data link', () => {
   const at = (type: DroneTypeId, y: number, num = 1): AirgroupEntry => ({ type, num, air: { x: 0, y, phase: 'station' }, mission: { kind: type === 'relay' ? 'relay' : 'patrol', x: 0, y, r: 300 } as never });
   test('good, weak at the edge, lost beyond', () => { for (const [y, link] of [[6000, 'good'], [9000, 'weak'], [12000, 'lost']] as const) { const s = world({ group: [at('scout', y)], kn: 0 }); step(s); expect(only(s).link).toBe(link); } });

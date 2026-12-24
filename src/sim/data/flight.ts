@@ -58,6 +58,8 @@ export const AIR = {
 
   /** Holding orbit off the port beam, ship frame, inside the port gun and rack arcs. */
   marshal: { x: -250, y: -1500, r: 380, lap: 40, z: 150, step: 45, catch: 650 },
+  /** Coming home it asks for the strip this many seconds from the stack. */
+  askToLand: 30,
   /** Where a drone without a mission waits: off the starboard bow, out of everyone's way. */
   overhead: { x: 700, y: 1700, r: 450 },
 

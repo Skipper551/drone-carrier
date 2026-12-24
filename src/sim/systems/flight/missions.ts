@@ -78,6 +78,8 @@ export function sendHome(s: SimState, d: Drone, src: OrderSource | null, why: st
 export function stepReturn(s: SimState, d: Drone): void {
   const f = FLIGHT[d.type], m = AIR.marshal, c = shipPoint(s, m.x, m.y); d.waypoint = c;
   const left = flyTo(d, c, f.cruise, m.z + 60);
+  // Asked in time, a clearance brings it straight in without a lap in the stack.
+  if (d.leg === 0) { const near = left < f.cruise * AIR.askToLand; if (d.phaseT > 12 && near && !d.cleared) call(s, d, 'info', `${d.tail} is ${Math.round(AIR.askToLand)} seconds out, asking to land.`); if (near) d.leg = 1; }
   if (left < Math.max(m.catch, turnRadius(d, f.cruise))) {
     d.phase = 'marshal'; d.phaseT = 0; d.leg = 0; if (!s.deck.stack.includes(d.id)) s.deck.stack.push(d.id);
     call(s, d, 'info', `${d.tail} in the stack, number ${s.deck.stack.indexOf(d.id) + 1}, battery ${Math.round(d.battery * 100)} percent.`);
