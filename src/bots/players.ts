@@ -16,14 +16,16 @@ export interface Style {
   relay: boolean; repair: boolean; lash: boolean; watch: boolean; search: number; charge: boolean; extra: boolean;
   /** Knows that the pad and the wires want different courses, and that people come before airframes. */
   people: boolean;
+  /** Sends one lifter to the trawler and keeps the other for the sick passenger, instead of both to the trawler. */
+  passenger: boolean;
 }
-const CAREFUL: Style = { launch: 0.93, land: 0.9, force: false, home: 130, steer: 'plan', top: 18, relay: true, repair: true, lash: true, watch: true, search: 2, charge: true, extra: true, people: false };
+const CAREFUL: Style = { launch: 0.93, land: 0.9, force: false, home: 130, steer: 'plan', top: 18, relay: true, repair: true, lash: true, watch: true, search: 2, charge: true, extra: true, people: false, passenger: false };
 export const STYLES = {
   /** Patient, tidy, and treats every airframe alike: a good player on the first try. */
   careful: CAREFUL,
   /** The same player after losing once with eight people in the stack. */
   practised: { ...CAREFUL, people: true },
-  reckless: { launch: 0, land: 0, force: true, home: 20, steer: 'rush', top: 27, relay: false, repair: false, lash: false, watch: false, search: 1, charge: false, extra: true, people: false },
+  reckless: { launch: 0, land: 0, force: true, home: 20, steer: 'rush', top: 27, relay: false, repair: false, lash: false, watch: false, search: 1, charge: false, extra: true, people: false, passenger: false },
 } satisfies Record<string, Style>;
 
 /** Gives an order the way a hand does: true when it was accepted. One accepted order ends the turn. */
@@ -105,7 +107,7 @@ function watching(v: SimState, d: Drone, open: Tasking[]): boolean {
 function offers(v: SimState, z: Style, all: Drone[], give: Give): boolean {
   for (const k of v.taskings) if (k.status === 'offered') {
     const kinds = HELP[k.kind] ?? [], free = all.filter((d) => kinds.includes(d.type) && !taken(d) && d.battery > 0.5 && (z.repair ? d.hull > 0.6 : true)), busy = v.taskings.some((x) => x.status === 'active' && x.kind === k.kind && x.progress < x.need);
-    if ((z.extra && (!z.watch || (free.length > 0 && !busy))) && give({ type: 'tasking', tasking: k.id, accept: true })) return true;
+    if ((z.extra && (!z.watch || (free.length > 0 && (z.passenger || !busy)))) && give({ type: 'tasking', tasking: k.id, accept: true })) return true;
     if (z.watch && v.time - k.issuedAt > 60 && give({ type: 'tasking', tasking: k.id, accept: false })) return true;
   }
   return false;
@@ -114,7 +116,7 @@ function offers(v: SimState, z: Style, all: Drone[], give: Give): boolean {
 function sorties(v: SimState, z: Style, all: Drone[], open: Tasking[], give: Give): boolean {
   for (const k of [...open].sort((a, b) => b.penalty - a.penalty)) {
     const p = placeOf(v, k), kinds = HELP[k.kind] ?? [], on = all.filter((d) => doing(d, k) || (k.kind === 'rescue' && people(d) > 0 && airborne(d))).length;
-    const want = k.kind === 'search' ? z.search : k.kind === 'rescue' ? (k.need === 1 ? 1 : 2) : 1; if (on >= want || !p) continue;
+    const want = k.kind === 'search' ? z.search : k.kind === 'rescue' ? (k.need === 1 || z.passenger ? 1 : 2) : 1; if (on >= want || !p) continue;
     const free = all.filter((d) => kinds.includes(d.type) && !doing(d, k) && !(airborne(d) && people(d) > 0) && ((d.phase === 'none' && onBoard(d) && d.place.kind === 'spot' && !d.job) || (airborne(d) && !d.cleared && d.phase !== 'launch' && d.phase !== 'final' && d.phase !== 'bolter' && d.phase !== 'waveOff' && d.phase !== 'hover' && d.link !== 'lost')) && (!d.mission || !(open.some((x) => doing(d, x)) || watching(v, d, open))));
     const cost = (d: Drone): number => kinds.indexOf(d.type) * 60 + (airborne(d) ? 0 : ready(d) ? 20 : d.level === 0 ? 60 : 110) + (1 - d.battery) * 200 + (1 - d.hull) * 300;
     // The pad belongs to whoever is on the way home.
@@ -219,6 +221,6 @@ function helm(v: SimState, z: Style, all: Drone[], open: Tasking[], give: Give, 
 export function playerNamed(name: string): Player | null {
   if (name === 'idle') return () => false; const [base, ...without] = name.split('-'); if (!base || !(base in STYLES)) return null;
   const z: Style = { ...STYLES[base as keyof typeof STYLES] };
-  for (const w of without) if (w === 'steer') z.steer = 'none'; else if (w === 'relay' || w === 'repair' || w === 'lash' || w === 'watch' || w === 'charge' || w === 'extra') z[w] = false; else if (w === 'wait') { z.launch = 0; z.land = 0; z.force = true; } else if (w === 'second') z.search = 1; else return null;
+  for (const w of without) if (w === 'steer') z.steer = 'none'; else if (w === 'relay' || w === 'repair' || w === 'lash' || w === 'watch' || w === 'charge' || w === 'extra') z[w] = false; else if (w === 'wait') { z.launch = 0; z.land = 0; z.force = true; } else if (w === 'second') z.search = 1; else if (w === 'fourteen') z.passenger = true; else return null;
   return player(z);
 }

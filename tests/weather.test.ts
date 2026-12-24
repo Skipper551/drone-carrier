@@ -31,6 +31,12 @@ describe('heavy weather', () => {
     expect(drone(s, 'N-07').hull).toBe(1); expect(drone(s, 'R-04').hull).toBe(1); expect(drone(s, 'S-05').hull).toBeLessThan(0.9);
     const said = s.reports.filter((r) => /working loose|slid into its chocks/.test(r.text)); expect(said[0]!.text).toContain('working loose'); expect(said.some((r) => /slid into/.test(r.text) && r.because !== null)).toBe(true); expect(looseOnDeck(s).some((d) => d.tail === 'N-07')).toBe(false);
   });
+  test('one that goes over the side takes its tow order with it', () => {
+    const s = start(), d = drone(s, 'S-05'); run(s, 1); Object.assign(s.env, { seaState: 6, seaStateTarget: 6 }); s.ship.heading = s.ship.orderedHeading = s.env.waveFrom + Math.PI / 2; d.hull = 0.2;
+    // It waits for a spot that is taken, so the order is still open when the ship rolls it off.
+    expect(applyOrder(s, { type: 'move', drone: d.id, to: 'A4' }, by).ok).toBe(true); const said = (): boolean => s.reports.some((r) => /S-05 broke loose/.test(r.text)); while (!said() && s.time < 60) { step(s); expect(checkInvariants(s)).toEqual([]); }
+    expect(said()).toBe(true); expect(d.place.kind).toBe('gone'); expect(s.deck.moves.some((m) => m.drone === d.id)).toBe(false);
+  });
   test('nothing slides in First watch', () => { const s = createState(SCENARIOS['firstWatch']!, 3); for (let h = 0; h < 360; h += 30) expect(deckStrain(s, { heading: h * DEG, speed: 18 * KN })).toBeLessThan(0.6); });
 });
 

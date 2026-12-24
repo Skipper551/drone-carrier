@@ -1,6 +1,6 @@
 /**
  * Plays many games without graphics and prints what happened.
- * `--bot careful-relay` plays without that habit: relay, repair, lash, watch, charge, extra, steer, wait, second.
+ * `--bot careful-relay` plays without that habit: relay, repair, lash, watch, charge, extra, steer, wait, second, fourteen (one lifter goes for the passenger).
  * npx tsx scripts/bots.ts [seeds=30] [--from 1] [--scenario badWeather,firstWatch] [--bot careful,practised,reckless,rules,idle] [--jobs 3] [--list]
  */
 import { spawn } from 'node:child_process';

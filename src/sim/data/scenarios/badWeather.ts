@@ -65,7 +65,8 @@ export const BAD_WEATHER: ScenarioDef = {
   ],
   lose: [
     { title: 'Nobody found the Sanna Vik', when: [{ is: 'tasking', key: 'find', status: 'failed' }] },
-    { title: 'Too few came back', when: [{ is: 'tasking', key: 'crew', status: 'failed' }, { is: 'taskingsOver' }, { is: 'allAboard' }] },
+    // Not while eight and the passenger are safe: that is a way to win.
+    { title: 'Too few came back', when: [{ is: 'tasking', key: 'crew', status: 'failed' }, { is: 'any', conds: [{ is: 'not', cond: { is: 'atLeast', name: 'rescue:crew', value: 8 } }, { is: 'not', cond: { is: 'atLeast', name: 'rescue:patient', value: 1 } }] }, { is: 'taskingsOver' }, { is: 'allAboard' }] },
   ],
   coach: [
     { id: 'wind', line: 'Turn into the wind and send S-03 into the circle.', anchor: { kind: 'env', id: 'polar' }, gesture: 'drag', done: [{ is: 'any', conds: [{ is: 'drone', tail: 'S-03', state: 'in the air' }, { is: 'time', t: 100 }] }] },

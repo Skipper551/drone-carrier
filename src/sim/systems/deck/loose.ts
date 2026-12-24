@@ -5,6 +5,8 @@ import { DT, onBoard, spotDef } from '../../core/state.ts';
 import { LOOSE } from '../../data/deck.ts';
 import type { Drone, Ref, SimState } from '../../types.ts';
 import { lose } from '../flight/losses.ts';
+import { dropMove } from './moves.ts';
+import { moveOf } from './trip.ts';
 import { steadyWind } from '../ship/api.ts';
 import { seaMotion } from '../ship/motion.ts';
 
@@ -35,7 +37,8 @@ export function heavyWeather(s: SimState): void {
   for (const d of loose) {
     const n = (told[`slid:${d.id}`] ?? 0) + LOOSE.every * DT * (strain * strain); if (n < LOOSE.slideAfter) { told[`slid:${d.id}`] = n; continue; }
     told[`slid:${d.id}`] = 0; const where = d.place.kind === 'spot' ? ` on ${spotDef(d.place.spot).name}` : '', because = told['looseReport'] ?? null;
-    if (d.hull <= LOOSE.overboardBelow) { lose(s, d, 'Went over the side in heavy weather', `${d.tail} broke loose${where} and went over the side. It was not lashed down.`, 'ditch', because); s.deck.rev++; continue; }
+    if (d.hull <= LOOSE.overboardBelow) {
+      const m = moveOf(s, d.id); if (m) dropMove(s, m); d.job = null; lose(s, d, 'Went over the side in heavy weather', `${d.tail} broke loose${where} and went over the side. It was not lashed down.`, 'ditch', because); s.deck.rev++; continue; }
     d.hull = Math.max(0.05, d.hull - LOOSE.hurt); d.history.push({ t: s.time, text: `Slid${where} in heavy weather, not lashed` }); if (d.history.length > 40) d.history.shift(); bump(s, 'slides');
     emit(s, 'hardLanding', ref(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, mag: 0.6 });
     report(s, 'warn', 'Deck', `${d.tail} slid into its chocks${where}. Hull ${Math.round(d.hull * 100)} percent. It is not lashed down.`, { ref: ref(d), because });
