@@ -2,7 +2,7 @@
 import { reason } from '../../core/log.ts';
 import { clamp01, hypot } from '../../core/math.ts';
 import { compDef, onBoard, systemHealth } from '../../core/state.ts';
-import { AIR, CHARGER_HEAT, FIRE, HEAT, LIST, MACHINES, WATER } from '../../data/damage.ts';
+import { CHARGER_HEAT, FIRE, HEAT, LIST, MACHINES, WATER } from '../../data/damage.ts';
 import { COMPS } from '../../data/layout.ts';
 import type { Drone, Reason, SimState } from '../../types.ts';
 import { arrived, clock, peopleIn, pumpHands, vigour } from '../crew/api.ts';
@@ -28,8 +28,7 @@ export function conditions(s: SimState): Conditions {
     const id = COMPS[i]!.id, r = s.comps[i]!; if (r.fire === 0 && r.heat < 0.2) continue;
     const at: number[] = []; for (const t of s.teams) if (t.task.kind === 'firefight' && t.task.comp === id && t.comp === id && arrived(t)) { const v = vigour(t, 'firefight'); if (v > 0) at.push(v); }
     if (!at.length) continue; at.sort((a, b) => b - a); const n = Math.min(at.length, SIZE[i]! > 2 ? FIRE.roomBig : FIRE.room);
-    // Two hoses from two sides do a little more than twice one.
-    for (let j = 0; j < n; j++) { const v = at[j]! * (j ? 1.15 : 1); c.hose[i]! += v * WORKING.hose; c.cool[i]! += v * HEAT.hose; if (r.fire > 0) c.spray[i]! += v * WATER.hose; }
+    for (let j = 0; j < n; j++) { const v = at[j]!; c.hose[i]! += v * WORKING.hose; c.cool[i]! += v * HEAT.hose; if (r.fire > 0) c.spray[i]! += v * WATER.hose; }
   }
   let fast = 0;
   for (const d of s.drones) {
@@ -107,7 +106,7 @@ export function troubles(s: SimState, f: Forecast = forecast(s)): Trouble[] {
     const name = (id: string): string => { const n = compDef(id).name; return n.charAt(0).toLowerCase() + n.slice(1); };
     const catches = f.spreads.find((x) => x.comp === c.id), first = Math.min(outIn ?? Infinity, next?.t ?? Infinity, c.health > 0 ? lostIn ?? Infinity : Infinity), burnt = s.damage.told[`out:${c.id}`] !== undefined;
     const text = kind === 'fire' ? (first === Infinity ? 'Held where it is' : first === outIn ? `Out in about ${clock(outIn)}` : first === next?.t ? `Spreads to ${name(next.comp)} in about ${clock(next.t)}` : `The machinery is lost in about ${clock(lostIn!)}`)
-      : kind === 'flood' ? (fullIn !== null ? `Full in about ${clock(fullIn)}` : c.breach > 0 ? 'The pumps hold it, the hole is open' : 'The pumps are clearing it')
+      : kind === 'flood' ? (fullIn !== null ? `Full in about ${clock(fullIn)}` : c.breach > 0 ? (c.water > 0.6 ? 'Filling to the waterline, the hole is open' : 'The pumps hold it, the hole is open') : 'The pumps are clearing it')
         : kind === 'hot' ? (catches ? `${burnt ? 'Out, but it catches again' : 'Heating up, it catches fire'} in about ${clock(catches.t)}` : burnt ? 'Out, and cooling down' : 'Hot from next door, but holding') : 'Smoke';
     out.push({ comp: c.id, kind, fire: c.fire, smoke: c.smoke, water: c.water, heat: c.heat, air: c.air, health: c.health, working: at.filter((t) => t.comp === c.id && arrived(t)).map((t) => t.id), coming: at.filter((t) => t.comp !== c.id || !arrived(t)).map((t) => t.id), next, outIn, lostIn, fullIn, text });
   }
@@ -126,4 +125,3 @@ export const LOSS: Record<string, string> = {
   WKS: 'Airframe repairs run at 40 percent', SEN: 'Radar and most of the data link range', CAT: 'The catapults and the railgun stop charging', STG: 'The ship cannot turn', ENP: 'Half the engines, a quarter of the speed', ENS: 'Half the engines, a quarter of the speed', RCT: 'All power',
   PMP: 'The pumps', CHG: 'All charging', MGA: 'Ammunition for both swarm racks and the port gun', LIF: 'Fresh air: smoke stays, people tire faster', SCK: 'Nobody can be healed', OPS: 'The picture on the bridge and the standing rules', QTR: 'Teams cannot rest', MGF: 'Ammunition for the interceptors, the starboard gun, the railgun and the decoys', STR: 'Spare parts: repairs take much longer',
 };
-void AIR;

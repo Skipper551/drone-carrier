@@ -1,7 +1,7 @@
 import { emit, report } from '../../core/log.ts';
 import type { Drone, SimState } from '../../types.ts';
 import { releaseStrip, setPlace } from '../deck/api.ts';
-import { CRASH } from '../../data/damage.ts';
+import { BATTERY, CRASH } from '../../data/damage.ts';
 import { strikeShip } from '../damage/api.ts';
 import { refOf, remember } from './radio.ts';
 
@@ -19,7 +19,7 @@ export function lose(s: SimState, d: Drone, how: string, text: string, event: 'c
 /** A wreck on the deck. It keeps its place in the world until a deck team has cleared it. */
 export function crashOnDeck(s: SimState, d: Drone, text: string, where: 'strip' | 'pad'): void {
   emit(s, 'crash', refOf(d), { x: d.pose.x, y: d.pose.y });
-  const speed = d.speed, battery = d.battery, armed = d.armed; forget(s, d); d.armed = false; setPlace(s, d, { kind: 'wreck', clear: 0 }); d.hull = 0; d.battery = 0; remember(s, d, where === 'strip' ? 'Crashed on the strip' : 'Crashed on the pad');
+  const speed = d.speed, battery = d.battery, armed = d.armed; forget(s, d); d.armed = false; if (battery > BATTERY.least) d.hotUntil = s.time + BATTERY.hot; setPlace(s, d, { kind: 'wreck', clear: 0 }); d.hull = 0; d.battery = 0; remember(s, d, where === 'strip' ? 'Crashed on the strip' : 'Crashed on the pad');
   // Views and the slide in recovery.ts still need its speed.
   if (where === 'strip') { d.speed = speed; d.phase = 'rollout'; d.leg = 3; }
   const id = report(s, 'bad', 'Deck', text, { cause: d.cause, ref: refOf(d) });

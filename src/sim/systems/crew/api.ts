@@ -9,8 +9,8 @@ import { AIR, FIRE } from '../../data/damage.ts';
 import { brokenGear } from '../damage/gear.ts';
 import { MOUNTS } from '../../data/layout.ts';
 import { compAt } from '../../core/state.ts';
-import { doorBetween, findWay, hasSky, region } from './route.ts';
-import { fitIn, headcount, hurtWith, peopleIn, whereIs } from './people.ts';
+import { findWay, hasSky, region } from './route.ts';
+import { fitIn, hurtWith, peopleIn, whereIs } from './people.ts';
 
 export { headcount, peopleIn } from './people.ts';
 
@@ -216,4 +216,3 @@ export function teamNow(s: SimState, t: Team): TeamNow {
   return { team: t.id, callsign: t.callsign, doing: !c.fit ? 'down' : t.trapped ? 'stuck' : to ? 'going' : idle ? 'waiting' : 'working', where: t.comp, to, seconds: way?.seconds ?? 0, why: t.taskSource.by === 'auto' ? t.taskSource.why : t.taskSource.by === 'player' ? 'Your order' : t.taskSource.by === 'rule' ? 'A standing rule' : 'Orders from the fleet', ...c, fatigue: t.fatigue, trapped: t.trapped };
 }
 export const teamsNow = (s: SimState): TeamNow[] => s.teams.map((t) => teamNow(s, t));
-void doorBetween; void headcount;

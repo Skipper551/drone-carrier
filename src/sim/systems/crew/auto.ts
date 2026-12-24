@@ -11,7 +11,7 @@ import { FIRE, HEAT } from '../../data/damage.ts';
 import { brokenGear } from '../damage/gear.ts';
 import { isMagazine, NEIGHBOURS, roomIndex } from '../damage/rooms.ts';
 import { healthCap, paceOf, teamDef, teamRef, woundedAt } from './api.ts';
-import { assign, relieve } from './index.ts';
+import { assign, relieve, workable } from './index.ts';
 import { fitIn, hurtWith } from './people.ts';
 import { doorsOf, findWay, isRealDoor } from './route.ts';
 
@@ -90,10 +90,10 @@ function mind(s: SimState, t: Team): void {
   if (t.task.kind === 'firefight' && !t.route.length && t.comp === t.task.comp && t.progress > 12 && c.fire > 0.45 && s.teams.filter((o) => o.task.kind === 'firefight' && 'comp' in o.task && o.task.comp === t.comp).length === 1 && tell(s, `losing:${c.id}`, 75)) report(s, 'warn', t.callsign, `We can only just hold it, ${low(t.comp)}. Send another team.`, { ref: teamRef(t), because: c.because });
   if (told) return;
   // Sitting about in smoke helps nobody.
-  if ((t.task.kind === 'standby' || t.task.kind === 'man' || t.task.kind === 'handle' || t.task.kind === 'rest') && !t.route.length && (c.fire > 0.15 && compDef(t.comp).level === 2 || c.smoke > 0.6 || c.water > 0.5)) { assign(s, t, { kind: 'abandon' }, { by: 'auto', why: c.fire > 0.15 ? 'Fire in here' : c.smoke > 0.6 ? 'Smoke in here' : 'Water in here' }); return; }
+  if ((t.task.kind === 'standby' || t.task.kind === 'man' || t.task.kind === 'handle' || t.task.kind === 'rest') && !t.route.length && (c.fire > JUDGE.leave[compDef(t.comp).level]! || c.smoke > JUDGE.smoke || c.water > JUDGE.wet)) { assign(s, t, { kind: 'abandon' }, { by: 'auto', why: c.fire > JUDGE.leave[compDef(t.comp).level]! ? 'Fire in here' : c.smoke > JUDGE.smoke ? 'Smoke in here' : 'Water in here' }); return; }
   if (t.fatigue > TIRED.relieve && (t.task.kind === 'standby' || t.task.kind === 'handle' || t.task.kind === 'fix')) { const q = s.comps[roomIndex['QTR']!]!; if (q.fire === 0 && q.smoke < 0.3 && s.teams.filter((o) => o.kind === t.kind && o.task.kind === 'rest').length === 0) assign(s, t, { kind: 'rest' }, { by: 'auto', why: 'Worn out' }); }
   else if (t.task.kind === 'rest' && t.fatigue < TIRED.rested) relieve(s, t, 'Rested');
-  else if (t.task.kind === 'standby' && !t.route.length && (t.comp !== teamDef(t).home || teamDef(t).post.kind !== 'standby')) { const h = s.comps[roomIndex[teamDef(t).home]!]!; if (h.fire === 0 && h.smoke < 0.4 && h.water < 0.4 && !t.trapped) relieve(s, t, 'Back to the usual post'); }
+  else if (t.task.kind === 'standby' && !t.route.length && (t.comp !== teamDef(t).home || teamDef(t).post.kind !== 'standby')) { const h = s.comps[roomIndex[teamDef(t).home]!]!; if (workable(h) && !t.trapped) relieve(s, t, 'Back to the usual post'); }
 }
 
 /** The fire party shuts the small doors round it to hold the smoke. The big hangar doors are left to the player: they stop the tows. */

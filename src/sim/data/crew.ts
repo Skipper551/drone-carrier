@@ -79,6 +79,8 @@ export const JUDGE = {
   every: 10,
   /** Nobody is sent into this unless the player says so. */
   fire: 0.82, water: 0.75, air: 0.3,
+  /** Fire in the room at which people leave their usual work: deck, hangar, below. Nobody goes back to a post before it is workable. */
+  leave: [0.55, 0.32, 0.15], smoke: 0.55, wet: 0.45,
   /** Seconds after a fire is noticed until the first team is told. The player gets the first word. */
   react: 4,
 };

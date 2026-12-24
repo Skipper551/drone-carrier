@@ -1,21 +1,21 @@
 /** Runs the rooms, says what happens in them, and decides when the ship is lost. */
 import { emit, reason, report } from '../../core/log.ts';
-import { approach, clamp01, DEG, hypot } from '../../core/math.ts';
+import { clamp01, DEG, hypot } from '../../core/math.ts';
 import { no, OK, type Handlers } from '../../core/orders.ts';
-import { roll } from '../../core/rng.ts';
+import { rnd, roll } from '../../core/rng.ts';
 import { compDef, DT, onBoard } from '../../core/state.ts';
-import { CHARGER_HEAT, COOKOFF, FIRE, HEAT, LIST, MAGAZINE } from '../../data/damage.ts';
+import { BATTERY, CHARGER_HEAT, COOKOFF, FIRE, HEAT, LIST, MAGAZINE } from '../../data/damage.ts';
 import { BULKHEADS, COMPS, DOORS } from '../../data/layout.ts';
-import type { CompState, SimState } from '../../types.ts';
-import { bridgeDark, clock, count, sealCheck } from '../crew/api.ts';
+import type { CompState, Drone, SimState } from '../../types.ts';
+import { arrived, clock, count, sealCheck } from '../crew/api.ts';
 import { tell } from '../crew/auto.ts';
-import { fitIn, kill } from '../crew/people.ts';
+import { kill } from '../crew/people.ts';
 import { isRealDoor } from '../crew/route.ts';
 import { footprint, towThrough } from '../deck/api.ts';
 import { finish } from '../director/index.ts';
 import { batter, lowerName, strikeShip } from './api.ts';
-import { conditions, forecast, inFire, magazineEmpty, pumpPower, roomOfDrone, ventShare } from './forecast.ts';
-import { advanceRooms, isMagazine, leanFor, magazineHeats, roomIndex, ROOMS, waterMoment } from './rooms.ts';
+import { conditions, forecast, inFire, magazineEmpty, pumpPower, roomOfDrone } from './forecast.ts';
+import { advanceRooms, leanFor, magazineHeats, roomIndex, ROOMS, waterMoment } from './rooms.ts';
 
 const burning = new Uint8Array(ROOMS), alive = new Float64Array(ROOMS), from: number[] = new Array<number>(ROOMS).fill(-1);
 const SECOND = Math.round(1 / DT);
@@ -61,8 +61,10 @@ function edge(i: number, f: number): { x: number; y: number } {
 /** Fire eats airframes that stand in it, and live weapons do not wait for ever. */
 function airframes(s: SimState): void {
   for (const d of s.drones) {
+    if (d.hotUntil > 0) relight(s, d);
     if (!onBoard(d) || d.place.kind === 'wreck') { if (d.cookoff !== null) d.cookoff = null; continue; }
     if (d.frame !== 'ship') continue; const i = roomOfDrone(d), c = i >= 0 ? s.comps[i]! : null, hot = !!c && c.fire > 0 && inFire(s, d, i);
+    if (hot && c!.fire > BATTERY.from && d.battery > BATTERY.least) d.hotUntil = s.time + BATTERY.hot;
     if (hot) batter(s, d, FIRE.airframe * c!.fire * DT, c!.because);
     if (d.cookoff === null) {
       if (!d.armed || !hot || c!.fire < COOKOFF.start) continue;
@@ -71,8 +73,17 @@ function airframes(s: SimState): void {
     if (!d.armed || !hot || c!.fire < COOKOFF.stop) { d.cookoff = null; if (d.armed) report(s, 'good', 'Deck', `${d.tail} is out of the heat.`, { ref: { kind: 'drone', id: d.id } }); continue; }
     d.cookoff = Math.max(0, d.cookoff - DT); if (d.cookoff > 0) continue;
     d.cookoff = null; d.armed = false; for (const k of Object.keys(d.stores)) d.stores[k] = 0;
-    strikeShip(s, { x: d.pose.x, y: d.pose.y, level: d.level, energy: COOKOFF.energy, kind: 'cookoff', because: c!.because, text: `The weapons on ${d.tail} have cooked off, ${lowerName(c!.id)}.` });
+    strikeShip(s, { x: d.pose.x, y: d.pose.y, level: d.level, energy: COOKOFF.energy[d.type] ?? COOKOFF.light, kind: 'cookoff', because: c!.because, text: `The weapons on ${d.tail} have cooked off, ${lowerName(c!.id)}.` });
   }
+}
+
+/** A battery that was in the flames is not done when they are out. Hoses cool it, or it goes over the side. */
+function relight(s: SimState, d: Drone): void {
+  if (s.time >= d.hotUntil || !onBoard(d) || d.frame !== 'ship') { d.hotUntil = 0; return; }
+  const i = roomOfDrone(d), c = i >= 0 ? s.comps[i]! : null; if (!c || c.fire > 0) return;
+  if (s.teams.some((t) => t.task.kind === 'firefight' && t.task.comp === c.id && t.comp === c.id && arrived(t))) d.hotUntil -= BATTERY.cooled * DT;
+  if (s.tick % 10 !== 0 || c.water > 0.3 || c.air < 0.35 || rnd(s, 'damage') >= BATTERY.relight) return;
+  c.fire = BATTERY.spark; c.seat = { x: d.pose.x, y: d.pose.y }; c.because = report(s, 'bad', 'Damage control', `The battery of ${d.tail} has caught fire again, ${lowerName(c.id)}.`, { ref: { kind: 'drone', id: d.id }, because: c.because });
 }
 
 function magazines(s: SimState): void {
@@ -126,7 +137,8 @@ function water(s: SimState): void {
 function settle(s: SimState): void {
   for (const c of s.comps) {
     if (c.because !== null && c.fire === 0 && c.breach === 0 && c.heat < 0.25 && c.water < 0.02 && c.smoke < 0.05) { c.because = null; delete s.damage.told[`out:${c.id}`]; delete s.damage.told[`sent:${c.id}`]; }
-    if (c.water > 0.35 && c.breach > 0 && tell(s, `wet:${c.id}`, 120)) report(s, 'bad', 'Damage control', `${compDef(c.id).name} is a third under water.`, { ref: { kind: 'comp', id: c.id }, because: c.because });
+    if (c.water < 0.1) delete s.damage.told[`wet:${c.id}`];
+    if (c.water > 0.35 && c.breach > 0 && tell(s, `wet:${c.id}`)) report(s, 'bad', 'Damage control', `${compDef(c.id).name} is a third under water.`, { ref: { kind: 'comp', id: c.id }, because: c.because });
   }
   const chg = s.comps[roomIndex['CHG']!]!; if (chg.fire === 0 && chg.because === null && chg.heat > CHARGER_HEAT.warn && tell(s, 'chargers', 90)) report(s, 'warn', 'Engineering', 'The charger room is running hot. Fewer drones on fast charge, or it will burn.', { ref: { kind: 'comp', id: 'CHG' } });
   if (s.ship.hull <= 0 && !s.damage.doom) { const last = [...s.reports].reverse().find((r) => r.from === 'Damage control'); const id = report(s, 'bad', 'Damage control', 'Her back is broken.', { ref: { kind: 'ship', id: 0 }, because: last?.id ?? null }); doom(s, 'Broken up', id, 5); }
@@ -184,4 +196,3 @@ export function counterFloodCheck(s: SimState, side: 'port' | 'starboard'): impo
   if (now * sign > 0.5) return reason('worse', `She already lists ${now * sign < 1.5 ? 'a little' : `${Math.round(now * sign)} degrees`} to ${side}. That would make it worse`, [{ kind: 'ship', id: 0 }], { actual: Math.round(now * sign * 10) / 10, limit: 0.5, fix: { type: 'counterFlood', side: side === 'port' ? 'starboard' : 'port' } });
   return null;
 }
-void approach; void isMagazine; void fitIn; void bridgeDark; void ventShare;

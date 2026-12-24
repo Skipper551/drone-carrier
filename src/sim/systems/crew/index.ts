@@ -1,14 +1,14 @@
 /** Teams walk, work, tire, get hurt and are carried out. What they decide by themselves is in auto.ts. */
-import { emit, reason, report } from '../../core/log.ts';
+import { reason, report } from '../../core/log.ts';
 import { clamp01, hypot } from '../../core/math.ts';
 import { no, OK, type Handlers } from '../../core/orders.ts';
 import { rnd } from '../../core/rng.ts';
 import { compDef, DT, keepPrev } from '../../core/state.ts';
-import { GEAR, HURT, TEAMS, TIRED, WALK, WORKING } from '../../data/crew.ts';
+import { GEAR, HURT, JUDGE, TIRED, WALK, WORKING } from '../../data/crew.ts';
 import { AIR, FIRE, HEAT } from '../../data/damage.ts';
 import type { CompState, CrewTask, OrderSource, SimState, Team } from '../../types.ts';
 import { brokenGear } from '../damage/gear.ts';
-import { isMagazine, roomIndex, SIZE } from '../damage/rooms.ts';
+import { roomIndex, SIZE } from '../damage/rooms.ts';
 import { arrived, clock, count, healthCap, opsManned, paceOf, placeOf, refuge, strength, teamDef, teamPreview, teamRef, trappedNow, vigour, woundedAt } from './api.ts';
 import { decide, needsHelp } from './auto.ts';
 import { fitIn, hurtWith, kill, levelZ, standAt, whereIs, wound } from './people.ts';
@@ -33,9 +33,13 @@ export function assign(s: SimState, t: Team, k: CrewTask, source: OrderSource): 
   if (!way || (k.kind === 'abandon' && !to)) return false;
   t.task = k; t.taskSource = source; t.route = way.rooms; t.progress = 0; t.pause = 0; return true;
 }
+/** Fit for ordinary work: no fire to speak of, air to breathe, dry feet. */
+export function workable(c: CompState): boolean { return c.fire <= JUDGE.leave[compDef(c.id).level]! * 0.6 && c.smoke <= JUDGE.smoke * 0.8 && c.water <= JUDGE.wet * 0.8 && c.air > JUDGE.air; }
 /** Back to the usual post, or as near to it as a sealed door allows. */
 export function relieve(s: SimState, t: Team, why: string): void {
   const d = teamDef(t), src: OrderSource = { by: 'auto', why };
+  // Nobody walks back into a burning or flooded room to stand at a post: they wait where they are.
+  if (t.comp !== d.home && !workable(room(s, d.home))) { t.task = { kind: 'standby' }; t.taskSource = { by: 'auto', why: `Waiting, ${low(d.home)} is not fit to work in` }; t.route = []; t.progress = 0; t.pause = 0; return; }
   if (!assign(s, t, { ...d.post }, src)) { t.task = { kind: 'standby' }; t.taskSource = src; t.route = []; t.progress = 0; return; }
   if (d.post.kind === 'standby' && t.comp !== d.home) t.route = findWay(s, t.comp, t.pose, d.home, { pace: WALK.walk })?.rooms ?? [];
 }
@@ -184,4 +188,3 @@ function trapped(s: SimState): void {
     report(s, 'bad', t.callsign, `We are shut in, ${low(t.comp)}. ${count(x.people)} ${x.people === 1 ? 'person' : 'people'}, air for ${clock(x.air)}.`, { cause: by, ref: teamRef(t) });
   }
 }
-void emit; void isMagazine; void TEAMS;

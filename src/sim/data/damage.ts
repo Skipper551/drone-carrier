@@ -1,3 +1,5 @@
+import type { DroneTypeId } from '../types.ts';
+
 /** Tuning for hits, fire, smoke, water and magazines. Fire, smoke, heat, water and air are shares, 0..1. Seconds, metres. */
 
 /** What one hit of energy 1 does. Energy 1 is one large flying munition, the "ordinary hit". */
@@ -18,11 +20,11 @@ export const STRIKES = {
   missile: k('Missile hit', 0.3, 0.35, 0.0095, 0.28, 0.05, 11, 0.4, 0),
   drone: k('Hostile drone hit', 0.3, 0.3, 0.007, 0.25, 0.04, 11, 0.4, 0),
   bomb: k('Bomb hit', 0.28, 0.35, 0.003, 0.3, 0.05, 13, 0.45, 0.6),
-  torpedo: k('Torpedo hit', 0.12, 0.25, 0.018, 0.45, 0.12, 12, 0.45, 0),
+  torpedo: k('Torpedo hit', 0.12, 0.25, 0.014, 0.45, 0.12, 12, 0.45, 0),
   seeker: k('Seeker hit', 0.12, 0.12, 0.001, 0.08, 0.008, 5, 0.18, 0),
   shell: k('Shell hit', 0.1, 0.1, 0.0015, 0.08, 0.01, 6, 0.2, 0),
   crash: k('Crash', 0.24, 0.2, 0, 0.06, 0.005, 9, 0.12, 0),
-  cookoff: k('Weapons cooked off', 0.4, 0.4, 0.002, 0.35, 0.04, 14, 0.5, 0.35),
+  cookoff: k('Weapons cooked off', 0.4, 0.4, 0.002, 0.35, 0.04, 14, 0.5, 0.25),
 } as const satisfies Record<string, Strike>;
 export type StrikeKind = keyof typeof STRIKES;
 
@@ -129,10 +131,15 @@ export const MAGAZINE = {
 };
 
 /** Live weapons on a drone in the fire: seconds to go, and the fire that starts and stops the clock. */
-export const COOKOFF = { seconds: 45, start: 0.3, stop: 0.2, energy: 0.8 };
+export const COOKOFF = { seconds: 45, start: 0.3, stop: 0.2, energy: { strike: 1.1, subhunter: 0.9, swarm: 0.8 } as Partial<Record<DroneTypeId, number>>, light: 0.45 };
 /** Three or more fast chargers warm the charger room, per second and charger above two. */
 export const CHARGER_HEAT = { from: 3, rate: 0.0022, warn: 0.3 };
 /** Shut and sealed doors keep heat in: a room full of running machinery warms up. */
 export const MACHINES = { rooms: ['RCT', 'ENP', 'ENS', 'CHG'], rate: 0.0011, top: 0.42 };
 /** Energy of a crash on deck: the airframe itself, a full battery, live weapons. */
 export const CRASH = { empty: 0.35, battery: 0.5, armed: 0.5 };
+/**
+ * A battery that has been in a fire or a crash can light again for `hot` seconds after the flames are out, with
+ * `relight` as the chance per second. A hose on it cools it `cooled` times faster.
+ */
+export const BATTERY = { least: 0.25, from: 0.2, hot: 160, relight: 0.007, spark: 0.1, cooled: 5 };

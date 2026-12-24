@@ -92,13 +92,13 @@ export function advanceRooms(r: Room[], c: Conditions, dt: number, from: number[
     // Heat
     const top = Math.min(1, x.fire * HEAT.top);
     let h = x.heat + dH[i]! + c.warm[i]! * dt; if (top > h) h += (top - h) * HEAT.rise * dt;
-    h -= h * (HEAT.cool + HEAT.coolVent * vent + (open ? HEAT.coolDeck : 0) + (x.fire < 0.05 ? c.cool[i]! : 0) + 0.03 * x.water) * dt; x.heat = h < 1e-4 ? 0 : Math.min(1, h);
+    h -= h * (HEAT.cool + HEAT.coolVent * vent + (open ? HEAT.coolDeck : 0) + (x.fire < 0.05 ? c.cool[i]! : 0) + 0.03 * x.water) * dt; x.heat = h < 1e-4 && dH[i]! <= 0 ? 0 : Math.min(1, h);
     if (x.fire === 0 && x.heat > FIRE.ignite && x.health > 0 && x.water < FIRE.drown && x.air > FIRE.airNone + 0.1) x.fire = FIRE.spark;
     // Smoke and air
     if (open) { x.smoke = Math.min(1, x.fire * 0.6); x.air = 1; }
     else {
-      const s = x.smoke + dS[i]! - x.smoke * (SMOKE.clear * (tight ? 0.2 : 1) + SMOKE.vent * vent) * dt; x.smoke = s < 1e-3 && x.fire === 0 ? 0 : clamp01(s);
-      const a = x.air + dA[i]! - c.people[i]! * AIR.person * SLOW[i]! * SLOW[i]! * dt + (1 - x.air) * AIR.vent * vent * dt; x.air = a > 0.9995 ? 1 : clamp01(a);
+      const s = x.smoke + dS[i]! - x.smoke * (SMOKE.clear * (tight ? 0.2 : 1) + SMOKE.vent * vent) * dt; x.smoke = s < 1e-3 && x.fire === 0 && dS[i]! <= 0 ? 0 : clamp01(s);
+      const a = x.air + dA[i]! - c.people[i]! * AIR.person * SLOW[i]! * SLOW[i]! * dt + (1 - x.air) * AIR.vent * vent * dt; x.air = a > 0.9995 && a >= x.air ? 1 : clamp01(a);
     }
     // Water
     let w = x.water + dW[i]! + c.spray[i]! * dt / SIZE[i]!;
@@ -106,7 +106,8 @@ export function advanceRooms(r: Room[], c: Conditions, dt: number, from: number[
     if (x.flooding) w += Math.max(0, MAGAZINE.water - x.water) * dt / MAGAZINE.flood * 1.5;
     if (d.level === 1) w -= w * WATER.hangarRunOff * dt;
     if (!x.flooding && w > 0) w -= pump / area[i]!;
-    x.water = open || w < 1e-4 ? 0 : Math.min(1, w);
+    // A trickle through a door must not vanish, or a leak would never fill the next room.
+    x.water = open || (w < 1e-4 && dW[i]! <= 0 && x.breach === 0) ? 0 : clamp01(w);
     if (x.water > WATER.harmFrom && !isMagazine(i)) hurtRoom(x, WATER.harm * (x.water - WATER.harmFrom) * dt);
   }
 }

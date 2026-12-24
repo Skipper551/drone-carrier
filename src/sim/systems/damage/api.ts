@@ -3,7 +3,7 @@ import { emit, report } from '../../core/log.ts';
 import { clamp, clamp01, hypot } from '../../core/math.ts';
 import { roll } from '../../core/rng.ts';
 import { compAt, compDef, onBoard } from '../../core/state.ts';
-import { HIT, STRIKES, type StrikeKind } from '../../data/damage.ts';
+import { BATTERY, HIT, STRIKES, type StrikeKind } from '../../data/damage.ts';
 import { COMPS, type CompDef } from '../../data/layout.ts';
 import type { CompState, Drone, SimState } from '../../types.ts';
 import { fitIn, kill, wound } from '../crew/people.ts';
@@ -87,7 +87,7 @@ export function batter(s: SimState, d: Drone, by: number, because: number | null
 }
 export function wreck(s: SimState, d: Drone, text: string, because: number | null): void {
   const m = moveOf(s, d.id); if (m) dropMove(s, m);
-  forget(s, d); d.job = null; d.charge = 0; d.chargeRate = 0; d.cookoff = null; d.armed = false; setPlace(s, d, { kind: 'wreck', clear: 0 }); d.hull = 0; d.battery = 0;
+  forget(s, d); d.job = null; if (d.battery > BATTERY.least) d.hotUntil = s.time + BATTERY.hot; d.charge = 0; d.chargeRate = 0; d.cookoff = null; d.armed = false; setPlace(s, d, { kind: 'wreck', clear: 0 }); d.hull = 0; d.battery = 0;
   d.history.push({ t: s.time, text }); if (d.history.length > 40) d.history.shift();
   emit(s, 'crash', { kind: 'drone', id: d.id }, { x: d.pose.x, y: d.pose.y, z: d.pose.z }); report(s, 'bad', 'Deck', text, { ref: { kind: 'drone', id: d.id }, because });
 }
