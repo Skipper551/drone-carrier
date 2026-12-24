@@ -245,6 +245,8 @@ export class Interact {
   /** Where a lift drop ends up: the nearest free spot on the other deck, by that lift. */
   private throughLift(d: Drone, lift: LiftId): SpotId | null { const g = LIFTS[lift], other = d.level === 0 ? 1 : 0; return freeSpots(this.s, { ...d, pose: { ...d.pose, x: g.x, y: g.y } }, other)[0] ?? null; }
 
+  private tooSmall(d: Drone, lift: LiftId): string | null { if (!frameOf(d).big || LIFTS[lift].big) return null; const other = (Object.keys(LIFTS) as LiftId[]).find((x) => LIFTS[x].big); return `${LIFTS[lift].name} is too small for ${d.tail}${other ? `. Use ${LIFTS[other].name.toLowerCase()}` : ''}`; }
+
   private retarget(): void {
     const d = this.drag!; if (d.kind === 'pan') { if (this.chart) { this.sea.cx = d.gx - (d.x - d.x0) / this.chart.scale; this.sea.cy = d.gy - (d.y - d.y0) / this.chart.scale; } return; }
     const x = d.x + d.gx, y = d.y + d.gy, t = this.targetAt(d.x, d.y) ?? (d.gx || d.gy ? this.targetAt(x, y) : null), was = JSON.stringify(d.target);
@@ -266,6 +268,7 @@ export class Interact {
     if (t.kind === 'tasking') { const k = s.taskings.find((x) => x.id === t.id); return { text: `${a.tail} for "${k?.title ?? 'tasking'}"${up ? '' : ', stops ready on a catapult'}`, tone: 'ok', refs: [] }; }
     if (t.kind === 'stack') return up ? { text: t.index === 0 ? 'Next to land' : `Number ${t.index + 1} to land`, tone: 'ok', refs: [] } : null;
     if (t.kind === 'strip') { if (!up) return null; const k = q.landCheck(s, a.id), f = k.blocked[0] ?? k.factors[0]; return { text: k.blocked[0] ? k.blocked[0].text : `Land now ${Math.round(k.odds.good * 100)}%${f && k.odds.good < 0.95 ? ', ' + short(f) : ''}`, tone: k.blocked[0] ? 'no' : k.odds.good < 0.9 ? 'risk' : 'ok', refs: f?.refs ?? [] }; }
+    if (t.kind === 'lift' && !up && this.tooSmall(a, t.lift)) return { text: this.tooSmall(a, t.lift)!, tone: 'no', refs: [] };
     let spot: SpotId | null = t.kind === 'spot' ? t.spot : t.kind === 'zone' ? t.spots.find((x) => freeSpots(s, a, spotDef(x).level).includes(x)) ?? null : t.kind === 'lift' ? this.throughLift(a, t.lift) : null;
     if (!spot) return { text: t.kind === 'zone' ? 'No free spot there' : t.kind === 'lift' ? 'Nothing free on the other deck' : 'Not here', tone: 'no', refs: [] };
     if (up) return { text: `Park on ${spot} after landing`, tone: 'ok', refs: [] };
@@ -311,7 +314,7 @@ export class Interact {
     const free = (l: 0 | 1): SpotId[] => freeSpots(s, a, l).filter((x) => !taken.has(x)); let spot: SpotId | null = null;
     if (t.kind === 'spot') { spot = taken.has(t.spot) ? free(spotDef(t.spot).level)[0] ?? null : t.spot; }
     else if (t.kind === 'zone') spot = t.spots.find((x) => !taken.has(x) && free(spotDef(x).level).includes(x)) ?? null;
-    else if (t.kind === 'lift') spot = this.throughLift(a, t.lift);
+    else if (t.kind === 'lift') { const no = up ? null : this.tooSmall(a, t.lift); if (no) return no; spot = this.throughLift(a, t.lift); }
     if (!spot) return t.kind === 'lift' ? 'Nothing is free on the other deck' : 'No free spot there'; taken.add(spot);
     if (up) return [{ type: 'recoverTo', drone: id, to: spot }];
     if (a.place.kind === 'spot' && a.place.spot === spot) return '';
