@@ -81,6 +81,8 @@ export function stepPadApproach(s: SimState, d: Drone, vel: Vec2): void {
     const g = shipPoint(s, P.gate.x, P.gate.y), far = flyTo(d, g, f.cruise, DECK.height + P.gateZ); d.waypoint = g;
     if (far > 130) return;
     const taken = padTrouble(s, d)[0], hold = taken ?? reasonOf(reserveRecovery(s, d));
+    // A tow is past in seconds. Wait at the gate for it.
+    if (taken?.code === 'padTraffic') return;
     if (hold) { goRoundPad(s, d, hold.text); return; }
     d.phase = 'final'; d.leg = 0; d.phaseT = 0; const i = s.deck.stack.indexOf(d.id); if (i >= 0) s.deck.stack.splice(i, 1);
     emit(s, 'ball', refOf(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, frame: 'world' }); call(s, d, 'info', `${d.tail} coming to the pad.`); return;
@@ -89,6 +91,7 @@ export function stepPadApproach(s: SimState, d: Drone, vel: Vec2): void {
   d.pose.z += clamp((HOVER - d.pose.z) * 0.5, -6, 6) * DT; d.pose.h = approachAngle(d.pose.h, s.ship.heading, 0.35 * DT);
   const check = landCheck(s, d.id); d.landing = { odds: check.odds, factors: check.factors, wire: 0, offset: 0, hard: false };
   if (check.blocked.length) { goRoundPad(s, d, check.blocked[0]!.text); return; }
+  if (d.phaseT > P.patience) { goRoundPad(s, d, 'The ship is turning under it'); return; }
   if (far < 0.8 && Math.abs(d.pose.z - HOVER) < 1.5) { d.phase = 'hover'; d.leg = 1; d.phaseT = P.hover * 0.02; downwash(s, d); }
 }
 const reasonOf = (r: ReturnType<typeof reserveRecovery>): { code: string; text: string } | null => ('spot' in r || r.code === 'unbuilt' ? null : r);

@@ -301,11 +301,13 @@ describe('missions and battery', () => {
 
 test('First watch can be flown: S-03 goes after the turn, S-01 arrives by the script and is landed', () => {
   const s = createState(SCENARIOS.firstWatch!, 1), out = s.drones.find((d) => d.tail === 'S-03')!, late = (): Drone | undefined => s.drones.find((d) => d.tail === 'S-01');
-  expect(q.launchCheck(s, out.id, 'C1').odds.good).toBeLessThan(0.95); order(s, { type: 'helm', heading: 35 * DEG }); run(s, 40, () => q.launchCheck(s, out.id, 'C1').odds.good > 0.95);
+  expect(q.launchCheck(s, out.id, 'C1').odds.good).toBeLessThan(0.95); order(s, { type: 'helm', heading: 35 * DEG }); run(s, 40, () => q.launchCheck(s, out.id, 'C1').odds.good > 0.95); expect(q.launchCheck(s, out.id, 'C1').odds.good).toBeGreaterThan(0.95);
   order(s, { type: 'launch', drone: out.id });
   // Nobody sends it by itself: the player drags it onto the stranger, and it goes there and recognises it.
   run(s, 20); expect(out.mission?.kind ?? null).not.toBe('intercept'); const stranger = s.contacts.find((c) => c.y > 0 && c.x > 0)!; order(s, { type: 'mission', drone: out.id, mission: { kind: 'intercept', contact: stranger.id } }); run(s, 120, () => out.phase === 'station'); expect(out.phase).toBe('station'); expect(stranger).toMatchObject({ looks: 'trawler', guess: 'neutral' });
-  run(s, 170, () => !!late()); const d = late()!; expect(d.phase).toBe('return'); run(s, 1); expect(q.landCheck(s, d.id).odds.good).toBeGreaterThan(0.93);
+  run(s, 170, () => !!late()); const d = late()!; expect(d.phase).toBe('return'); run(s, 1);
+  // The strip points 9 degrees to port. The course that was good for the catapult leaves 10 knots across the wires, so the coach asks for a second turn.
+  expect(q.landCheck(s, d.id).odds.good).toBeLessThan(0.93); order(s, { type: 'helm', heading: 50 * DEG }); run(s, 25, () => q.landCheck(s, d.id).odds.good > 0.95); expect(q.landCheck(s, d.id).odds.good).toBeGreaterThan(0.93);
   order(s, { type: 'land', drone: d.id }); run(s, 150, () => d.place.kind !== 'air'); run(s, 6); expect(d.place.kind).not.toBe('wreck'); expect(d.landing!.wire).toBeGreaterThan(0); expect(d.battery).toBeGreaterThan(0.12);
 });
 test('coming home it asks for the strip once, unless it is already cleared', () => {

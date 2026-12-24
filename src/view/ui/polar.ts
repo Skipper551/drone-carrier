@@ -51,7 +51,7 @@ export class WindPolar {
     e.addEventListener('pointerup', () => this.release()); e.addEventListener('pointercancel', () => this.cancel()); e.addEventListener('lostpointercapture', () => { if (this.grab) this.cancel(); });
     e.addEventListener('pointerenter', () => { this.hot = true; }); e.addEventListener('pointerleave', () => { this.hot = false; }); e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     e.addEventListener('keydown', (ev) => { const d: Record<string, [number, number]> = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 2], ArrowDown: [0, -2] }, k = d[ev.key]; if (k) { act.steer(k[0], k[1]); ev.preventDefault(); ev.stopPropagation(); } });
-    for (const [k, label, big] of [['hdg', 'Heading', 1], ['spd', 'Speed', 1], ['wind', 'True wind', 0], ['cat', 'At the catapults', 0], ['strip', 'Down the strip', 0], ['win', 'Next 90 seconds', 0]] as const) { const v = h('div', 'v' + (big ? ' big' : '')); const box = h('div', big ? 'half' : '', h('div', 'k', label), ...(k === 'win' ? [this.mini] : []), v); this.read.append(box); this.cells[k] = v; }
+    for (const [k, label, big] of [['hdg', 'Heading', 1], ['spd', 'Speed', 1], ['wind', 'True wind', 0], ['cat', 'At the catapults', 0], ['strip', 'Down the strip', 0], ['win', 'Next 90 seconds', 0], ['fore', 'Forecast', 0]] as const) { const v = h('div', 'v' + (big ? ' big' : '')); const box = h('div', big ? 'half' : '', h('div', 'k', label), ...(k === 'win' ? [this.mini] : []), v); this.read.append(box); this.cells[k] = v; }
     this.mini.width = 212; this.mini.height = 32;
   }
   get held(): boolean { return !!this.grab; }
@@ -110,7 +110,8 @@ export class WindPolar {
     const o = this.want ?? { heading: sh.orderedHeading, speed: sh.orderedSpeed }; this.foresee(o, now);
     const c = this.cells, turning = Math.abs(wrapPi(sh.orderedHeading - sh.heading)) > 0.012, speeding = Math.abs(sh.orderedSpeed - sh.speed) > 0.3;
     text(c.hdg!, deg3(sh.heading) + (turning ? '>' + deg3(sh.orderedHeading) : '')); text(c.spd!, Math.round(kn(sh.speed)) + (speeding ? '>' + Math.round(kn(sh.orderedSpeed)) : ' kn')); text(c.wind!, `${deg3(s.env.windFrom)}  ${Math.round(kn(s.env.windSpeed))} kn`);
-    const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip)); const line = this.windowLine(); text(c.win!, this.L.helm.h > 285 ? line.text : line.brief); this.drawMini();
+    const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip)); const line = this.windowLine(); text(c.win!, this.L.helm.h > 285 ? line.text : line.brief); const next = this.L.helm.h > 320 ? q.outlook(s).find((x) => x.t > s.time) : undefined; show(c.fore!.parentElement!, !!next);
+    if (next) { text(c.fore!.previousElementSibling as HTMLElement, `Forecast ${mmss(next.t)}`); style(c.fore!, 'white-space', 'pre'); text(c.fore!, `${next.windFrom !== undefined ? deg3(next.windFrom * Math.PI / 180) + ' ' : ''}${next.windSpeed ?? Math.round(kn(s.env.windSpeed))} kn${next.seaState !== undefined ? `\n${next.seaState} m waves` : ''}`); }
     attr(this.hand, 'aria-valuetext', `Heading ${deg3(sh.orderedHeading)}, ${Math.round(kn(sh.orderedSpeed))} knots`); style(this.hand, 'cursor', this.grab ? 'none' : 'grab');
     style(this.canvas, 'display', visible ? 'block' : 'none'); if (!visible) return;
     if (this.grown > 0 || now - this.drawn > 0.03) { this.drawn = now; this.paint(o, now); }

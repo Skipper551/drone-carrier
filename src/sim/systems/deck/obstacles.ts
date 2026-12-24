@@ -104,6 +104,7 @@ export interface Look {
   shifted?: { id: number; spot: SpotId | null } | null;
 }
 
+const landingOnPad = (d: Drone): boolean => d.place.kind === 'air' && AIRFRAMES[d.type].vertical && (d.phase === 'final' || (d.phase === 'hover' && d.leg === 1));
 export function obstacles(s: SimState, q: Look): Obstacle[] {
   const out: Obstacle[] = [], lv = q.level;
   for (const d of s.drones) {
@@ -116,6 +117,8 @@ export function obstacles(s: SimState, q: Look): Obstacle[] {
   }
   if (q.traffic) {
     for (const m of s.deck.moves) if (m !== q.move && hasCorridor(m) && m.legs[m.leg]?.level === lv) out.push({ kind: 'move', ref: { kind: 'move', id: m.id }, stamp: corridorStamp(m.legs[m.leg]!.path, heldFrom(m), m.radius) });
+    // A lifter coming down on the pad needs it as much as one that stands there.
+    if (lv === 0) for (const d of s.drones) if (d.id !== q.d.id && landingOnPad(d)) { const p = spotDef('PAD'); out.push({ kind: 'hazard', ref: { kind: 'drone', id: d.id }, stamp: polyStamp(hull(d, p.x, p.y, p.h)) }); }
     for (const c of claimedRoutes(s)) if (c.leg.level === lv && c.m.drone !== q.d.id && yields(q.move, c.m)) out.push({ kind: 'move', ref: { kind: 'move', id: c.m.id }, stamp: corridorStamp(c.leg.path, 0, c.m.radius) });
   }
   for (const id of Object.keys(LIFTS) as LiftId[]) if (!q.lifts.includes(id)) out.push({ kind: 'lift', ref: { kind: 'lift', id }, stamp: LIFT_STAMP[id] });

@@ -40,7 +40,9 @@ describe('Bad weather', () => {
     expect(spots.size).toBe(12);
   });
   test('a blip is not a find', () => {
-    const s = run(start(), 20); expect(s.contacts.some((c) => s.contactTruth[c.id]?.id === s.actors.find((a) => a.name === 'Sanna Vik')!.id)).toBe(true); expect(s.taskings[0]!.status).toBe('active');
+    // Two notches of radar do not reach her in this weather. Four show something, and that is all they show.
+    const T0 = run(start(2), 20), her = (x: SimState): boolean => x.contacts.some((c) => x.contactTruth[c.id]?.id === x.actors.find((a) => a.name === 'Sanna Vik')!.id); expect(her(T0)).toBe(false);
+    const s = start(2); applyOrder(s, { type: 'power', bus: 'propulsion', notches: 4 }, by); applyOrder(s, { type: 'power', bus: 'sensors', notches: 4 }, by); run(s, 60); expect(s.contacts.some((c) => s.contactTruth[c.id]?.id === s.actors.find((a) => a.name === 'Sanna Vik')!.id)).toBe(true); expect(s.taskings[0]!.status).toBe('active');
   });
   test('doing nothing loses and says why, with no impossible states', () => {
     const s = start(5); while (!s.outcome && s.time < 1200) { step(s); if (s.tick % 50 === 0) expect(checkInvariants(s)).toEqual([]); }
@@ -50,4 +52,33 @@ describe('Bad weather', () => {
     const s = start(2), T = (): (typeof s.actors)[number] => s.actors.find((a) => a.name.startsWith('Sanna Vik'))!; run(s, 1); const id = T().id;
     while (s.time < 900) { s.outcome = null; step(s); } const a = T(); expect(a.id).toBe(id); expect(a.kind).toBe('survivors'); expect(a.stores['people']).toBeLessThan(14); expect(a.stores['people']).toBeGreaterThan(4); expect(s.reports.some((r) => /to the cold/.test(r.text))).toBe(true);
   }, 20000);
+});
+
+describe('one pad for everybody', () => {
+  // Found by the bots: a relay was towed from the strip to street spot 2 under the rotors of a lifter that had just come down.
+  const ready = (): { s: SimState; lifter: SimState['drones'][number]; tow: SimState['drones'][number] } => {
+    const s = start(), lifter = drone(s, 'L-01'), tow = drone(s, 'R-02'); run(s, 1);
+    lifter.place = { kind: 'air' }; lifter.frame = 'world'; lifter.phase = 'marshal'; lifter.level = 0; lifter.pose.z = 120;
+    tow.place = { kind: 'loose' }; Object.assign(tow.pose, { x: -2.4, y: -13.1, h: 6.13, px: -2.4, py: -13.1 }); const s2 = drone(s, 'S-05'); s2.place = { kind: 'spot', spot: 'H6' }; s2.level = 1; s.deck.rev++; return { s, lifter, tow };
+  };
+  test('no landing while a tow rolls past', () => {
+    const { s, lifter, tow } = ready(); expect(q.landCheck(s, lifter.id).blocked.some((b) => b.code === 'padTraffic')).toBe(false);
+    expect(applyOrder(s, { type: 'move', drone: tow.id, to: 'S2' }, by).ok).toBe(true); run(s, 20); expect(s.deck.moves.some((m) => m.drone === tow.id && m.phase !== 'waiting')).toBe(true);
+    expect(q.landCheck(s, lifter.id).blocked.some((b) => b.code === 'padTraffic')).toBe(true);
+  });
+  test('no tow past the pad while a lifter is coming down on it', () => {
+    const { s, lifter, tow } = ready(); lifter.phase = 'final'; s.deck.rev++; const p = q.previewMove(s, tow.id, 'S2');
+    expect(p.blockers.some((b) => b.kind === 'drone' && b.id === lifter.id)).toBe(true);
+  });
+});
+
+describe('a lifter over a pad that will not hold still', () => {
+  test('goes round after a while, and a dead battery brings it down', () => {
+    const s = start(), d = drone(s, 'L-01'); run(s, 1); s.drones = s.drones.filter((x) => x === d);
+    const over = (battery: number): void => { d.place = { kind: 'air' }; d.frame = 'world'; d.level = 0; d.phase = 'final'; d.leg = 0; d.phaseT = 0; d.battery = battery; d.cleared = true; Object.assign(d.pose, { x: s.ship.x + 60, y: s.ship.y + 60, z: 40 }); };
+    // Hard round and round, as in the game in which the bots found it.
+    const spin = (until: () => boolean, most: number): number => { const t = s.time; while (!until() && s.time - t < most) { applyOrder(s, { type: 'helm', heading: s.ship.heading + 2.5, speed: 24 * KN }, by); step(s); } return s.time - t; };
+    spin(() => false, 40); over(0.5); expect(spin(() => d.phase !== 'final', 80)).toBeLessThan(60);
+    over(0); spin(() => d.place.kind === 'gone', 60); expect(d.place.kind === 'gone' || d.place.kind === 'spot').toBe(true);
+  });
 });

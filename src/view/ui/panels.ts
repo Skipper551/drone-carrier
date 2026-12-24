@@ -1,5 +1,5 @@
 import type { BusId, Drone, FireMode, Ref, SimState, Tasking } from '../../sim/index.ts';
-import { airborne, findDrone, frameOf, mountDef, q } from '../../sim/index.ts';
+import { airborne, findDrone, frameOf, mountDef, q, SCENARIOS } from '../../sim/index.ts';
 import { BUSES, BUS_NAME, POWER } from '../../sim/data/power.ts';
 import type { LayerId } from '../../game/game.ts';
 import { actionsFor, nameOf, ruleActions, type Action } from '../table/actions.ts';
@@ -227,7 +227,8 @@ export class Panels {
   openMenu(): void {
     if (this.modal) { this.closeMenu(); return; } const g = this.act.game, was = g.paused; g.paused = true; const range = (label: string, min: number, max: number, step: number, val: number, set: (v: number) => void, show2: (v: number) => string): HTMLElement => { const i = h('input'); Object.assign(i, { type: 'range', min: String(min), max: String(max), step: String(step) }); i.value = String(val); const o = h('span', 'mono', show2(val)); i.addEventListener('input', () => { set(Number(i.value)); o.textContent = show2(Number(i.value)); }); return h('label', '', label, i, o); };
     const check = (label: string, on: boolean, set: (v: boolean) => void): HTMLElement => { const b = button(on ? 'On' : 'Off', '', () => { on = !on; set(on); b.textContent = on ? 'On' : 'Off'; b.setAttribute('aria-pressed', String(on)); }); b.setAttribute('aria-pressed', String(on)); return h('label', '', label, h('span'), b); };
-    const go = button('Back to the watch', 'go', () => { this.closeMenu(); g.paused = was; }), col = h('div', 'col', go, button('Start this watch again', '', () => { g.start(g.def, g.state.seed); this.closeMenu(); g.paused = false; }), ...this.menuExtra.map((f) => f(() => this.closeMenu())));
+    const go = button('Back to the watch', 'go', () => { this.closeMenu(); g.paused = was; }), col = h('div', 'col', go, button('Start this watch again', '', () => { g.start(g.def, g.state.seed); this.closeMenu(); g.paused = false; }), 
+      ...Object.values(SCENARIOS).filter((d) => d.id !== g.def.id && d.id !== 'sandbox').map((d) => { const b = button(`Play ${d.name}`, '', () => { g.start(d, 1 + Math.floor(Math.random() * 99999)); this.closeMenu(); g.paused = false; }); b.title = d.blurb; return b; }), ...this.menuExtra.map((f) => f(() => this.closeMenu())));
     this.modal = h('div', 'modal', h('div', 'panel', h('h2', '', 'Paused'), col, range('Volume', 0, 1, 0.05, g.settings.volume, (v) => { g.settings.volume = v; }, pct), check('Mute', g.settings.muted, (v) => { g.settings.muted = v; }), range('Text size', 0.9, 1.3, 0.05, g.settings.uiScale, (v) => { g.settings.uiScale = v; }, pct), check('Low quality', g.settings.quality === 'low', (v) => { g.settings.quality = v ? 'low' : 'normal'; }), check('Less motion', g.settings.reducedMotion, (v) => { g.settings.reducedMotion = v; })));
     this.modal.addEventListener('pointerdown', (e) => { if (e.target === this.modal) { this.closeMenu(); g.paused = was; } }); this.modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeMenu(); g.paused = was; } }); this.root.append(this.modal); go.focus();
   }

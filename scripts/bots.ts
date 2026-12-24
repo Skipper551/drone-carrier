@@ -1,12 +1,13 @@
 /**
  * Plays many games without graphics and prints what happened.
- * npx tsx scripts/bots.ts [seeds=30] [--from 1] [--scenario badWeather,firstWatch] [--bot careful,reckless,idle] [--jobs 3] [--list]
+ * `--bot careful-relay` plays without that habit: relay, repair, lash, watch, charge, extra, steer, wait, second.
+ * npx tsx scripts/bots.ts [seeds=30] [--from 1] [--scenario badWeather,firstWatch] [--bot careful,practised,reckless,rules,idle] [--jobs 3] [--list]
  */
 import { spawn } from 'node:child_process';
 import { playGame, type GameResult } from '../src/bots/play.ts';
 
 const argv = process.argv.slice(2), opt = (k: string, d: string): string => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] ?? d : d; };
-const seeds = Number(argv[0]?.startsWith('--') ? 30 : argv[0] ?? 30), from = Number(opt('from', '1')), jobs = Number(opt('jobs', '3')), scenarios = opt('scenario', 'firstWatch,badWeather').split(','), bots = opt('bot', 'careful,reckless,idle').split(',');
+const seeds = Number(argv[0]?.startsWith('--') ? 30 : argv[0] ?? 30), from = Number(opt('from', '1')), jobs = Number(opt('jobs', '3')), scenarios = opt('scenario', 'firstWatch,badWeather').split(','), bots = opt('bot', 'careful,practised,reckless,rules,idle').split(',');
 type Ask = [string, string, number]; const mark = '@';
 
 if (argv.includes('--child')) {

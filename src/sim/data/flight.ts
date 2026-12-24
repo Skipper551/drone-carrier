@@ -99,7 +99,7 @@ export const AIR = {
   wreckStop: STRIP.touchdown + 48,
 
   /** `run` is the time from the gate to over the pad, for estimates. */
-  pad: { x: PAD.x, y: PAD.y, r: 18, gate: { x: 190, y: 250 }, gateZ: 55, hoverZ: 22, hover: 10, spool: 3, run: 19, nudge: 0.06, brake: 4, push: 11 },
+  pad: { x: PAD.x, y: PAD.y, r: 18, gate: { x: 190, y: 250 }, gateZ: 55, hoverZ: 22, /* Seconds it tries to get over the pad before it goes round. */ patience: 45, hover: 10, spool: 3, run: 19, nudge: 0.06, brake: 4, push: 11 },
 
   link: {
     /** Metres from the ship, and from a relay. Weak beyond this share of it. */

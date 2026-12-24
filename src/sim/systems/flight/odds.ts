@@ -7,7 +7,7 @@ import { STRIP } from '../../data/layout.ts';
 import { SHIP } from '../../data/ship.ts';
 import type { Check } from '../../queries.ts';
 import type { Drone, Odds, Reason, Ref, SimState } from '../../types.ts';
-import { stripFoul } from '../deck/api.ts';
+import { padTraffic, stripFoul } from '../deck/api.ts';
 import { steadyWind } from '../ship/api.ts';
 import { expectedMotion } from '../ship/motion.ts';
 import { marginSeconds } from './energy.ts';
@@ -99,6 +99,8 @@ export function padTrouble(s: SimState, d: Drone): Reason[] {
     if (o.id === d.id || !onBoard(o) || o.level !== 0) continue; const dx = o.pose.x - P.x, dy = o.pose.y - P.y, a = AIRFRAMES[o.type], reach = a.big ? 8.4 : 5.5;
     if (Math.sqrt(dx * dx + dy * dy) < AIRFRAMES[d.type].span / 2 + reach) out.push(reason('padTaken', `${o.tail} is on the pad`, [{ kind: 'drone', id: o.id }]));
   }
+  // On deck the tow has already found a way round it. From the air the pad must be free of traffic.
+  if (!onBoard(d)) for (const r of padTraffic(s, AIRFRAMES[d.type].span / 2, d.id)) if (!out.some((x) => x.refs[0]!.id === r.id)) out.push(reason('padTraffic', `${tailOf(s, r)} is being towed past the pad`, [r]));
   const c2 = s.deck.cats.find((c) => c.id === 'C2'); if (c2 && (c2.phase === 'tension' || c2.phase === 'firing')) out.push(reason('catBusy', 'Catapult 2 is launching across the pad', [{ kind: 'cat', id: 'C2' }]));
   return out;
 }

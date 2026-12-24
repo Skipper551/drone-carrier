@@ -52,6 +52,18 @@ const SL = Math.sqrt((STRIP.to.x - STRIP.from.x) * (STRIP.to.x - STRIP.from.x) +
 /** Sideways distance from the strip's centre line, positive to starboard. */
 export function stripOffset(x: number, y: number): number { return ((STRIP.to.x - STRIP.from.x) * (y - STRIP.from.y) - (STRIP.to.y - STRIP.from.y) * (x - STRIP.from.x)) / SL; }
 
+/** Tows that are rolling, or about to, within this distance of the middle of the pad. */
+export function padTraffic(s: SimState, r: number, except: number): Ref[] {
+  const p = spotDef('PAD'), out: Ref[] = [];
+  for (const m of s.deck.moves) {
+    const leg = m.legs[m.leg]; if (m.drone === except || !leg || leg.level !== 0 || !hasCorridor(m)) continue; const path = rest(leg.path, m.dist);
+    for (let i = 0; i < path.length; i++) {
+      const a = path[i]!, b = path[i + 1] ?? a, dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, k = l > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0, x = a.x + dx * k - p.x, y = a.y + dy * k - p.y;
+      if (x * x + y * y < (r + m.radius) * (r + m.radius)) { out.push({ kind: 'drone', id: m.drone }); break; }
+    }
+  }
+  return out;
+}
 /** Deck swept by a catapult launch at this span. */
 export const launchZone = lanePoly;
 /** What stops a launch from this catapult on the deck side: things in the lane, tows about to cross, wings still folded. */

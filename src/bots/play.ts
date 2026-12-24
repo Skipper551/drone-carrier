@@ -1,7 +1,8 @@
 import { applyOrder, checkInvariants, createState, SCENARIOS, step } from '../sim/index.ts';
 import type { Order } from '../sim/types.ts';
 import { lookAt } from './picture.ts';
-import { PLAYERS, type Memory, type Player } from './players.ts';
+import { RULES_ONLY } from './rulesOnly.ts';
+import { playerNamed, type Memory, type Player } from './players.ts';
 
 export interface GameResult {
   scenario: string; bot: string; seed: number; won: boolean; title: string; why: string[]; t: number;
@@ -10,12 +11,14 @@ export interface GameResult {
   gap: number; gapAt: number;
   sorties: Record<string, number>; saved: number; broken: string[];
 }
-/** Seconds between two looks at the table, and between two orders: about what a practised hand does. */
-const LOOK = 1, HAND = 2, LIMIT = 1500;
+/** Seconds between two looks at the table, and after an order until the next: drag, read, decide. A person is no faster over a whole watch. */
+const LOOK = 2, HAND = 6, LIMIT = 1800;
 
 export function playGame(scenario: string, seed: number, bot: string, how: Player | null = null, watch: ((o: Order, t: number, ok: boolean) => void) | null = null): GameResult {
-  const def = SCENARIOS[scenario]; if (!def) throw new Error(`No scenario ${scenario}`); const think = how ?? PLAYERS[bot]; if (!think) throw new Error(`No player ${bot}`);
+  const def = SCENARIOS[scenario]; if (!def) throw new Error(`No scenario ${scenario}`); const think = how ?? playerNamed(bot === 'rules' ? 'idle' : bot); if (!think) throw new Error(`No player ${bot}`);
   const s = createState(def, seed), m: Memory = { waits: {}, helmAt: 5 }, broken: string[] = [], sorties: Record<string, number> = {}, up = new Set<number>(); let orders = 0, refused = 0, last = 0, gap = 0, gapAt = 0, next = 3, view = null as ReturnType<typeof lookAt> | null;
+  // A captain who writes good standing rules and then keeps his hands in his pockets.
+  if (bot === 'rules') { for (const r of [...s.rules]) applyOrder(s, { type: 'ruleDelete', rule: r.id }, { by: 'player' }); for (const def of RULES_ONLY) applyOrder(s, { type: 'ruleAdd', def }, { by: 'player' }); }
   while (!s.outcome && s.time < LIMIT) {
     if (s.time >= next) {
       view = lookAt(s, view); next = s.time + LOOK;

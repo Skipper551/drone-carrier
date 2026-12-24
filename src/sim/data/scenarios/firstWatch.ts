@@ -2,12 +2,13 @@ import type { ScenarioDef } from '../scenario.ts';
 
 /**
  * Teaches launch, turning into wind, recovery, charging and the order of the stack by doing.
- * Low waves but 14 knots of wind from the side, because with no wind there is nothing to learn.
+ * Low waves but 18 knots of wind from the side, because with no wind there is nothing to learn: across it
+ * three launches in four work, into it practically all.
  */
 export const FIRST_WATCH: ScenarioDef = {
   id: 'firstWatch', name: 'First watch', minutes: 10,
   blurb: 'Calm sea, steady wind, a small air group. Get drones off the deck, get them back, keep them charged.',
-  env: { windFrom: 60, windSpeed: 14, seaState: 0.7, hour: 8.5 },
+  env: { windFrom: 60, windSpeed: 18, seaState: 0.7, hour: 8.5 },
   ship: { heading: 0, speed: 10 },
   power: { propulsion: 5, catapults: 3, charging: 1, sensors: 2, weapons: 0, life: 2 },
   capacitor: 0.8,
