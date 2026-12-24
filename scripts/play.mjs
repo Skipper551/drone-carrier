@@ -34,13 +34,13 @@ async function open(query = '') {
   if (existsSync(metaFile)) await close();
   if (!existsSync('dist/index.html')) throw new Error('No dist/. Run: npx vite build');
   const web = await freePort(), cdp = await freePort(), out = openSync(join(dir, 'server.log'), 'w');
-  const server = spawn('npx', ['vite', 'preview', '--port', String(web), '--strictPort', '--host', '127.0.0.1'], { detached: true, stdio: ['ignore', out, out] });
+  const server = spawn('npx', ['vite', 'preview', '--port', String(web), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], { detached: true, stdio: ['ignore', out, out] });
   const chrome = spawn(process.env.CHROME ?? '/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', `--remote-debugging-port=${cdp}`, `--user-data-dir=${join(dir, 'profile')}`,
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-proxy-server', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', `--window-size=${size.join(',')}`, 'about:blank'], { detached: true, stdio: ['ignore', out, out] });
   server.unref(); chrome.unref();
   const meta = { web, cdp, server: server.pid, chrome: chrome.pid, size }; writeFileSync(metaFile, JSON.stringify(meta)); writeFileSync(logFile, '');
-  for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${cdp}/json/version`); await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(0.1); } }
+  for (let i = 0; i < 400; i++) { try { await fetch(`http://127.0.0.1:${cdp}/json/version`); await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(0.1); } }
   await withPage(async (page) => {
     await page.addInitScript(() => {
       window.__log = [];

@@ -8,7 +8,7 @@ export interface Params {
 export function readParams(q: URLSearchParams = new URLSearchParams(location.search)): Params {
   const view = q.get('view'), layer = q.get('layer'), sp = Number(q.get('speed'));
   return {
-    scenario: q.get('scenario') ?? 'sandbox', seed: Number(q.get('seed') ?? 1) || 1,
+    scenario: q.get('scenario') ?? 'firstWatch', seed: Number(q.get('seed') ?? 1) || 1,
     speed: sp === 2 || sp === 4 ? sp : 1, paused: q.get('paused') === '1',
     view: view === 'bridge' || view === 'window' || view === 'outside' ? view : 'table',
     layer: layer === 'deck' || layer === 'hangar' || layer === 'comps' || layer === 'sea' ? layer : null,

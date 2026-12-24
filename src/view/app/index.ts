@@ -1,0 +1,138 @@
+import * as THREE from 'three';
+import { Game, type ViewMode } from '../../game/game.ts';
+import { loadSettings, saveSettings } from '../../game/settings.ts';
+import { SCENARIOS, type Order } from '../../sim/index.ts';
+import { Bridge } from '../bridge/index.ts';
+import { LAYER_ISLAND, ROOM } from '../bridge/plan.ts';
+import type { AudioView, Frame, SheetPointer, TableView } from '../contracts.ts';
+import { Outside } from '../outside/index.ts';
+import { createTableView } from '../table/index.ts';
+import { aimNow } from './aim.ts';
+import { clamp, ease, lerp } from './frames.ts';
+import { readParams } from './params.ts';
+import { CameraRig } from './rig.ts';
+import { Sheet } from './sheet.ts';
+import { createAudio } from '../audio/index.ts';
+
+/** Shown instead of a blank page when the browser cannot draw the game at all. */
+function sorry(root: HTMLElement, why: string): void {
+  root.replaceChildren(); const p = document.createElement('p'); p.style.cssText = 'max-width:34em;margin:20vh auto;padding:0 24px;font:16px/1.6 "B612",system-ui;color:#d5deda';
+  p.textContent = `${why} Drone Carrier needs WebGL 2, which every current Chrome, Edge, Firefox and Safari has. If yours is up to date, check that hardware acceleration is switched on in its settings.`; root.append(p);
+}
+
+/**
+ * The game shell: one canvas, two passes with one eye (the world outside, then the room), the
+ * table's DOM panels glued to its glass, input, and the clock.
+ */
+export class App {
+  readonly game = new Game(); readonly rig = new CameraRig(); readonly params = readParams();
+  readonly renderer: THREE.WebGLRenderer; readonly stage = document.createElement('div'); readonly sheet: Sheet; readonly table: TableView; readonly outside: Outside; readonly bridge: Bridge; readonly audio: AudioView;
+  private far = new THREE.PerspectiveCamera(56, 1.6, 2, 45000); private roomInShip = new THREE.Matrix4().makeTranslation(ROOM.at.x, ROOM.at.y, ROOM.at.z); private frame: Frame; private W = 1; private H = 1; private last = 0;
+  private eDown = 0; private eFrame = 0; private frames = 0; private eRaised = false; private view: ViewMode; private exposure = 0.62; private noted = false; private frameMs = 16; private counts = { calls: 0, triangles: 0, outside: false }; private hint = document.createElement('div'); private touchLook: { id: number; x: number; y: number } | null = null; private seen = 0; private orbit = false;
+
+  constructor(readonly root: HTMLElement) {
+    const P = this.params, g = this.game; g.settings = loadSettings(); if (P.quality) g.settings.quality = P.quality; if (matchMedia('(prefers-reduced-motion: reduce)').matches) g.settings.reducedMotion = true; if (P.slow) g.maxCatchUp = 1;
+    const low = g.settings.quality === 'low'; this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const r = this.renderer; r.autoClear = false; r.info.autoReset = false; r.setClearColor(0x0a1114); r.toneMapping = THREE.AgXToneMapping; r.shadowMap.enabled = true;
+    g.start(SCENARIOS[P.scenario] ?? SCENARIOS['firstWatch']!, P.seed); g.speed = P.speed; g.paused = P.paused; if (P.layer) g.ui.layer = P.layer; if (P.skip) g.skip(P.skip);
+    root.replaceChildren(this.stage); root.style.cssText = 'position:fixed;inset:0;display:block;overflow:hidden;background:#0a1114'; this.stage.style.cssText = 'position:absolute;inset:0;overflow:hidden';
+    r.domElement.style.cssText = 'position:absolute;inset:0;touch-action:none;outline:none'; r.domElement.tabIndex = 0; this.stage.append(r.domElement);
+    this.table = createTableView(g); this.sheet = new Sheet(this.stage); this.sheet.layer.append(this.table.dom); this.sheet.group.add(this.table.object);
+    this.outside = new Outside(g, r.capabilities.maxTextureSize); this.bridge = new Bridge(g, this.sheet.group, this.outside); this.audio = createAudio(g); this.far.matrixAutoUpdate = false; this.far.matrixWorldAutoUpdate = false;
+    this.frame = { game: g, dt: 0, now: 0, alpha: 0, lookUp: 0 }; this.view = 'table'; this.rig.reduced = g.settings.reducedMotion; if (P.look !== null) this.rig.pin = { yaw: (P.look * Math.PI) / 180, pitch: -0.13 };
+    this.orbit = P.view === 'outside'; if (P.view === 'bridge' || P.view === 'window') { g.ui.view = P.view; this.view = P.view; this.rig.aim(aimNow(g, this.outside.now, 1)); this.rig.go(P.view, true); }
+    this.hint.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font:12px "B612",system-ui;color:#d5deda;background:rgba(10,17,20,.62);padding:5px 12px;border-radius:2px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap'; this.stage.append(this.hint);
+    if (this.orbit) this.far.layers.enable(LAYER_ISLAND);
+    this.resize(); new ResizeObserver(() => this.resize()).observe(root); this.listen(); this.warm(); this.last = performance.now() / 1000; requestAnimationFrame(this.tick);
+    void low;
+  }
+
+  private resize(): void {
+    const w = Math.max(2, this.root.clientWidth), h = Math.max(2, this.root.clientHeight); this.W = w; this.H = h; this.renderer.setPixelRatio(this.game.settings.quality === 'low' ? 1 : Math.min(2, window.devicePixelRatio || 1)); this.renderer.setSize(w, h); this.sheet.resize(w, h); this.table.resize(w, h);
+  }
+  /** Compile every shader and draw both worlds once, tiny, so the first look up does not stutter. */
+  private warm(): void {
+    const r = this.renderer; this.rig.update(0, this.W, this.H); this.outside.prepare(this.frame); this.outside.update(this.frame, this.far); this.bridge.update(this.frame); this.bridge.showRoom(true); this.eyes();
+    r.setViewport(0, 0, 8, 8); this.far.layers.enable(LAYER_ISLAND); r.clear(); r.render(this.outside.scene, this.far); r.clearDepth(); r.render(this.bridge.scene, this.rig.camera); if (!this.orbit) this.far.layers.disable(LAYER_ISLAND); r.setViewport(0, 0, this.W, this.H);
+  }
+  /** Outside eye = ship attitude x room place x head. The room itself never moves. */
+  private eyes(): void {
+    const c = this.rig.camera, f = this.far;
+    if (this.orbit) { const t = this.params.look ?? 215, a = (t * Math.PI) / 180, d = Number(new URLSearchParams(location.search).get('dist') ?? 170), n = this.outside.now, hd = Math.PI / 2 - n.heading; f.position.set(Math.cos(hd - a) * d, 16 + d * 0.32, -Math.sin(hd - a) * d); f.up.set(0, 1, 0); f.lookAt(0, 14, 0); f.fov = 40; f.aspect = this.W / this.H; f.updateProjectionMatrix(); f.updateMatrix(); f.matrixWorld.copy(f.matrix); f.matrixWorldInverse.copy(f.matrixWorld).invert(); return; }
+    f.fov = c.fov; f.aspect = c.aspect; f.updateProjectionMatrix(); f.matrixWorld.multiplyMatrices(this.outside.ship.matrixWorld, this.roomInShip).multiply(c.matrixWorld); f.matrixWorldInverse.copy(f.matrixWorld).invert();
+  }
+  private glassInView(): boolean { return this.orbit || (this.rig.lookUp > 0.01 && this.rig.look.pitch * this.rig.lookUp - (Math.PI / 2) * (1 - this.rig.lookUp) > -1.05); }
+
+  private tick = (): void => {
+    requestAnimationFrame(this.tick); this.frames++; const now = performance.now() / 1000, dt = Math.min(now - this.last, 1); this.last = now; const g = this.game, f = this.frame, t0 = performance.now();
+    g.update(dt); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
+    if (g.ui.view !== this.view) this.changeView(g.ui.view);
+    this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha));
+    this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled;
+    this.table.update(f); this.bridge.update(f); this.bridge.showRoom(!flat); this.audio.update(f);
+    const k = flat ? this.rig.kickPx() : { x: 0, y: 0 }, css = k.x || k.y ? `translate(${k.x.toFixed(2)}px,${k.y.toFixed(2)}px)` : ''; if (this.stage.style.transform !== css) this.stage.style.transform = css;
+    this.sheet.place(this.rig.camera, flat); const cur = flat ? this.table.cursor : 'default'; if (this.stage.style.cursor !== cur) this.stage.style.cursor = cur; this.draw(f); this.frameMs = lerp(this.frameMs, performance.now() - t0, 0.1);
+  };
+  private draw(f: Frame): void {
+    const r = this.renderer, out = this.glassInView(); r.info.reset(); r.clear(); this.eyes();
+    // Tinted glass keeps the sky dimmer than the table. At the window the eye opens up.
+    this.exposure = lerp(this.exposure, lerp(0.62, 1, this.rig.atWindow), ease(f.dt, 0.3));
+    if (out) { this.outside.update(f, this.far); r.toneMappingExposure = this.orbit ? 1 : this.exposure; r.render(this.outside.scene, this.far); r.clearDepth(); }
+    if (!this.orbit) { r.toneMappingExposure = 1; r.render(this.bridge.scene, this.rig.camera); }
+    this.counts.calls = r.info.render.calls; this.counts.triangles = r.info.render.triangles; this.counts.outside = out;
+  }
+  /** Blows through the structure: a catapult firing and a drone hitting the deck. */
+  private knocks(): void {
+    const ev = this.game.state.events; if (!this.seen) this.seen = ev.length ? ev[ev.length - 1]!.n : 0; if (this.seen > this.game.state.eventSeq) this.seen = this.game.state.eventSeq;
+    for (const e of ev) { if (e.n <= this.seen) continue; this.seen = e.n; if (e.kind === 'catFire') this.rig.kick(1, -1, 0, 0); else if (e.kind === 'catEnd') this.rig.kick(0.7, 0.6, 0.5, 0); else if (e.kind === 'touch') this.rig.kick(0.55 * Math.min(2, e.mag), 0.3, -1, 0); else if (e.kind === 'crash' || e.kind === 'shipHit' || e.kind === 'explosion') this.rig.kick(2, 0.5, -1, 0.4); }
+  }
+
+  // ---------------------------------------------------------------- input
+
+  setView(v: ViewMode): void { this.game.ui.view = v; }
+  private changeView(v: ViewMode): void {
+    const was = this.view; this.view = v; this.rig.reduced = this.game.settings.reducedMotion; if (was === 'table') { this.rig.aim(aimNow(this.game, this.outside.now, 1)); this.table.pointer(this.at('cancel', null, 0, 0), this.frame); } this.rig.go(v);
+    // Away from the table its panels must not catch clicks: they are across the room.
+    this.sheet.layer.inert = v !== 'table'; if (v !== 'table' && !this.noted) { this.noted = true; this.game.order({ type: 'note', what: 'lookUp' }); }
+    this.hint.textContent = v === 'bridge' ? 'E  table     V  window     A D W S  helm' : v === 'window' ? 'V  back from the glass     Esc  table' : ''; this.hint.style.opacity = v === 'table' ? '0' : '1'; clearTimeout(this.hintT); this.hintT = window.setTimeout(() => { this.hint.style.opacity = '0'; }, 4500);
+  }
+  private hintT = 0;
+  private at(kind: SheetPointer['kind'], e: PointerEvent | WheelEvent | MouseEvent | null, x: number, y: number): SheetPointer {
+    return { kind, x, y, button: e?.button ?? 0, shift: e?.shiftKey ?? false, alt: e?.altKey ?? false, ctrl: (e?.ctrlKey || e?.metaKey) ?? false, delta: (e as WheelEvent | null)?.deltaY ?? 0, touch: (e as PointerEvent | null)?.pointerType === 'touch' };
+  }
+  private ray = new THREE.Raycaster(); private ndc = new THREE.Vector2();
+  private listen(): void {
+    const c = this.renderer.domElement, box = (e: MouseEvent): [number, number] => { const b = this.root.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    const send = (kind: SheetPointer['kind'], e: PointerEvent | WheelEvent | MouseEvent): void => {
+      const [x, y] = box(e); if (this.view === 'table') { if (this.rig.settled || kind === 'up' || kind === 'cancel') this.table.pointer(this.at(kind, e, x, y), this.frame); return; }
+      if (kind !== 'down' && kind !== 'up' && kind !== 'move') return; this.ndc.set((x / this.W) * 2 - 1, 1 - (y / this.H) * 2); this.ray.setFromCamera(this.ndc, this.rig.camera);
+      if (this.bridge.pointer?.(this.ray, kind, this.frame)) return; if (kind === 'down' && this.view === 'bridge' && this.rig.lookUp > 0.9 && this.sheet.at(x, y, this.rig.camera, false)) this.setView('table');
+    };
+    addEventListener('pointermove', (e) => { const [x, y] = box(e); if (e.pointerType !== 'touch') this.rig.cursor(clamp((x / this.W) * 2 - 1, -1, 1), clamp((y / this.H) * 2 - 1, -1, 1)); });
+    c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } c.focus({ preventScroll: true }); if (e.pointerType === 'touch' && this.view !== 'table') this.touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY }; send('down', e); });
+    c.addEventListener('pointermove', (e) => { const t = this.touchLook; if (t && t.id === e.pointerId) { this.rig.drag.yaw -= ((e.clientX - t.x) / this.W) * 1.6; this.rig.drag.pitch += ((e.clientY - t.y) / this.H) * 0.9; t.x = e.clientX; t.y = e.clientY; } send('move', e); });
+    c.addEventListener('pointerup', (e) => { this.touchLook = null; send('up', e); }); c.addEventListener('pointercancel', (e) => { this.touchLook = null; send('cancel', e); }); c.addEventListener('pointerleave', (e) => send('leave', e));
+    c.addEventListener('dblclick', (e) => send('double', e)); c.addEventListener('contextmenu', (e) => { e.preventDefault(); send('context', e); }); c.addEventListener('wheel', (e) => { e.preventDefault(); send('wheel', e); }, { passive: false });
+    addEventListener('keydown', (e) => this.key(e)); // Tap E to stay up, hold it to peek. Counting frames too keeps a stutter from looking like a long hold.
+    addEventListener('keyup', (e) => { if (e.code === 'KeyE' && this.eRaised) { this.eRaised = false; if (e.timeStamp - this.eDown > 320 && this.frames - this.eFrame > 6 && this.view !== 'table') this.setView('table'); } });
+    addEventListener('blur', () => { this.eRaised = false; }); for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, () => this.audio.unlock(), { capture: true });
+    addEventListener('beforeunload', () => saveSettings(this.game.settings));
+  }
+  private key(e: KeyboardEvent): void {
+    const t = e.target as HTMLElement | null; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; const plain = !(e.ctrlKey || e.metaKey || e.altKey);
+    if (plain && e.code === 'KeyE') { if (e.repeat) return; e.preventDefault(); if (this.view === 'table') { this.eDown = e.timeStamp; this.eFrame = this.frames; this.eRaised = true; this.setView('bridge'); } else this.setView('table'); return; }
+    if (plain && e.code === 'KeyV') { if (e.repeat) return; e.preventDefault(); this.setView(this.view === 'window' ? 'bridge' : 'window'); return; }
+    if (e.key === 'Escape' && this.view !== 'table') { e.preventDefault(); this.setView('table'); return; }
+    // The rest means the same in every view, the helm keys too.
+    if (this.table.key(e, this.frame)) e.preventDefault();
+  }
+
+  setQuality(q: 'low' | 'normal'): void { this.game.settings.quality = q; this.outside.setQuality(q === 'low'); this.resize(); saveSettings(this.game.settings); }
+  stats(): Record<string, unknown> { return { view: this.view, ...this.counts, stepMs: +this.game.stepMs.toFixed(3), frameMs: +this.frameMs.toFixed(1), programs: this.renderer.info.programs?.length ?? 0, textures: this.renderer.info.memory.textures, geometries: this.renderer.info.memory.geometries, time: +this.game.state.time.toFixed(1) }; }
+}
+
+export function startApp(root: HTMLElement): void {
+  const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { sorry(root, 'This browser cannot draw the ship.'); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
+  const app = new App(root), g = app.game;
+  (window as unknown as { __dc: unknown }).__dc = { game: g, app, order: (o: Order) => g.order(o), skip: (n: number) => g.skip(n), stats: () => app.stats() };
+}
