@@ -71,7 +71,10 @@ export class Table implements TableView {
     if (this.atlas.version !== Number(key.split('/')[3])) this.backKey = ''; void c;
   }
   private drawLive(c: Ctx): void {
-    sea(c); this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c); hand(c);
+    sea(c);
+    // The chart lies over the static plan, so on that layer the small deck is drawn again on top of it.
+    if (this.game.ui.layer === 'sea') { const b = this.live, V = this.V; b.lum = V[1].lum; hangarDeck(b, V[1]); b.lum = V[0].lum; flightDeck(b, V[0]); b.lum = 1; shafts(b, V[0], V[1]); }
+    this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c); hand(c);
   }
 
   pointer(e: SheetPointer, _f: Frame): boolean { return this.act.pointer(this.k === 1 ? e : { ...e, x: e.x / this.k, y: e.y / this.k }); }
