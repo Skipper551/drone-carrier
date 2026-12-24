@@ -51,6 +51,8 @@ export const AIR = {
     /** A catapult that cannot fire (track fouled, bank empty) gives up after this. */
     patience: 40,
     reset: 5,
+    /** What climbing out, turning and picking up speed cost against flying straight there at cruise, seconds. Measured, for estimates only. */
+    workUp: 16,
     /** Dip below the deck edge after the stroke, metres, and what each missing knot of headwind adds. */
     sag: 3, sagPerKnot: 0.35, sagTime: 2.6, climbOut: 7,
     /** Extra charge for each knot of headwind missing. */

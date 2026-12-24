@@ -63,28 +63,45 @@ function lines(c: Ctx, list: Line[], x: number, y: number, size: number): void {
 /** Layer 3: every room on its deck, what is wrong in it, and where that goes next. */
 export function comps(c: Ctx): void {
   const { b, s } = c, ui = c.game.ui, w = watch(s); if (ui.layer !== 'comps') { decks(c, w); return; }
+  // What stands in the rooms already: the teams, the ladders and the clocks of the spreading fire. Words go beside them.
+  const busy: Box[] = [], soon = [...w.catches].filter(([, x]) => x.t < 420).sort((p, q) => p[1].t - q[1].t);
+  for (const t of s.teams) { const p = c.act.teamAt(t.id); if (p) busy.push({ x: p.x - 12, y: p.y - 12, w: 24, h: 24 }); }
+  for (const l of DOORS) if (l.ladder) for (const v of [c.V[1], c.V[2]]) if (v.a > 0.5) busy.push({ x: v.x + l.x * v.s - 6, y: v.y + l.y * v.s - 7, w: 12, h: 14 });
+  soon.forEach(([id, x], i) => { const m = arrowAt(c, id, x); if (m && i < CLOCKS) busy.push({ x: m.tx - 16, y: m.ty - 8, w: 32, h: 16 }); });
   COMPS.forEach((d, n) => {
     const v = c.V[d.level]; if (v.a < 0.5) return; const st = s.comps[n]!, r = box(v, d), ref: Ref = { kind: 'comp', id: d.id }, on = c.act.selected(ref), hot = sameRef(ui.hover, ref), drop = c.act.drag?.kind === 'team' && c.act.drag.target?.kind === 'comp' && c.act.drag.target.id === d.id;
     // The flight deck is one open floor: thin lines show where one part ends.
     if (d.level > 0 || on || hot || drop) b.frame(r.x, r.y, r.w, r.h, on || hot || drop ? 2 : 1, on || drop ? C.select : hot ? C.ink : C.deckLine); else if (d.x1 < 100) b.line(r.x + r.w, r.y + 4, r.x + r.w, r.y + r.h - 4, 1, C.deckLine, 0.7);
-    const bad = roomLines(w, st), n0 = d.level === 2 ? c.act.crewIn(d.id) : 0, aside = n0 === 1 && r.h < 46 ? 23 : 0, crew = aside ? 0 : n0; if (d.level < 2 && !bad.length && !hot && !on) return;
-    const size = r.w < 48 ? 8.5 : r.w < 90 ? 10 : 11, name = b.textWidth(d.name, size) < r.w - 8 - aside ? d.name : SHORT[d.id] ?? d.name, room = Math.max(2, Math.floor((r.h - (crew ? 22 : 0) - 2) / (size + 3)));
-    const all = [{ t: name, col: C.ink, bold: false }, ...bad].slice(0, room), x = d.level < 2 && st.fire > 0 ? clamp(v.x + st.seat.x * v.s, r.x + 50, r.x + r.w - 50) : r.x + (r.w - aside) / 2; 
-    // Keep words off the ladders.
-    let y = r.y + (r.h - (crew ? 22 : 0)) / 2; const high = (all.length * (size + 3)) / 2, wide = Math.max(...all.map((l) => b.textWidth(l.t, size, l.bold ? 'bold' : 'sans'))) / 2 + 12; for (const l of DOORS) if (l.ladder && (l.a === d.id || l.b === d.id) && d.level === 2) { const ly = v.y + l.y * v.s, lx = v.x + l.x * v.s; if (Math.abs(lx - x) < wide && Math.abs(ly - y) < high + 7) { const up = ly - 8 - high, down = ly + 8 + high; y = up - high > r.y ? up : down + high < r.y + r.h ? down : y; } } lines(c, all, x, y, size);
+    const bad = roomLines(w, st), here = d.level === 2 ? c.act.crewIn(d.id) : 0; if (d.level < 2 && !bad.length && !hot && !on) return;
+    const size = r.w < 48 ? 8.5 : r.w < 90 ? 10 : 11, name = b.textWidth(d.name, size) < r.w - 8 - (here && r.h < 46 ? 23 : 0) ? d.name : SHORT[d.id] ?? d.name, room = Math.max(2, Math.floor((r.h - 2) / (size + 3)));
+    const all = [{ t: name, col: C.ink, bold: false }, ...bad].slice(0, room), x0 = d.level < 2 && st.fire > 0 ? clamp(v.x + st.seat.x * v.s, r.x + 50, r.x + r.w - 50) : r.x + r.w / 2;
+    // Fewer words rather than words on top of a team: the least pressing line goes first.
+    for (;;) {
+      const high = (all.length * (size + 3)) / 2, wide = Math.max(...all.map((l) => b.textWidth(l.t, size, l.bold ? 'bold' : 'sans'))) / 2 + 5; let best = { x: x0, y: r.y + r.h / 2, over: Infinity, cost: Infinity };
+      for (let y = r.y + high + 1; y <= Math.max(r.y + high + 1, r.y + r.h - high - 1); y += 5) for (const x of [x0, r.x + wide + 2, r.x + r.w - wide - 2]) {
+        if (x - wide < r.x - 3 || x + wide > r.x + r.w + 3) { if (x !== x0) continue; } let over = 0; for (const t of busy) over += Math.max(0, Math.min(x + wide, t.x + t.w) - Math.max(x - wide, t.x)) * Math.max(0, Math.min(y + high, t.y + t.h) - Math.max(y - high, t.y));
+        const cost = over * 3 + Math.abs(y - r.y - r.h / 2) + Math.abs(x - x0) * 0.7; if (cost < best.cost) best = { x, y, over, cost };
+      }
+      if (best.over > 60 && all.length > 2) { all.pop(); continue; } lines(c, all, best.x, best.y, size); break;
+    }
   });
-  for (const [id, x] of w.catches) if (x.t < 420) spread(c, id, x);
+  soon.forEach(([id, x], i) => spread(c, id, x, i < CLOCKS));
   doors(c, w);
   crew(c);
 }
 
+/** Only the walls that go first carry a clock. The others are marked, and the pointer tells the time. */
+const CLOCKS = 3;
+/** The middle of the wall between the fire and the room it goes to, and where the clock stands. Null when it comes from another deck. */
+function arrowAt(c: Ctx, id: string, x: { from: string | null }): { mx: number; my: number; ux: number; uy: number; dir: number; tx: number; ty: number } | null {
+  const d = compDef(id), v = c.V[d.level], f = x.from ? compDef(x.from) : null; if (!f || f.level !== d.level || v.a < 0.5) return null;
+  const x0 = Math.max(d.x0, f.x0), x1 = Math.min(d.x1, f.x1), y0 = Math.max(d.y0, f.y0), y1 = Math.min(d.y1, f.y1), mx = v.x + ((x0 + x1) / 2) * v.s, my = v.y + ((y0 + y1) / 2) * v.s, dir = x1 - x0 < y1 - y0 ? (d.x0 >= f.x1 - 0.1 ? 0 : Math.PI) : d.y0 >= f.y1 - 0.1 ? Math.PI / 2 : -Math.PI / 2, ux = Math.cos(dir), uy = Math.sin(dir); return { mx, my, ux, uy, dir, tx: mx + ux * 30, ty: my + uy * 24 };
+}
 /** Where the fire goes next: an arrow through the wall and the time it takes. */
-function spread(c: Ctx, id: string, x: { from: string | null; t: number }): void {
-  const b = c.b, d = compDef(id), v = c.V[d.level], r = box(v, d), beat = c.game.settings.reducedMotion ? 0.9 : 0.65 + 0.35 * Math.sin(c.now * 4), a = x.t < 60 ? beat : 0.85; b.dashed([{ x: r.x + 2, y: r.y + 2 }, { x: r.x + r.w - 2, y: r.y + 2 }, { x: r.x + r.w - 2, y: r.y + r.h - 2 }, { x: r.x + 2, y: r.y + r.h - 2 }], 2, C.bad, a, 6, 4, 0, true);
-  const f = x.from ? compDef(x.from) : null; if (!f || f.level !== d.level) { b.plate(`FIRE IN ${mmss(x.t)}`, r.x + r.w / 2, r.y + r.h - 9, C.bad, { size: 10, face: 'bold', align: 'c', edge: C.bad }); return; }
-  // The middle of the wall they share, and the way through it.
-  const x0 = Math.max(d.x0, f.x0), x1 = Math.min(d.x1, f.x1), y0 = Math.max(d.y0, f.y0), y1 = Math.min(d.y1, f.y1), mx = v.x + ((x0 + x1) / 2) * v.s, my = v.y + ((y0 + y1) / 2) * v.s, dir = x1 - x0 < y1 - y0 ? (d.x0 >= f.x1 - 0.1 ? 0 : Math.PI) : d.y0 >= f.y1 - 0.1 ? Math.PI / 2 : -Math.PI / 2, ux = Math.cos(dir), uy = Math.sin(dir);
-  b.line(mx - ux * 13, my - uy * 13, mx + ux * 6, my + uy * 6, 5, C.ground); b.line(mx - ux * 13, my - uy * 13, mx + ux * 6, my + uy * 6, 3, C.bad); b.arrow(mx + ux * 15, my + uy * 15, dir, 11, C.bad); b.plate(mmss(x.t), mx + ux * 30, my + uy * 24, C.bad, { size: 10, face: 'bold', align: 'c', edge: C.bad });
+function spread(c: Ctx, id: string, x: { from: string | null; t: number }, clock: boolean): void {
+  const b = c.b, d = compDef(id), v = c.V[d.level], r = box(v, d), beat = c.game.settings.reducedMotion ? 0.9 : 0.65 + 0.35 * Math.sin(c.now * 4), a = x.t < 60 ? beat : clock ? 0.85 : 0.5; b.dashed([{ x: r.x + 2, y: r.y + 2 }, { x: r.x + r.w - 2, y: r.y + 2 }, { x: r.x + r.w - 2, y: r.y + r.h - 2 }, { x: r.x + 2, y: r.y + r.h - 2 }], 2, C.bad, a, 6, 4, 0, true);
+  const m = arrowAt(c, id, x); if (!m) { if (clock) b.plate(`FIRE IN ${mmss(x.t)}`, r.x + r.w / 2, r.y + r.h - 9, C.bad, { size: 10, face: 'bold', align: 'c', edge: C.bad }); return; }
+  b.line(m.mx - m.ux * 13, m.my - m.uy * 13, m.mx + m.ux * 6, m.my + m.uy * 6, 5, C.ground); b.line(m.mx - m.ux * 13, m.my - m.uy * 13, m.mx + m.ux * 6, m.my + m.uy * 6, 3, C.bad); b.arrow(m.mx + m.ux * 15, m.my + m.uy * 15, m.dir, 11, C.bad); if (clock) b.plate(mmss(x.t), m.tx, m.ty, C.bad, { size: 10, face: 'bold', align: 'c', edge: C.bad });
 }
 
 const upright = (d: DoorDef): boolean => { const a = compDef(d.a), b = compDef(d.b); return Math.abs(a.x1 - b.x0) < 0.2 || Math.abs(b.x1 - a.x0) < 0.2; };

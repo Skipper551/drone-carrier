@@ -1,7 +1,7 @@
 import type { Handlers } from '../../core/orders.ts';
 import { no, OK } from '../../core/orders.ts';
 import { confidence, emit, reason, report } from '../../core/log.ts';
-import { DT } from '../../core/state.ts';
+import { airborne, DT, onBoard } from '../../core/state.ts';
 import { DIRECTOR } from '../../data/director.ts';
 import type { ScenarioDef } from '../../data/scenario.ts';
 import { SCENARIOS } from '../../data/scenarios/index.ts';
@@ -10,6 +10,7 @@ import { custom } from './custom.ts';
 import { chill, runTaskings } from './taskings.ts';
 import { allHold, byTail, keyed, perform } from './vocab.ts';
 import { bestTrackFor } from '../sensors/api.ts';
+import { secondsToReach } from '../flight/reach.ts';
 
 /** Scenarios from the editor or a linked patrol join the built-in ones here. */
 export function registerScenario(def: ScenarioDef): void { custom[def.id] = def; }
@@ -64,11 +65,23 @@ function runCoach(s: SimState, def: ScenarioDef): void {
   let i = at; for (let k = at; k < def.coach.length; k++) { const c = def.coach[k]!; if (c.urgent || (c.done.length && allHold(s, c.done))) i = k + 1; else if (k > at) break; }
   if (i !== at) { s.scenario.vars['coachStep'] = i; emit(s, 'coach', null); }
   const c = def.coach.find((x) => x.urgent && allHold(s, x.when ?? []) && !allHold(s, x.done)) ?? def.coach[i];
-  s.scenario.coach = c && (!c.when || allHold(s, c.when)) ? { id: c.id, line: c.line, anchor: resolve(s, c.anchor), gesture: c.gesture, to: resolve(s, c.to ?? null) } : null;
+  if (!c || (c.when && !allHold(s, c.when))) { s.scenario.coach = null; return; }
+  const anchor = resolve(s, c.anchor), named = anchor?.kind === 'drone' ? s.drones.find((d) => d.id === anchor.id)?.tail : undefined;
+  s.scenario.coach = { id: c.id, line: c.line.replace('{drone}', named ?? 'a drone'), anchor, gesture: c.gesture, to: resolve(s, c.to ?? null) };
+}
+/** The armed interceptor that gets there first. Once named it stays named, so the tip does not jump from one to the other. */
+function quickest(s: SimState, target: string): Ref | null {
+  const v = s.scenario.vars, key = `quickest:${target}`, now = s.drones.find((d) => d.id === v[key]); if (now && !now.mission && (airborne(now) || onBoard(now))) return { kind: 'drone', id: now.id };
+  const a = keyed(s, target), k = a && bestTrackFor(s, { kind: 'actor', id: a.id }); if (!k) return null; let best: number | null = null, soon = Infinity;
+  for (const d of s.drones) if (d.type === 'interceptor' && d.armed && d.battery > 0.4 && (airborne(d) || onBoard(d))) { const t = secondsToReach(s, d, k); if (t !== null && t < soon) { soon = t; best = d.id; } }
+  if (best === null) return null; v[key] = best; return { kind: 'drone', id: best };
 }
 /** Scenario data names drones by tail and vessels by key. The interface wants ids. */
 function resolve(s: SimState, r: Ref | null): Ref | null {
   if (!r || typeof r.id !== 'string') return r;
+  if (r.kind === 'drone' && r.id.startsWith('quickest:')) return quickest(s, r.id.slice(9));
+  // The catapult an interceptor is standing on, whichever that is.
+  if (r.kind === 'cat' && r.id === 'interceptor') { const d = s.drones.find((x) => x.type === 'interceptor' && x.mission && x.place.kind === 'spot' && (x.place.spot === 'C1' || x.place.spot === 'C2')); return d?.place.kind === 'spot' ? { kind: 'cat', id: d.place.spot } : null; }
   if (r.kind === 'drone') { const d = byTail(s, r.id); return d ? { kind: 'drone', id: d.id } : null; }
   if (r.kind === 'tasking') { const k = s.taskings.find((x) => x.data['key'] === r.id); return k ? { kind: 'tasking', id: k.id } : null; }
   if (r.kind === 'contact') { const a = keyed(s, r.id), k = a && bestTrackFor(s, { kind: 'actor', id: a.id }); return k ? { kind: 'contact', id: k.id } : null; }

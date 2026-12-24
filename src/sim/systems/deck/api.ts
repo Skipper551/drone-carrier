@@ -70,7 +70,7 @@ export const launchZone = lanePoly;
 export function launchLane(s: SimState, d: Drone, cat: 'C1' | 'C2'): Reason[] {
   const out: Reason[] = [], a = frameOf(d), zone = lanePoly(cat, a.span), name = spotDef(cat).name;
   if (a.folds && d.fold > 0) out.push(reason('wings', `${d.tail} still has its wings folded`, [{ kind: 'drone', id: d.id }], { actual: 1 - d.fold, limit: 1, fix: { type: 'fold', drone: d.id, folded: false } }));
-  const own = moveOf(s, d.id); if (own && own.phase !== 'waiting') out.push(reason('towed', `${d.tail} is being towed away`, [{ kind: 'drone', id: d.id }], { fix: { type: 'cancel', drone: d.id } }));
+  const own = moveOf(s, d.id); if (own && own.phase !== 'waiting') out.push(own.to === cat ? reason('towed', `${d.tail} is on its way to ${name}`, [{ kind: 'drone', id: d.id }]) : reason('towed', `${d.tail} is being towed away`, [{ kind: 'drone', id: d.id }], { fix: { type: 'cancel', drone: d.id } }));
   for (const o of s.drones) if (o.id !== d.id && onBoard(o) && o.level === 0 && o.place.kind !== 'tow' && convexOverlap(hull(o), zone)) {
     out.push(reason('lane', a.span > 12 && !convexOverlap(hull(o), lanePoly(cat, 6)) ? `${o.tail} is too close to ${name}, ${d.tail} would clip it with a wing` : `${o.tail} is parked in the way of ${name}`, [{ kind: 'drone', id: o.id }]));
   }

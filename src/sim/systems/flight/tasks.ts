@@ -1,7 +1,7 @@
 /** What drones do when they get there: fight, stay with somebody, winch people up, set cargo down. */
 import { bump, emit } from '../../core/log.ts';
 import { atan2, bearing, clamp, hypot, wrapPi } from '../../core/math.ts';
-import { DT, onBoard } from '../../core/state.ts';
+import { airborne, DT, onBoard } from '../../core/state.ts';
 import { ACTORS } from '../../data/actors.ts';
 import { FLIGHT } from '../../data/flight.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
@@ -18,6 +18,8 @@ export const targetId = (d: Drone): number | null => { const m = d.mission; retu
 /** The weapon it would use on this, null when it has none left or none that fits. */
 export function armFor(d: Drone, domain: Contact['domain']): Arm | null { return ARMS.find((a) => (d.stores[a.store] ?? 0) > 0 && a.against.includes(domain)) ?? null; }
 /** Shots left of any kind. */
+/** Is anybody flying who can shoot at something in the air? */
+export function airborneArmed(s: SimState): boolean { return s.drones.some((d) => airborne(d) && ARMS.some((a) => a.against.includes('missile') && (d.stores[a.store] ?? 0) > 0)); }
 export function shotsLeft(d: Drone): number { return ARMS.reduce((n, a) => n + (d.stores[a.store] ?? 0), 0); }
 /** May it shoot at this? An order to intercept is not an order to shoot down an airliner. */
 export function mayShoot(c: Contact, sure = WORK.sure): boolean { return c.playerId === 'hostile' || (c.playerId === null && c.guess === 'hostile' && c.confidence >= sure); }

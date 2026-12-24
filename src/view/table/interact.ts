@@ -7,7 +7,7 @@ import type { HelmSample, MovePreview } from '../../sim/queries.ts';
 import type { SheetPointer } from '../contracts.ts';
 import { cue } from '../ui/cue.ts';
 import type { TeamPreview } from '../../sim/systems/crew/api.ts';
-import { contactIs, flyTime, taskingOf } from './contacts.ts';
+import { contactIs, taskingOf, thereIn } from './contacts.ts';
 import { roomName, watch } from './damage.ts';
 import { actionsFor, freeSpots, mainAction, nameOf } from './actions.ts';
 import { clamp, kn, mmss, onStrip, sameRef, STRIP_LEN, STRIP_N, STRIP_U } from './ctx.ts';
@@ -309,7 +309,7 @@ export class Interact {
   }
   private droneChip(a: Drone, t: DropTarget, d: Drag): Chip | null {
     const s = this.s, up = airborne(a);
-    if (t.kind === 'sea') { const m = missionFor(s, a, t); if (typeof m === 'string') return { text: m, tone: 'no', refs: [] }; const k = t.contact === null ? null : s.contacts.find((c) => c.id === t.contact) ?? null, job = k && taskingOf(s, k); return { text: [k ? `${missionText(s, m)}, ${contactIs(s, k)}` : missionText(s, m), k ? `${mmss(flyTime(s, a, k))} away${up ? '' : ' after launch'}` : up ? '' : 'By catapult', job ? `For "${job.title}"` : ''].filter(Boolean).join('. '), tone: 'ok', refs: [] }; }
+    if (t.kind === 'sea') { const m = missionFor(s, a, t); if (typeof m === 'string') return { text: m, tone: 'no', refs: [] }; const k = t.contact === null ? null : s.contacts.find((c) => c.id === t.contact) ?? null, job = k && taskingOf(s, k); return { text: [k ? `${missionText(s, m)}, ${contactIs(s, k)}` : missionText(s, m), k ? thereIn(s, a, k, job).replace(/^./, (x) => x.toUpperCase()) : up ? '' : 'By catapult', job ? `For "${job.title}"` : ''].filter(Boolean).join('. '), tone: 'ok', refs: [] }; }
     if (t.kind === 'tasking') { const k = s.taskings.find((x) => x.id === t.id), m = k ? q.missionForTasking(s, a, k) : null; if (m && 'text' in m) return { text: m.text, tone: 'no', refs: m.refs }; return { text: `${a.tail} for "${k?.title ?? 'tasking'}"${up ? '' : ', stops ready on a catapult'}`, tone: 'ok', refs: [] }; }
     if (t.kind === 'stack') return up ? { text: t.index === 0 ? 'Next to land' : `Number ${t.index + 1} to land`, tone: 'ok', refs: [] } : null;
     if (t.kind === 'strip') { if (!up) return null; const k = q.landCheck(s, a.id), f = k.blocked[0] ?? k.factors[0]; return { text: k.blocked[0] ? k.blocked[0].text : `Land now ${Math.round(k.odds.good * 100)}%${f && k.odds.good < 0.95 ? ', ' + short(f) : ''}`, tone: k.blocked[0] ? 'no' : k.odds.good < 0.9 ? 'risk' : 'ok', refs: f?.refs ?? [] }; }

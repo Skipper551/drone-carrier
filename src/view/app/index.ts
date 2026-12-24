@@ -114,7 +114,7 @@ export class App {
     const stop = document.createElement('span'); stop.textContent = 'Silence'; stop.style.cssText = 'padding:4px 10px;background:#2a3538;border-radius:2px'; const k = document.createElement('kbd'); k.textContent = ' Q'; k.style.cssText = 'font:inherit;color:#8b9a9b'; if (!this.fingers) stop.append(k); b.append(this.bellText, stop);
     b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', () => { this.game.alarm.hush(); b.blur(); }); this.stage.append(b);
   }
-  private showBell(): void { const a = this.game.alarm, on = a.ringing && !this.orbit; if (on && this.bellText.textContent !== a.text) this.bellText.textContent = a.text; if (on === this.bellOn) return; this.bellOn = on; this.bell.style.display = on ? 'flex' : 'none'; this.bell.style.minHeight = this.touch ? '48px' : '34px'; }
+  private showBell(): void { const a = this.game.alarm, on = a.ringing && !this.orbit && this.view !== 'table'; if (on && this.bellText.textContent !== a.text) this.bellText.textContent = a.text; if (on === this.bellOn) return; this.bellOn = on; this.bell.style.display = on ? 'flex' : 'none'; this.bell.style.minHeight = this.touch ? '48px' : '34px'; }
   private showPads(): void { const on = this.touch && this.view !== 'table' && !this.orbit; this.pads.style.display = on ? 'flex' : 'none'; (this.pads.lastElementChild as HTMLElement).textContent = this.view === 'window' ? 'Step back' : 'To the glass'; }
   private touched(on: boolean): void { if (this.fingers) on = true; if (on === this.touch) return; this.touch = on; this.showPads(); if (on) this.hint.style.opacity = '0'; }
   private changeView(v: ViewMode): void {
