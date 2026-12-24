@@ -3,7 +3,7 @@
  * there at once it takes them together, and from then on it always finishes.
  */
 import { convexOverlap } from '../../core/geom.ts';
-import { emit, report } from '../../core/log.ts';
+import { emit, reason, report } from '../../core/log.ts';
 import { approach, atan2, clamp, cos, HALF_PI, PI, sin, wrapPi, wrapTau } from '../../core/math.ts';
 import { DT, findDrone, frameOf, isLift, keepPrev, onBoard, spotDef } from '../../core/state.ts';
 import { LIFT_TIME, QUEUE, TOW } from '../../data/deck.ts';
@@ -132,7 +132,9 @@ function resolveSwap(s: SimState, m: Move): void {
 /** Look for work for idle robots: in queue order, and at most one real search per step. */
 export function grantMoves(s: SimState): void {
   const before = counters.searches, rolling = s.deck.moves.filter((m) => atDoorstep(s, m)).sort((a, b) => (ahead(a, b) ? -1 : 1));
-  for (const m of [...rolling, ...queue(s)]) {
+  // Every other step goes to whoever has not been looked at for longest, or a busy deck would keep the tail of the queue waiting for a look.
+  const line = queue(s); if (s.tick % 2) line.sort((a, b) => a.tried - b.tried || (ahead(a, b) ? -1 : 1));
+  for (const m of [...rolling, ...line]) {
     if (m.tried === s.deck.rev || !s.deck.moves.includes(m)) continue;
     const d = findDrone(s, m.drone); if (!d) continue;
     m.tried = s.deck.rev; attempt(s, m, d); if (counters.searches !== before) break;
@@ -185,7 +187,7 @@ export function advanceMoves(s: SimState): Arrival[] {
   for (const m of [...s.deck.moves]) {
     const d = findDrone(s, m.drone);
     if (!d || !onBoard(d) || d.place.kind === 'wreck') { dropMove(s, m); continue; }
-    if (m.phase === 'waiting') { m.waited += DT; continue; }
+    if (m.phase === 'waiting') { m.waited += DT; if (!m.why && m.waited > 1) m.why = reason('queue', `${d.tail} is waiting its turn`, [{ kind: 'drone', id: d.id }]); continue; }
     const bot = botOf(s, m);
     if (hasCorridor(m) && (!bot || bot.health <= 0)) { robotLost(s, m, d); continue; }
     m.t += DT;

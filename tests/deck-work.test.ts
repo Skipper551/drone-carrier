@@ -75,6 +75,10 @@ describe('wings', () => {
     const s = deck(['C1', 'scout'], 'A5'), d = on(s, 'C1'), n = on(s, 'A5'); Object.assign(n.pose, { x: 38, y: -1, px: 38, py: -1 }); n.place = { kind: 'loose' }; run(s, 15); expect(d.fold).toBe(1); expect(refused(s, { type: 'fold', drone: d.id, folded: false })).toBe('noRoom');
     must(s, { type: 'move', drone: n.id, to: 'A3' }); run(s, 120, () => d.fold === 0); expect(d.fold).toBe(0);
   });
+  test('two scouts side by side on the catapults: one opens, the other waits for it to go', () => {
+    const s = deck(['C1', 'scout'], ['C2', 'scout']), a = on(s, 'C1'), b = on(s, 'C2'); run(s, 30); expect([a.fold, b.fold].sort()).toEqual([0, 1]);
+    const [open, shut] = a.fold === 0 ? [a, b] : [b, a]; must(s, { type: 'move', drone: open.id, to: 'A3' }); run(s, 120, () => shut.fold === 0); expect(shut.fold).toBe(0);
+  });
   test('folding on the catapult stands it down', () => { const s = deck(['C1', 'scout']), d = on(s, 'C1'); run(s, 12); expect(d.fold).toBe(0); must(s, { type: 'fold', drone: d.id, folded: true }); run(s, 20); expect(d.fold).toBe(1); expect(d.plan).toEqual([]); });
   test('no opening them over a lift, in a bulkhead or into a neighbour', () => { const s = deck(['A5', 'scout'], ['H4', 'scout'], ['S2', 'scout'], ['S3', 'strike']); expect(refused(s, { type: 'fold', drone: on(s, 'S2').id, folded: false })).toBe('noRoom'); expect(refused(s, { type: 'fold', drone: on(s, 'A5').id, folded: false })).toBe('noRoom'); expect(refused(s, { type: 'fold', drone: on(s, 'H4').id, folded: false })).toBe('noRoom'); });
 });

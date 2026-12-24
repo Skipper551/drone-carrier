@@ -59,7 +59,8 @@ export function fuzz(seed: number, opts: { fill?: number; busy?: number; every?:
     opts.each?.(s, d); tick();
   }
   // Quiet now. Trips that are under way end, and the queue settles, however long the chain is.
-  for (let i = 0; i < 12000 && !out.problems.length && out.slowest < TOO_LONG && s.deck.moves.some((m) => m.phase !== 'waiting' || m.waited < 30); i++) tick();
+  // Quiet has to last a few seconds: the queue takes a new look one move at a time after the last tow ends.
+  for (let i = 0, still = 0; i < 12000 && still < 50 && !out.problems.length && out.slowest < TOO_LONG; i++) { still = s.deck.moves.some((m) => m.phase !== 'waiting' || m.waited < 30) ? 0 : still + 1; tick(); }
   for (const m of s.deck.moves) {
     const x: Drone = s.drones.find((y) => y.id === m.drone)!;
     if (m.phase !== 'waiting') out.stuck.push(`seed ${seed}: ${x.tail} granted but not finished: ${tell(s)}`);

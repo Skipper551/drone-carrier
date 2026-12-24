@@ -7,9 +7,9 @@ import type { Loadout } from '../../data/airframes.ts';
 import { CHARGE, FAST_WEAR, FOLDED_CHARGE, NO_LIVE_CHARGE, QUEUE, TOW, WORK } from '../../data/deck.ts';
 import { BULKHEADS, LIFTS } from '../../data/layout.ts';
 import type { Drone, DroneJob, LiftId, OrderSource, Reason, Ref, SimState, SpotId } from '../../types.ts';
-import { corridorMeets, footprint, setPlace } from './api.ts';
+import { corridorMeets, setPlace } from './api.ts';
 import { DECK_POLY, HANGAR_POLY, ISLAND_POLY, liftPoly, nearestEdge } from './grid.ts';
-import { hasCorridor } from './obstacles.ts';
+import { hasCorridor, hull } from './obstacles.ts';
 import { list, moveOf } from './trip.ts';
 
 const me = (d: Drone): Ref => ({ kind: 'drone', id: d.id });
@@ -90,7 +90,7 @@ export function workOn(s: SimState, d: Drone): void {
 /** What keeps it from spreading its wings where it stands. */
 export function spreadRefusal(s: SimState, d: Drone): Reason | null {
   const p = placePoly(frameOf(d).spread, d.pose.x, d.pose.y, d.pose.h), name = `spread ${d.tail} here`;
-  const near = s.drones.filter((o) => o.id !== d.id && onBoard(o) && o.level === d.level && o.place.kind !== 'tow' && convexOverlap(footprint(o), p));
+  const near = s.drones.filter((o) => o.id !== d.id && onBoard(o) && o.level === d.level && o.place.kind !== 'tow' && convexOverlap(hull(o), p));
   if (near.length) return reason('noRoom', `No room to ${name}, ${list(near.map((o) => o.tail))} ${near.length > 1 ? 'are' : 'is'} too close`, near.map(me));
   for (const l of ['L1', 'L2'] as LiftId[]) if (standsOn(d) !== l && convexOverlap(liftPoly(l), p)) return reason('noRoom', `No room to ${name}, a wing would jam ${LIFTS[l].name}`, [{ kind: 'lift', id: l }]);
   const edge = d.level === 0 ? DECK_POLY : HANGAR_POLY;
