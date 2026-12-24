@@ -20,7 +20,7 @@ export class WindDashes {
     const t = 1 - Math.exp(-c.dt * 3); if (Number.isNaN(this.from)) { this.from = w.from; this.speed = w.speed; }
     this.from += Math.atan2(Math.sin(w.from - this.from), Math.cos(w.from - this.from)) * t; this.speed += (w.speed - this.speed) * t;
     this.field(c, v, this.from, this.speed, 0, DASHES, false, c.game.paused ? 0 : c.dt * c.game.speed);
-    const g = c.act.helm; if (g) this.field(c, v, g.from, g.speed, DASHES, DASHES * 2, true, c.dt);
+    const g = c.act.helm; if (g) this.field(c, v, g.from, g.wind, DASHES, DASHES * 2, true, c.dt);
   }
   private field(c: Ctx, v: LevelView, from: number, speed: number, i0: number, i1: number, ghost: boolean, dt: number): void {
     const { b } = c, k = kn(speed); if (k < 0.5) return;

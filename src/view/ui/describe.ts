@@ -1,0 +1,71 @@
+import type { CrewTask, Drone, Order, Reason, Ref, SimState, Team } from '../../sim/index.ts';
+import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/index.ts';
+import { BUS_NAME, POWER } from '../../sim/data/power.ts';
+import { CATS, LIFTS } from '../../sim/data/layout.ts';
+import { nameOf } from '../table/actions.ts';
+import { deg3, kn, mmss, stripStatus } from '../table/ctx.ts';
+import { missionText } from '../table/interact.ts';
+
+export const pct = (v: number): string => Math.round(v * 100) + '%';
+export const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+/** Plain words for an odds check: the chance and the one thing that spoils it most. */
+export function oddsLine(good: number, r: Reason | undefined): string { return good >= 0.95 || !r ? '' : lower(r.text); }
+
+export function droneState(s: SimState, d: Drone): string {
+  const m = s.deck.moves.find((x) => x.drone === d.id), to = m ? spotDef(m.to).name : '';
+  switch (d.place.kind) {
+    case 'gone': return d.place.how;
+    case 'wreck': return 'Wrecked, needs a deck team';
+    case 'loose': return m ? `Waiting for a tow to ${to}` : 'Adrift on deck';
+    case 'strip': return 'On the strip';
+    case 'tow': return m?.phase === 'liftRide' || m?.phase === 'liftWait' ? `On ${LIFTS[m.via ?? 'L1'].name.toLowerCase()}, going to ${to}` : `Under tow to ${to}`;
+    case 'spot': {
+      const at = spotDef(d.place.spot), where = at.kind === 'cat' || at.kind === 'pad' || at.kind === 'lift' ? `On ${at.name.toLowerCase()}` : at.level ? `In ${at.kind === 'heavy' ? at.name.toLowerCase() : 'bay ' + at.name}` : `Parked on ${at.name}`;
+      if (m) return m.why ? `${where}. ${m.why.text}` : `${where}, waiting to go to ${to}`;
+      if (d.job) return `${where}, ${d.job.kind === 'loadout' ? 'loading' : d.job.kind === 'repair' ? 'under repair' : 'reloading'} ${pct(d.job.progress / Math.max(0.01, d.job.need))}`;
+      if (d.charge) return `${where}, ${d.chargeRate > 0 ? `charging, full in ${mmss((1 - d.battery) / d.chargeRate)}` : 'plugged in, no power'}`; return where;
+    }
+    case 'air': {
+      const phase: Partial<Record<Drone['phase'], string>> = { launch: 'Climbing away', return: 'Coming home', marshal: 'Holding in the stack', final: 'On final', bolter: 'Missed the wires, going round', waveOff: 'Waved off, going round', rollout: 'Stopping', hover: 'Hovering over the pad' };
+      return phase[d.phase] ?? (d.mission ? missionText(s, d.mission) + (d.phase === 'transit' ? ', on the way' : '') : 'Holding');
+    }
+  }
+}
+export function taskText(s: SimState, t: CrewTask): string {
+  switch (t.kind) {
+    case 'standby': return 'Standing by'; case 'rest': return 'Resting'; case 'handle': return t.level ? 'Hangar crew' : 'Flight deck crew';
+    case 'service': return `Working on ${findDrone(s, t.drone)?.tail ?? 'an airframe'}`; case 'clear': return `Clearing ${findDrone(s, t.drone)?.tail ?? 'wreckage'}`; case 'reload': return `Reloading ${mountDef(t.mount).name.toLowerCase()}`;
+    case 'firefight': return `Fire in ${compDef(t.comp).name.toLowerCase()}`; case 'patch': return `Patching ${compDef(t.comp).name.toLowerCase()}`; case 'fix': return `Repairing ${compDef(t.comp).name.toLowerCase()}`; case 'treat': return `Treating in ${compDef(t.comp).name.toLowerCase()}`; case 'man': return `Manning ${compDef(t.comp).name.toLowerCase()}`;
+  }
+}
+export const fit = (t: Team): number => t.members.filter((m) => m.state === 'fit').length;
+
+/** Button text for an order that would solve a refusal. */
+export function fixLabel(s: SimState, o: Order): string {
+  const who = 'drone' in o ? findDrone(s, o.drone)?.tail ?? '' : '';
+  switch (o.type) {
+    case 'move': return `Move ${who} to ${spotDef(o.to).name}`; case 'cancel': return `Cancel ${who}`; case 'fold': return `${o.folded ? 'Fold' : 'Spread'} ${who}`; case 'launch': return `Launch ${who}${o.force ? ' anyway' : ''}`; case 'land': return `Land ${who}${o.force ? ' anyway' : ''}`; case 'charge': return `Charge ${who}`;
+    case 'power': return `Give ${BUS_NAME[o.bus]} ${o.notches}`; case 'helm': return `Steer ${o.heading === undefined ? '' : deg3(o.heading)}${o.speed === undefined ? '' : ` at ${Math.round(kn(o.speed))} kn`}`; case 'door': return `${o.state === 'open' ? 'Open' : 'Shut'} the door`; case 'liftSend': return `Send ${LIFTS[o.lift].name.toLowerCase()}`; case 'recall': return `Recall ${who}`; case 'waveOff': return `Wave off ${who}`; case 'lash': return `${o.on ? 'Lash' : 'Unlash'} ${who}`;
+    case 'salvo': return 'Fire anyway'; default: return 'Fix it';
+  }
+}
+
+/** Up to three short lines about anything: name, state, and the figure that matters. */
+export function tipLines(s: SimState, r: Ref): string[] {
+  switch (r.kind) {
+    case 'drone': { const d = findDrone(s, Number(r.id)); if (!d) return []; const air = d.place.kind === 'air'; return [`${d.tail}  ${frameOf(d).name}`, droneState(s, d), `Battery ${pct(d.battery)}${air ? `, ${marginText(q.marginSeconds(s, d))}` : ''}${d.hull < 0.98 ? `, hull ${pct(d.hull)}` : ''}`]; }
+    case 'spot': { const sp = spotDef(String(r.id)), closed = s.deck.closedSpots[sp.id]; return [nameOf(s, r), closed ? closed.text : [sp.charger ? 'Has a charger' : 'No charger', sp.workshop ? 'loadouts and repairs' : ''].filter(Boolean).join(', '), sp.note ?? '']; }
+    case 'cat': { const c = s.deck.cats.find((x) => x.id === r.id), w = s.ship.wod.cat; return [nameOf(s, r), c && c.health <= 0 ? 'Out of action' : q.occupantOf(s, String(r.id)) ? 'Loaded' : 'Empty. Drag an airframe here', `Head ${Math.round(kn(w.head))} kn, cross ${Math.round(kn(Math.abs(w.cross)))} kn`]; }
+    case 'strip': { const st = stripStatus(s), w = s.ship.wod.strip; return ['Landing strip', st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : st.status === 'foul' ? `Fouled by ${st.culprits.map((c) => nameOf(s, c)).join(', ')}` : s.deck.strip.closed?.text ?? 'Closed', `Head ${Math.round(kn(w.head))} kn, cross ${Math.round(kn(Math.abs(w.cross)))} kn`]; }
+    case 'lift': { const l = s.deck.lifts.find((x) => x.id === r.id)!; return [nameOf(s, r), l.pos !== l.target ? (l.target ? 'Going down' : 'Coming up') : l.pos < 0.5 ? 'Up, level with the flight deck' : 'Down in the hangar', LIFTS[l.id].big ? 'Carries every type' : 'Too small for a heavy lifter']; }
+    case 'contact': { const c = s.contacts.find((x) => x.id === r.id); if (!c) return []; const g = c.playerId ?? c.guess; return [c.label, `${g === 'unknown' ? 'Unknown' : g.charAt(0).toUpperCase() + g.slice(1)}${c.playerId ? ', your mark' : `, ${pct(c.confidence)} sure`}`, `${(Math.hypot(c.x - s.ship.x, c.y - s.ship.y) / 1000).toFixed(1)} km, ${Math.round(kn(Math.hypot(c.vx, c.vy)))} kn`]; }
+    case 'comp': { const c = s.comps.find((x) => x.id === r.id)!, bits = [c.fire > 0.01 ? `Fire ${pct(c.fire)}` : '', c.smoke > 0.05 ? `smoke ${pct(c.smoke)}` : '', c.water > 0.02 ? `water ${pct(c.water)}` : ''].filter(Boolean); return [nameOf(s, r), bits.join(', ') || 'Nothing wrong', c.health < 0.98 ? `Machinery ${pct(c.health)}` : '']; }
+    case 'door': { const d = s.doors.find((x) => x.id === r.id)!; return [nameOf(s, r), d.state === 'open' ? 'Open' : d.state === 'shut' ? 'Shut. People can pass' : 'Sealed. Nobody passes']; }
+    case 'team': { const t = s.teams.find((x) => x.id === r.id)!; return [`${t.callsign}  ${t.kind} team`, t.trapped ? 'Trapped' : taskText(s, t.task), `${fit(t)} of ${t.members.length} fit, ${t.fatigue > 0.7 ? 'worn out' : t.fatigue > 0.4 ? 'tiring' : 'fresh'}`]; }
+    case 'mount': { const m = s.mounts.find((x) => x.id === r.id)!; return [nameOf(s, r), m.why?.text ?? (m.ready > 0 ? `${Math.round(m.ready)} ready` : 'Empty')]; }
+    case 'tasking': { const t = s.taskings.find((x) => x.id === r.id); return t ? [t.title, t.brief] : []; }
+    default: return [nameOf(s, r)];
+  }
+}
+export const marginText = (sec: number): string => sec < 0 ? `short by ${mmss(-sec)}` : sec > 3600 ? 'plenty to spare' : `${mmss(sec)} to spare`;
+export { BUS_NAME, POWER, CATS };

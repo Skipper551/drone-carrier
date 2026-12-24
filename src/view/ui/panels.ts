@@ -1,0 +1,212 @@
+import type { BusId, Drone, FireMode, Ref, SimState, Tasking } from '../../sim/index.ts';
+import { airborne, findDrone, frameOf, mountDef, q } from '../../sim/index.ts';
+import { BUSES, BUS_NAME, POWER } from '../../sim/data/power.ts';
+import type { LayerId } from '../../game/game.ts';
+import { actionsFor, nameOf } from '../table/actions.ts';
+import { clamp, mmss } from '../table/ctx.ts';
+import type { DropTarget, Interact } from '../table/interact.ts';
+import { missionText } from '../table/interact.ts';
+import { inRect, type Layout, type LevelView, type Rect } from '../table/layout.ts';
+import { applyTokens } from '../table/theme.ts';
+import { findCrises, type Crisis } from './crises.ts';
+import { cue } from './cue.ts';
+import { droneState, fit, marginText, pct, taskText, tipLines } from './describe.ts';
+import { attr, button, h, place, Rows, show, style, text, toggle } from './dom.ts';
+import { icon } from './icon.ts';
+import { Overlay } from './overlay.ts';
+import { WindPolar } from './polar.ts';
+import './style.css';
+
+type Part = { update(s: SimState, now: number): void; resize?(L: Layout): void };
+const ROW_H = 38;
+
+/** A battery bar in the page, same reading as the one on the deck. */
+function setBat(el: HTMLElement, level: number, bad: boolean): void { style(el, '--c', bad ? 'var(--bad)' : level < 0.25 ? 'var(--caution)' : 'var(--ink)'); for (let i = 0; i < 4; i++) style(el.children[i] as HTMLElement, '--f', clamp(level * 4 - i, 0, 1) * 100 + '%'); }
+const bat = (): HTMLElement => h('div', 'bat', h('i'), h('i'), h('i'), h('i'));
+
+/** All DOM panels of the table. They read the state every few frames and speak through `act`. */
+export class Panels {
+  readonly root = h('div', 'dc'); readonly polar: WindPolar; readonly overlay: Overlay;
+  private parts: Part[] = []; private L!: Layout; private at = -1; private tab: 'orders' | 'helm' | 'power' = 'orders'; private tabsbar = h('div', 'tabsbar'); private polarShown = true;
+  crises: Crisis[] = [];
+
+  constructor(private act: Interact) {
+    applyTokens(this.root); const helm = h('div', 'panel dock helm', h('span', 'cap', 'Helm and wind'));
+    this.parts.push(this.topBar(), this.stack(), this.rightColumn(), this.power(), this.slot()); this.root.append(helm); this.helm = helm; this.polar = new WindPolar(act, helm, this.root); this.overlay = new Overlay(act, this.root);
+    this.root.append(this.tabsbar); for (const [id, label] of [['orders', 'Orders'], ['helm', 'Helm'], ['power', 'Power']] as const) { const b = button(label, '', () => { this.tab = id; this.layoutTabs(); }); b.dataset.tab = id; this.tabsbar.append(b); }
+    act.crisis = () => this.crises[0]?.ref ?? null; act.openMenu = () => this.openMenu();
+  }
+  private helm: HTMLElement; private box: Record<string, HTMLElement> = {}; private modal: HTMLElement | null = null;
+
+  resize(L: Layout): void {
+    this.L = L; this.root.style.width = L.W + 'px'; this.root.style.height = L.H + 'px'; toggle(this.root, 'compact', L.compact); for (const p of this.parts) p.resize?.(L); place(this.helm, L.helm);
+    this.layoutTabs(); this.polar.resize(L); this.overlay.resize(L);
+  }
+  /** On a phone the right side shows one of three tabs. */
+  private layoutTabs(): void {
+    const L = this.L; this.polarShown = !L.compact || this.tab === 'helm'; if (!L.compact) { for (const k of ['right', 'power', 'slot', 'sea', 'qpane', 'opane']) if (this.box[k]) show(this.box[k]!, !(k === 'sea' && !L.sea.w)); show(this.helm, true); return; }
+    const r = L.right, body: Rect = { x: r.x, y: r.y + 40, w: r.w, h: r.h - 40 }; place(this.tabsbar, { x: r.x, y: r.y, w: r.w, h: 36 }); for (const b of this.tabsbar.children) attr(b, 'aria-pressed', String((b as HTMLElement).dataset.tab === this.tab));
+    for (const k of ['qpane', 'opane', 'slot', 'sea']) if (this.box[k]) show(this.box[k]!, false); place(this.box.right!, body); show(this.box.right!, this.tab === 'orders'); place(this.box.power!, { ...body, h: Math.min(body.h, 260) }); show(this.box.power!, this.tab === 'power'); place(this.helm, { ...body, h: Math.min(body.h, 230) }); show(this.helm, this.tab === 'helm'); this.polar.resize({ ...L, helm: { ...body, h: Math.min(body.h, 230) } });
+  }
+
+  update(now: number, dt: number, V: Record<0 | 1 | 2, LevelView>): void {
+    const s = this.act.s; if (now - this.at > 0.1) { this.at = now; this.crises = findCrises(s); for (const p of this.parts) p.update(s, now); }
+    this.overlay.update(now, V); this.polar.update(dt, now, this.polarShown);
+  }
+
+  /** Let a row or card be picked up like the airframe itself. */
+  private grip(el: HTMLElement, ref: () => Ref | null, kind: 'drone' | 'team' | 'mount'): void {
+    let from: { x: number; y: number; id: number } | null = null, held = 0, dragging = false; const pt = (e: PointerEvent): { x: number; y: number } => { const b = this.root.getBoundingClientRect(), k = b.width / this.L.W || 1; return { x: (e.clientX - b.left) / k, y: (e.clientY - b.top) / k }; };
+    const ev = (k: 'move' | 'up' | 'cancel', e: PointerEvent): void => { const p = pt(e); this.act.pointer({ kind: k, ...p, button: 0, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, delta: 0, touch: e.pointerType === 'touch' }); };
+    const menu = (p: { x: number; y: number }): void => { const r = ref(); if (r) { this.act.select(r); this.act.menu = { ref: r, ...p }; } };
+    el.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('button')) return; const p = pt(e); from = { ...p, id: e.pointerId }; dragging = false; el.setPointerCapture(e.pointerId); this.act.menu = null; held = window.setTimeout(() => { if (from && !dragging && (e.button === 2 || e.pointerType === 'touch')) { from = null; menu(p); } }, 380); });
+    el.addEventListener('pointermove', (e) => { if (!from) return; const p = pt(e); if (!dragging && Math.hypot(p.x - from.x, p.y - from.y) > 4) { const r = ref(); if (!r) return; dragging = true; clearTimeout(held); this.act.dragFrom(kind, r.id, p.x, p.y); } if (dragging) ev('move', e); });
+    el.addEventListener('pointerup', (e) => { clearTimeout(held); if (dragging) ev('up', e); else if (from) { const r = ref(); if (r) { if (e.button === 2) { this.act.x = from.x; this.act.y = from.y; this.act.obvious(r); } else { this.act.select(r, e.shiftKey); cue('select'); } } } from = null; dragging = false; });
+    el.addEventListener('pointercancel', (e) => { clearTimeout(held); if (dragging) ev('cancel', e); from = null; dragging = false; }); el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerenter', () => { this.act.game.ui.hover = ref(); }); el.addEventListener('pointerleave', () => { this.act.game.ui.hover = null; });
+  }
+
+  // ---- top bar ---------------------------------------------------------------------------------
+
+  private topBar(): Part {
+    const g = this.act.game, clock = h('span', 'mono'), speeds = h('span', 'seg'), layers = h('span', 'seg'), goal = h('div', 'goal'), gName = h('span'), gTime = h('b', 'mono'), conf = h('span', 'mono'), bar = h('i'), meter = h('div', 'meter', bar), count = h('span', 'cap');
+    const speed = [button('II', '', () => { g.paused = !g.paused; cue('clock'); }, 'Pause (space)'), ...([1, 2, 4] as const).map((k) => button(`${k}x`, '', () => { g.speed = k; g.paused = false; cue('clock'); }, `${k} times speed`))]; speeds.append(...speed);
+    const defs: [LayerId, string][] = [['deck', 'Deck'], ['hangar', 'Hangar'], ['comps', 'Compartments'], ['sea', 'Sea']], tabs = defs.map(([id, name], i) => { const b = button('', '', () => this.act.setLayer(id), `Layer ${i + 1}`); b.append(h('kbd', '', String(i + 1)), h('span', '', name)); return b; }); layers.append(...tabs); goal.append(gName, gTime);
+    const el = h('div', 'top', h('span', 'name', 'HALCYON'), clock, speeds, layers, goal, count, h('span', 'row', h('span', 'cap hide', 'Confidence'), meter, conf), button('Menu', '', () => this.openMenu())); this.root.append(el); const paused = h('div', 'pausebar', 'PAUSED. ORDERS WAIT'); this.root.append(paused);
+    return {
+      resize: (L) => { place(el, L.top); style(paused, 'left', L.main.x + L.main.w / 2 - 90 + 'px'); style(paused, 'top', L.top.h + 'px'); defs.forEach(([, name], i) => { (tabs[i]!.lastChild as HTMLElement).textContent = L.compact ? '' : name; }); },
+      update: (s) => {
+        text(clock, mmss(s.time)); speed.forEach((b, i) => attr(b, 'aria-pressed', String(i === 0 ? g.paused : !g.paused && g.speed === [0, 1, 2, 4][i]))); tabs.forEach((b, i) => attr(b, 'aria-pressed', String(g.ui.layer === defs[i]![0]))); show(paused, g.paused);
+        const t = s.taskings.filter((x) => x.status === 'active').sort((a, b) => (a.deadline ?? 1e9) - (b.deadline ?? 1e9))[0]; text(gName, t ? t.title : ''); const left = t?.deadline != null ? t.deadline - s.time : null; text(gTime, left === null ? '' : mmss(left)); toggle(gTime, 'warn', left !== null && left < 60);
+        text(conf, String(Math.round(s.confidence))); style(bar, 'width', s.confidence + '%'); toggle(meter, 'warn', s.confidence < 50 && s.confidence >= 25); toggle(meter, 'bad', s.confidence < 25); const up = s.drones.filter(airborne).length; text(count, this.L.compact ? `${up} up` : ''); show(count, this.L.compact);
+      },
+    };
+  }
+
+  // ---- landing stack ---------------------------------------------------------------------------
+
+  private stack(): Part {
+    const mk = (cls: string, title: string): { el: HTMLElement; list: HTMLElement; more: HTMLElement; cap: HTMLElement } => { const list = h('div', 'list'), more = h('div', 'cap'), cap = h('div', 'cap', title), el = h('div', `panel stackpane ${cls}`, cap, more, list); this.root.append(el); return { el, list, more, cap }; }, qp = mk('q', 'Landing stack'), op = mk('o', 'Airborne'); this.box.qpane = qp.el; this.box.opane = op.el; let max = 3, maxOut = 8;
+    type R = { el: HTMLElement; img: HTMLImageElement; tail: HTMLElement; left: HTMLElement; bat: HTMLElement; doing: HTMLElement };
+    const make = (out: boolean) => (d: Drone): R => { const r: R = { el: h('div', 'srow'), img: h('img'), tail: h('span', 'tail'), left: h('span', 'left mono'), bat: bat(), doing: h('div', 'doing') }; r.el.append(r.img, r.tail, r.left, r.bat); if (out) r.el.append(r.doing); r.el.tabIndex = 0; r.img.alt = ''; r.img.draggable = false; r.el.dataset.drone = String(d.id); const ref: Ref = { kind: 'drone', id: d.id }; this.grip(r.el, () => ref, 'drone'); r.el.addEventListener('dblclick', () => this.act.onOpen(ref)); r.el.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.act.select(ref); }); return r; };
+    const upd = (r: R, d: Drone): void => { const s = this.act.s, m = q.marginSeconds(s, d), lost = d.link === 'lost'; attr(r.img, 'src', icon(d.type, 24)); text(r.tail, d.tail); text(r.left, lost ? 'no link' : m < 0 ? '-' + mmss(-m) : m > 5400 ? '' : mmss(m)); toggle(r.left, 'bad', m < 0); toggle(r.left, 'warn', m >= 0 && m < 60); setBat(r.bat, lost ? d.lastKnown.battery : d.battery, m < 0); toggle(r.el, 'sel', this.act.selected({ kind: 'drone', id: d.id })); toggle(r.el, 'next', s.deck.stack[0] === d.id || d.phase === 'final');
+      text(r.doing, d.mission ? { scout: 'searching', patrol: 'on patrol', escort: 'escorting', intercept: 'intercepting', attack: 'attacking', relay: 'relaying', jam: 'jamming', listen: 'listening', rescue: 'rescue', deliver: 'delivering' }[d.mission.kind] : d.phase === 'return' ? 'coming home' : d.phase === 'launch' ? 'climbing' : 'holding'); };
+    const rowsQ = new Rows<Drone, R>(qp.list, (d) => String(d.id), make(false), upd), rowsO = new Rows<Drone, R>(op.list, (d) => String(d.id), make(true), upd); let rq: Rect = { x: 0, y: 0, w: 0, h: 0 }, n = 0;
+    // Dropping an airborne drone on the queue puts it at that place in line. Next to land is lowest.
+    this.act.drops.push((x, y) => { const d = this.act.drag; if (d?.kind !== 'drone' || !inRect(rq, x, y)) return null; const a = findDrone(this.act.s, d.ids[0]!); if (!a || !airborne(a)) return null; return { kind: 'stack', index: clamp(Math.floor((rq.y + rq.h - 6 - y) / ROW_H), 0, Math.max(0, n)) }; });
+    return {
+      resize: (L) => { const y = L.decks[0].y + 3 * L.s; rq = { x: L.stack.x, y: L.stack.y, w: L.stack.w, h: Math.max(80, y - 24 - L.stack.y) }; const o = { x: L.stack.x, y: y + 48, w: L.stack.w, h: L.stack.y + L.stack.h - y - 48 }; if (!L.compact) { place(qp.el, rq); place(op.el, o); } max = Math.max(2, Math.floor((rq.h - 30) / ROW_H)); maxOut = Math.floor((o.h - 30) / 53); },
+      update: (s) => {
+        const inQ = s.deck.stack.map((id) => findDrone(s, id)).filter((d): d is Drone => !!d && airborne(d)), fin = s.drones.filter((d) => airborne(d) && d.phase === 'final' && !inQ.includes(d)), queue = [...fin, ...inQ]; n = queue.length;
+        rowsQ.set(queue.slice(0, max).reverse()); text(qp.more, queue.length > max ? `+${queue.length - max} more above` : queue.length ? '' : 'Nobody waiting'); show(qp.more, !queue.length || queue.length > max);
+        const out = s.drones.filter((d) => airborne(d) && !queue.includes(d)).sort((a, b) => q.marginSeconds(s, a) - q.marginSeconds(s, b)); rowsO.set(out.slice(0, maxOut)); text(op.more, out.length > maxOut ? `+${out.length - maxOut} more` : out.length ? '' : 'None out'); show(op.more, !out.length || out.length > maxOut);
+      },
+    };
+  }
+
+  // ---- right column ----------------------------------------------------------------------------
+
+  private rightColumn(): Part {
+    const col = h('div', 'right'), cris = h('div', 'right'), tasks = h('div', 'right'), more = h('div', 'cap'); for (const e of [cris, tasks]) { e.style.position = 'relative'; e.style.flex = 'none'; } const card = h('div', 'panel card'), reps = h('div', 'panel reports'); col.append(cris, tasks, card, reps); this.root.append(col); this.box.right = col;
+    type CR = { el: HTMLElement; title: HTMLElement; clock: HTMLElement; what: HTMLElement; go: HTMLButtonElement; c: Crisis }; const born = new Map<string, number>();
+    const cr = new Rows<Crisis, CR>(cris, (c) => c.key, (c) => { const r: CR = { el: h('div', 'panel card crisis'), title: h('h3', 'grow'), clock: h('span', 'clock'), what: h('p'), go: button('', '', () => { if (r.c.act) this.act.orders(r.c.act.orders, r.c.ref); }), c }; r.el.append(h('div', 'row', r.title, r.clock), r.what, h('div', 'acts', r.go, button('Show me', 'quiet', () => this.act.focus(r.c.ref)))); attr(r.el, 'role', 'alert'); r.el.addEventListener('pointerenter', () => { this.act.game.ui.hover = r.c.ref; }); r.el.addEventListener('pointerleave', () => { this.act.game.ui.hover = null; }); born.set(c.key, performance.now()); return r; },
+      (r, c) => { r.c = c; text(r.title, c.place); text(r.clock, c.left === null ? '' : mmss(c.left)); text(r.what, c.what); show(r.go, !!c.act); if (c.act) text(r.go, c.act.label); toggle(r.el, 'new', performance.now() - (born.get(c.key) ?? 0) < 3000); });
+    type TR = { el: HTMLElement; title: HTMLElement; time: HTMLElement; brief: HTMLElement; bar: HTMLElement; acts: HTMLElement; t: Tasking };
+    const tr = new Rows<Tasking, TR>(tasks, (t) => String(t.id), (t) => { const ref: Ref = { kind: 'tasking', id: t.id }, bar = h('i'), r: TR = { el: h('div', 'panel card task'), title: h('h3', 'grow'), time: h('span', 'mono'), brief: h('p', 'dim'), bar, acts: h('div', 'acts', button('Accept', 'go', () => this.act.run(ref, 'accept')), button('Decline', '', () => this.act.run(ref, 'decline'))), t }; r.el.append(h('div', 'row', r.title, r.time), r.brief, h('div', 'bar', bar), r.acts); r.el.dataset.tasking = String(t.id); r.el.addEventListener('click', () => this.act.select(ref)); r.el.addEventListener('pointerenter', () => { this.act.game.ui.hover = ref; }); r.el.addEventListener('pointerleave', () => { this.act.game.ui.hover = null; }); return r; },
+      (r, t) => { const s = this.act.s, left = t.deadline === null ? null : t.deadline - s.time, d = this.act.drag; r.t = t; text(r.title, t.title); text(r.time, left === null ? '' : mmss(left)); toggle(r.time, 'warn', left !== null && left < 60); text(r.brief, t.brief); show(r.brief, t.status === 'offered' || this.act.selected({ kind: 'tasking', id: t.id }) || s.taskings.filter((x) => x.status === 'active').length < 3); style(r.bar, 'width', clamp(t.progress / Math.max(0.01, t.need), 0, 1) * 100 + '%'); show(r.bar.parentElement!, t.status === 'active' && t.progress > 0); show(r.acts, t.status === 'offered'); toggle(r.el, 'offered', t.status === 'offered'); toggle(r.el, 'drop', d?.target?.kind === 'tasking' && d.target.id === t.id); });
+    this.act.drops.push((x, y): DropTarget | null => { if (this.act.drag?.kind !== 'drone') return null; for (const e of tasks.children as HTMLCollectionOf<HTMLElement>) { const r: Rect = { x: col.offsetLeft + tasks.offsetLeft + e.offsetLeft, y: col.offsetTop + tasks.offsetTop + e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }; if (inRect(r, x, y)) return { kind: 'tasking', id: Number(e.dataset.tasking) }; } return null; });
+    const sel = this.selectionCard(card), rows: { el: HTMLElement; t: HTMLElement; txt: HTMLElement }[] = Array.from({ length: 5 }, () => { const o = { el: h('div', 'rep'), t: h('span', 't mono'), txt: h('span', 'txt') }; o.el.append(o.t, o.txt); reps.append(o.el); return o; });
+    return {
+      resize: (L) => { place(col, L.right); }, update: (s, now) => {
+        cr.set(this.crises.slice(0, 3)); if (this.crises.length > 3) { text(more, `+${this.crises.length - 3} more`); if (!more.isConnected) col.insertBefore(more, tasks); } else more.remove(); tr.set(s.taskings.filter((t) => t.status === 'active' || t.status === 'offered').slice(-4)); sel(s, now);
+        const n = this.L.H > 1000 ? 5 : 4, last = s.reports.slice(-n); rows.forEach((o, i) => { const r = last[i - (5 - last.length)]; show(o.el, !!r); if (!r) return; text(o.t, mmss(r.t)); const src = r.cause?.by === 'rule' ? ` (rule: ${s.rules.find((x) => x.id === (r.cause as { ruleId: number }).ruleId)?.name ?? r.cause.ruleId})` : ''; text(o.txt, `${r.from}: ${r.text}${src}`); for (const l of ['info', 'good', 'warn', 'bad']) toggle(o.el, l, r.level === l); });
+      },
+    };
+  }
+  private selectionCard(card: HTMLElement): (s: SimState, now: number) => void {
+    let key = '', open = false; const facts = new Map<string, HTMLElement>(); this.act.onOpen = () => { open = !open; key = ''; };
+    const state = h('p'), batEl = bat(), dl = h('dl', 'facts'), acts = h('div', 'acts'), hist = h('div', 'dim'); hist.style.fontSize = '12px';
+    const fact = (k: string, v: string): void => { let e = facts.get(k); if (!e) { e = h('dd'); facts.set(k, e); dl.append(h('dt', '', k), e); } text(e, v); };
+    return (s) => {
+      const list = this.act.game.ui.selection, r = list[0]; show(card, !!r && (r.kind !== 'tasking')); if (!r || r.kind === 'tasking') { key = ''; return; }
+      const as = list.length === 1 ? actionsFor(s, r) : [], d = r.kind === 'drone' ? findDrone(s, Number(r.id)) : null, k = list.map((x) => x.kind + x.id).join() + as.map((a) => a.id + (a.off ?? '') + (a.on ? 1 : 0) + a.label).join() + open;
+      if (k !== key) {
+        key = k; facts.clear(); dl.replaceChildren(); const title = list.length > 1 ? `${list.length} airframes` : d ? d.tail : nameOf(s, r), head = h('div', 'row'); if (d && list.length === 1) { const im = h('img'); im.src = icon(d.type, 34); im.width = im.height = 34; im.alt = ''; head.append(im); } head.append(h('div', 'grow', h('h3', '', title), h('div', 'dim', d && list.length === 1 ? frameOf(d).name : list.length > 1 ? list.map((x) => nameOf(s, x)).join(', ') : ''))); if (d && list.length === 1) head.append(button(open ? 'Less' : 'More', 'quiet', () => { open = !open; key = ''; }));
+        const primary = as.filter((a) => !a.danger && (open || a.main || !a.off)), shown = open ? as : primary.slice(0, 7);
+        acts.replaceChildren(...shown.map((a) => { const b = button(a.label, (a.main && !a.off ? 'go' : '') + (a.off ? ' off' : '') + (a.danger ? ' danger' : ''), () => this.act.run(r, a.id), a.off ?? ''); if (a.on) b.setAttribute('aria-pressed', 'true'); if (a.key && !a.off) b.title = `Key ${a.key}`; return b; })); card.replaceChildren(head, ...(d && list.length === 1 ? [batEl] : []), state, dl, acts, hist);
+      }
+      if (list.length > 1) { text(state, 'Drop them on a zone, a tasking or the chart.'); return; }
+      if (d) {
+        const m = airborne(d) ? q.marginSeconds(s, d) : null; text(state, droneState(s, d)); setBat(batEl, d.battery, m !== null && m < 0); fact('Battery', pct(d.battery) + (m !== null ? `, ${marginText(m)}` : '')); fact('Load', frameOf(d).loadouts.find((l) => l.id === d.loadout)?.name ?? d.loadout); if (d.hull < 0.98 || open) fact('Hull', pct(d.hull)); if (d.recoverTo) fact('After landing', d.recoverTo); if (d.mission && !airborne(d)) fact('Mission', missionText(s, d.mission)); if (d.cause && d.cause.by === 'rule') { const id = d.cause.ruleId; fact('Sent by', `rule "${s.rules.find((x) => x.id === id)?.name ?? id}"`); }
+        if (open) { fact('Wear', pct(d.wear)); fact('Sorties', `${d.sorties}, ${(d.hours * 60).toFixed(0)} min in the air`); if (d.kills) fact('Kills', String(d.kills)); fact('Trouble', frameOf(d).awkward); text(hist, d.history.slice(-3).map((x) => `${mmss(x.t)} ${x.text}`).join('\n')); style(hist, 'white-space', 'pre-line'); } else text(hist, '');
+      } else { const l = tipLines(s, r); text(state, l.slice(1).filter(Boolean).join('. ')); text(hist, ''); }
+    };
+  }
+
+  // ---- power -----------------------------------------------------------------------------------
+
+  private power(): Part {
+    const el = h('div', 'panel dock power', h('span', 'cap', 'Power')), left = h('span', 'left mono'), total = h('div', 'total'), rows = h('div', 'grow'), foot = h('div', 'row'); rows.style.cssText = 'display:flex;flex-direction:column;min-height:0'; el.append(left, total, rows, foot); this.root.append(el); this.box.power = el; let order = false; let trial: { bus: BusId; n: number } | null = null;
+    const push = button('Push reactor', '', () => this.act.order({ type: 'push', on: !this.act.s.power.push }), 'Four more notches while the reactor heats up'), prio = button('Shed order', 'quiet', () => { order = !order; attr(prio, 'aria-pressed', String(order)); }, 'Who loses power first when there is too little'), cap = h('i'), capm = h('div', 'meter', cap), capT = h('span', 'mono dim'); foot.style.cssText = 'font-size:11px;gap:6px;padding-top:3px'; for (const b of [push, prio]) b.style.cssText = 'font-size:11px;padding:1px 7px'; capT.style.fontSize = '11px'; foot.append(push, prio, h('span', 'grow'), h('span', 'dim', 'Launch charge'), capm, capT); capm.style.width = '44px';
+    type B = { el: HTMLElement; cells: HTMLElement; n: HTMLElement; lab: HTMLElement; name: HTMLElement; up: HTMLButtonElement }; const bus = {} as Record<BusId, B>;
+    const move = (b: BusId): void => { const p = [...this.act.s.power.priority], i = p.indexOf(b); if (i > 0) { p.splice(i, 1); p.splice(i - 1, 0, b); this.act.order({ type: 'powerPriority', priority: p }); } };
+    for (const b of BUSES) {
+      const cells = h('div', 'cells'), n = h('span', 'n'), name = h('span', '', BUS_NAME[b].charAt(0).toUpperCase() + BUS_NAME[b].slice(1)), up = button('▲', '', () => move(b), `Keep ${BUS_NAME[b]} longer`), lab = h('span', 'lab', up, name), row = h('div', 'bus', lab, cells, n); for (let i = 0; i < 8; i++) cells.append(h('i', i < POWER.max[b] ? '' : 'none')); row.dataset.bus = b; bus[b] = { el: row, cells, n, lab, name, up }; rows.append(row);
+      attr(row, 'role', 'slider'); row.tabIndex = 0; attr(row, 'aria-label', BUS_NAME[b]); attr(row, 'aria-valuemin', '0'); attr(row, 'aria-valuemax', String(POWER.max[b]));
+      // Press a notch to ask for that many, the lit one again to give it back, or drag along.
+      let start = -1, was = 0; const cellAt = (e: PointerEvent): number => { const r = cells.getBoundingClientRect(), first = cells.firstElementChild!.getBoundingClientRect(); const step = first.width + 2; return clamp(Math.floor((e.clientX - r.left) / step) + 1, 0, POWER.max[b]); };
+      cells.addEventListener('pointerdown', (e) => { if (e.button) return; cells.setPointerCapture(e.pointerId); was = this.act.s.power.want[b]; start = cellAt(e); trial = { bus: b, n: start === was ? start - 1 : start }; cue('press'); this.at = -1; }); cells.addEventListener('pointermove', (e) => { if (start < 0 || !trial) return; const c = cellAt(e); if (c !== start || trial.n !== (start === was ? start - 1 : start)) { if (trial.n !== c) cue('notch'); trial = { bus: b, n: c }; this.at = -1; } });
+      const end = (ok: boolean) => (): void => { if (ok && trial && trial.n !== this.act.s.power.want[b]) this.act.order({ type: 'power', bus: b, notches: trial.n }, { kind: 'bus', id: b }); trial = null; start = -1; this.at = -1; }; cells.addEventListener('pointerup', end(true)); cells.addEventListener('pointercancel', end(false));
+      row.addEventListener('keydown', (e) => { const w = this.act.s.power.want[b], k = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? w + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? w - 1 : -1; if (k >= 0 && k <= POWER.max[b]) { this.act.order({ type: 'power', bus: b, notches: k }, { kind: 'bus', id: b }); e.preventDefault(); e.stopPropagation(); } });
+      row.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true });
+    }
+    for (let i = 0; i < 22; i++) total.append(h('i'));
+    return {
+      resize: (L) => { if (!L.compact) place(el, L.power); }, update: (s) => {
+        const p = s.power, want = trial ? { ...p.want, [trial.bus]: trial.n } : p.want, got = trial ? q.powerAfter(s, { [trial.bus]: trial.n }) : p.got, asked = BUSES.reduce((a, b) => a + want[b], 0), spare = p.available - asked, need = this.act.helm ? q.notchesForSpeed(s, this.act.helm.speed) : -1; const ordered = [...p.priority]; if (order) ordered.forEach((b) => rows.append(bus[b].el)); else BUSES.forEach((b, i) => { if (rows.children[i] !== bus[b].el) rows.insertBefore(bus[b].el, rows.children[i] ?? null); });
+        text(left, spare >= 0 ? `${spare} of ${p.available} left` : `${-spare} short`); toggle(left, 'warn', spare < 0); [...total.children].forEach((c, i) => { const span = Math.max(p.reactorMax, p.available, asked); show(c as HTMLElement, i < span); toggle(c, 'on', i < Math.min(asked, p.available)); toggle(c, 'over', i >= p.available && i < asked); toggle(c, 'lost', i >= p.available && i < p.reactorMax && i >= asked); });
+        for (const b of BUSES) {
+          const o = bus[b], short = got[b] < want[b]; text(o.n, short ? `${got[b]}/${want[b]}` : String(want[b])); toggle(o.n, 'warn', short); show(o.up, order); attr(o.el, 'aria-valuenow', String(want[b]));
+          for (let i = 0; i < POWER.max[b]; i++) { const c = o.cells.children[i]!; toggle(c, 'got', i < got[b]); toggle(c, 'short', i >= got[b] && i < want[b]); toggle(c, 'ghost', (b === 'propulsion' && need >= 0 && i < need && i >= want[b]) || (trial?.bus === b && i === trial.n - 1)); }
+        }
+        text(push, p.scram > 0 ? `Tripped ${mmss(p.scram)}` : p.push ? `Pushing, heat ${pct(p.heat)}` : p.heat > 0.6 ? `Cooling, ${pct(p.heat)}` : 'Push reactor +4'); attr(push, 'aria-pressed', String(p.push)); style(cap, 'width', p.capacitor * 100 + '%'); toggle(capm, 'warn', p.capacitor < 0.25); text(capT, pct(p.capacitor).padStart(4));
+      },
+    };
+  }
+
+  // ---- contextual slot -------------------------------------------------------------------------
+
+  /** The rule editor registers itself here. */
+  openRules: (() => void) | null = null;
+  private slot(): Part {
+    const el = h('div', 'panel dock slot'), tabs = h('div', 'tabs'), body = h('div', 'body'), sea = h('div', 'panel dock sea', h('span', 'cap', 'Sea')); el.append(tabs, body); this.root.append(el, sea); sea.style.cssText = 'background:transparent;pointer-events:none'; this.box.slot = el; this.box.sea = sea; type T = 'weapons' | 'crew' | 'rules'; let pick: T | null = null, auto: T = 'crew', cur = '';
+    const btn = Object.fromEntries((['weapons', 'crew', 'rules'] as T[]).map((t) => [t, button(t === 'weapons' ? 'Weapons' : t === 'crew' ? 'Crew' : 'Rules', '', () => { pick = t; })])) as Record<T, HTMLButtonElement>; tabs.append(btn.weapons, btn.crew, btn.rules);
+    const wList = h('div'), cList = h('div'), rList = h('div'), note = h('p', 'dim'); for (const l of [wList, cList, rList]) l.style.cssText = 'display:flex;flex-direction:column;gap:2px';
+    type M = SimState['mounts'][number]; type MR = { el: HTMLElement; name: HTMLElement; st: HTMLElement; seg: HTMLButtonElement[]; ask: HTMLElement; askT: HTMLElement; m: M };
+    const mounts = new Rows<M, MR>(wList, (m) => m.id, (m) => { const seg = (['hold', 'ask', 'free'] as FireMode[]).map((mode) => button(mode === 'hold' ? 'Hold' : mode === 'ask' ? 'Ask' : 'Free', '', () => this.act.order({ type: 'fireMode', mount: m.id, mode }, { kind: 'mount', id: m.id }))), r: MR = { el: h('div', 'mrow'), name: h('div', '', mountDef(m.id).name), st: h('div', 'dim'), seg, ask: h('div', 'row'), askT: h('b', 'warn grow'), m }; const ans = (yes: boolean) => (): void => { if (r.m.request) this.act.order({ type: 'answer', mount: m.id, contact: r.m.request.contact, yes }, { kind: 'mount', id: m.id }); }; r.ask.append(r.askT, button('Fire', 'go', ans(true)), button('No', '', ans(false))); r.ask.style.gridColumn = '1 / 3'; r.st.style.fontSize = '11px'; const sg = h('div', 'seg', ...seg); r.el.append(h('div', '', r.name, r.st), sg, r.ask); r.el.dataset.mount = m.id; const ref: Ref = { kind: 'mount', id: m.id }; this.grip(r.el, () => ref, 'mount'); return r; },
+      (r, m) => { r.m = m; r.seg.forEach((b, i) => attr(b, 'aria-pressed', String(m.mode === ['hold', 'ask', 'free'][i]))); text(r.st, m.health <= 0 ? 'Destroyed' : m.reload > 0 ? `Reloading ${pct(m.reload)}` : m.why ? m.why.text : `${Math.round(m.ready)} ready`); show(r.ask, !!m.request); if (m.request) text(r.askT, `Fire at ${nameOf(this.act.s, { kind: 'contact', id: m.request.contact })}? ${Math.max(0, Math.ceil(m.request.expires - this.act.s.time))} s`); toggle(r.el, 'sel', this.act.selected({ kind: 'mount', id: m.id })); });
+    type Tm = SimState['teams'][number]; const teams = new Rows<Tm, { el: HTMLElement; a: HTMLElement; b: HTMLElement; c: HTMLElement }>(cList, (t) => String(t.id), (t) => { const r = { el: h('div', 'mrow'), a: h('b'), b: h('span', 'dim'), c: h('span', 'mono') }; r.el.append(h('div', '', r.a, ' ', r.b), r.c); r.b.style.fontSize = '11px'; const ref: Ref = { kind: 'team', id: t.id }; this.grip(r.el, () => ref, 'team'); r.el.style.cursor = 'grab'; return r; }, (r, t) => { text(r.a, t.callsign); text(r.b, t.trapped ? 'trapped' : taskText(this.act.s, t.task).toLowerCase()); const f = fit(t); text(r.c, f < t.members.length ? `${f}/${t.members.length}` : t.fatigue > 0.7 ? 'worn out' : t.fatigue > 0.4 ? 'tiring' : ''); toggle(r.c, 'warn', f < t.members.length || t.fatigue > 0.7); toggle(r.el, 'sel', this.act.selected({ kind: 'team', id: t.id })); });
+    type Ru = SimState['rules'][number]; const rules = new Rows<Ru, { el: HTMLElement; a: HTMLElement; b: HTMLElement }>(rList, (x) => String(x.id), (x) => { const r = { el: h('div', 'mrow'), a: h('span'), b: h('span', 'mono dim') }; r.el.append(r.a, r.b); r.b.style.fontSize = '11px'; void x; return r; }, (r, x, i) => { text(r.a, `${i + 1}. ${x.name}`); toggle(r.a, 'dim', !x.enabled); text(r.b, !x.enabled ? 'off' : x.lastFired === null ? 'not yet' : mmss(x.lastFired)); }); const edit = button('Edit rules', '', () => this.openRules?.());
+    return {
+      resize: (L) => { if (!L.compact) { place(el, L.slot); if (L.sea.w) place(sea, L.sea); } show(sea, !L.compact && L.sea.w > 0); },
+      update: (s) => {
+        const hostile = s.contacts.some((c) => (c.playerId ?? c.guess) === 'hostile'), hurt = s.comps.some((c) => c.fire > 0.02 || c.water > 0.05 || c.health < 0.9), now: T = hostile ? 'weapons' : hurt ? 'crew' : s.rules.length ? 'rules' : 'crew'; if (now !== auto) { auto = now; pick = null; } const t = pick ?? auto; for (const k of ['weapons', 'crew', 'rules'] as T[]) attr(btn[k], 'aria-pressed', String(k === t));
+        if (t !== cur) { cur = t; body.replaceChildren(t === 'weapons' ? wList : t === 'crew' ? cList : rList, note); } if (t === 'weapons') { mounts.set([...s.mounts].sort((a, b) => Number(!!b.request) - Number(!!a.request))); text(note, ''); } else if (t === 'crew') { teams.set(s.teams); text(note, s.teams.length ? '' : 'All hands at their stations.'); } else { rules.set(s.rules); if (this.openRules && !edit.isConnected) rList.after(edit); text(note, s.rules.length ? '' : 'No standing rules yet.'); }
+      },
+    };
+  }
+
+  // ---- menu ------------------------------------------------------------------------------------
+
+  openMenu(): void {
+    if (this.modal) { this.closeMenu(); return; } const g = this.act.game, was = g.paused; g.paused = true; const range = (label: string, min: number, max: number, step: number, val: number, set: (v: number) => void, show2: (v: number) => string): HTMLElement => { const i = h('input'); Object.assign(i, { type: 'range', min: String(min), max: String(max), step: String(step) }); i.value = String(val); const o = h('span', 'mono', show2(val)); i.addEventListener('input', () => { set(Number(i.value)); o.textContent = show2(Number(i.value)); }); return h('label', '', label, i, o); };
+    const check = (label: string, on: boolean, set: (v: boolean) => void): HTMLElement => { const b = button(on ? 'On' : 'Off', '', () => { on = !on; set(on); b.textContent = on ? 'On' : 'Off'; b.setAttribute('aria-pressed', String(on)); }); b.setAttribute('aria-pressed', String(on)); return h('label', '', label, h('span'), b); };
+    const go = button('Back to the watch', 'go', () => { this.closeMenu(); g.paused = was; }), col = h('div', 'col', go, button('Start this watch again', '', () => { g.start(g.def, g.state.seed); this.closeMenu(); g.paused = false; }), ...this.menuExtra.map((f) => f(() => this.closeMenu())));
+    this.modal = h('div', 'modal', h('div', 'panel', h('h2', '', 'Paused'), col, range('Volume', 0, 1, 0.05, g.settings.volume, (v) => { g.settings.volume = v; }, pct), check('Mute', g.settings.muted, (v) => { g.settings.muted = v; }), range('Text size', 0.9, 1.3, 0.05, g.settings.uiScale, (v) => { g.settings.uiScale = v; }, pct), check('Low quality', g.settings.quality === 'low', (v) => { g.settings.quality = v ? 'low' : 'normal'; }), check('Less motion', g.settings.reducedMotion, (v) => { g.settings.reducedMotion = v; })));
+    this.modal.addEventListener('pointerdown', (e) => { if (e.target === this.modal) { this.closeMenu(); g.paused = was; } }); this.modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeMenu(); g.paused = was; } }); this.root.append(this.modal); go.focus();
+  }
+  /** Other screens can add buttons to the menu: choose a scenario, save, load. */
+  menuExtra: ((close: () => void) => HTMLElement)[] = [];
+  closeMenu(): void { this.modal?.remove(); this.modal = null; }
+}
+export { button, h };

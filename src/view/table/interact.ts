@@ -3,7 +3,7 @@ import { airborne, findDrone, frameOf, onBoard, q, spotDef } from '../../sim/ind
 import { shipToWorld } from '../../sim/core/math.ts';
 import { CATS, COMPS, DOORS, LIFTS, SPOTS, STRIP } from '../../sim/data/layout.ts';
 import type { Game, LayerId } from '../../game/game.ts';
-import type { MovePreview } from '../../sim/queries.ts';
+import type { HelmSample, MovePreview } from '../../sim/queries.ts';
 import type { SheetPointer } from '../contracts.ts';
 import { cue } from '../ui/cue.ts';
 import { actionsFor, freeSpots, mainAction, nameOf } from './actions.ts';
@@ -41,7 +41,9 @@ export class Interact {
   menu: { ref: Ref; x: number; y: number } | null = null;
   tip: { ref: Ref; x: number; y: number } | null = null;
   /** Course and speed being tried on the polar, with the steady wind they would give. */
-  helm: { heading: number; speed: number; from: number; wind: number } & { speed: number } | null = null;
+  helm: { heading: number; speed: number; from: number; wind: number } | null = null;
+  /** Where that order would take her, for the chart. */
+  track: HelmSample[] | null = null;
   placed = new Map<number, Placed[]>();
   legal = new Map<SpotId, boolean>();
   chart: Chart | null = null; inset: Chart | null = null;
@@ -150,6 +152,7 @@ export class Interact {
   }
   doorLevels(a: string, b: string): number[] { return [a, b].map((id) => COMPS.find((c) => c.id === id)!.level); }
   teamAt(id: number): Vec2 | null { const t = this.s.teams.find((x) => x.id === id); if (!t) return null; const l = COMPS.find((c) => c.id === t.comp)?.level ?? 1, v = this.V[l]; return this.levelShown(l) ? { x: v.x + t.pose.x * v.s, y: v.y + t.pose.y * v.s } : null; }
+  spotPoint(id: string): Vec2 | null { const sp = SPOTS.find((x) => x.id === id); if (!sp) return null; const l = sp.kind === 'lift' ? 0 : sp.level, v = this.V[l]; return this.levelShown(l) ? { x: v.x + sp.x * v.s, y: v.y + sp.y * v.s } : null; }
   private spotNear(level: 0 | 1, x: number, y: number, r: number, big = false): SpotId | null {
     let best: SpotId | null = null, bd = Infinity;
     for (const p of SPOTS) { if (p.level !== level || p.kind === 'lift') continue; const d = Math.hypot(p.x - x, p.y - y) - (p.kind === 'heavy' || (big && p.kind === 'pad') ? 3 : 0); if (d < r && d < bd) { bd = d; best = p.id; } }

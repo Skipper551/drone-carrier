@@ -1,0 +1,106 @@
+import type { Order, Ref, SimState } from '../../sim/index.ts';
+import { airborne, findDrone, q } from '../../sim/index.ts';
+import { CATS } from '../../sim/data/layout.ts';
+import { actionsFor, nameOf } from '../table/actions.ts';
+import { clamp, stripStatus } from '../table/ctx.ts';
+import type { Interact } from '../table/interact.ts';
+import type { Layout, LevelView } from '../table/layout.ts';
+import { catOf, nextLander } from './craft.ts';
+import { cue } from './cue.ts';
+import { fixLabel, lower, oddsLine, pct, tipLines } from './describe.ts';
+import { at, button, h, show, style, text, toggle } from './dom.ts';
+
+/** Seconds a refusal stays beside the object it is about. */
+const STAY = 4;
+
+/** Everything that floats beside objects on the plan: launch and landing plates, chips, tips, the menu. */
+export class Overlay {
+  private chip = h('div', 'float chip'); private no = h('div', 'float chip long'); private noText = h('span'); private noFix: HTMLButtonElement; private fix: Order | null = null; private noKey = 0;
+  private tip = h('div', 'float chip long tip'); private menu = h('div', 'menu'); private menuKey = ''; private coach = h('div', 'float coach');
+  private cats: Record<'C1' | 'C2', { el: HTMLElement; go: HTMLButtonElement; why: HTMLElement; ref: Ref | null; stop: boolean }>;
+  private land: { el: HTMLElement; who: HTMLElement; odds: HTMLElement; small: HTMLElement; num: Text; why: HTMLElement; go: HTMLButtonElement; id: number; act: string };
+  private L!: Layout;
+
+  constructor(private act: Interact, root: HTMLElement) {
+    this.noFix = button('', '', () => { if (this.fix) { act.order(this.fix); act.game.ui.refusal = null; } }); this.no.append(this.noText, this.noFix); this.no.style.pointerEvents = 'auto';
+    const cat = (id: 'C1' | 'C2'): Overlay['cats']['C1'] => {
+      const o = { el: h('div', 'float plate'), go: null as unknown as HTMLButtonElement, why: h('div', 'why'), ref: null as Ref | null, stop: false };
+      o.go = button('LAUNCH', 'go', () => { if (o.ref) act.run(o.ref, o.stop ? 'abort' : 'launch'); }); o.el.append(o.go, o.why); void id; return o;
+    };
+    this.cats = { C1: cat('C1'), C2: cat('C2') };
+    const num = document.createTextNode(''), small = h('small'), odds = h('div', 'odds'); odds.append(num, small);
+    this.land = { el: h('div', 'float plate land'), who: h('div', 'cap'), odds, small, num, why: h('div', 'why'), go: button('LAND', 'go', () => { act.run({ kind: 'drone', id: this.land.id }, this.land.act); }), id: 0, act: 'land' };
+    this.land.el.append(this.land.who, this.land.odds, this.land.why, this.land.go);
+    root.append(this.cats.C1.el, this.cats.C2.el, this.land.el, this.coach, this.no, this.tip, this.chip, this.menu); this.menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
+  resize(L: Layout): void { this.L = L; }
+
+  update(now: number, V: Record<0 | 1 | 2, LevelView>): void {
+    const act = this.act, s = act.s, deckShown = (act.game.ui.layer === 'deck' || act.game.ui.layer === 'hangar') && !act.drag;
+    this.catPlates(s, V[0], deckShown); this.landPlate(s, V[0], deckShown); this.dragChip(); this.refusal(); this.tooltip(s); this.contextMenu(s); this.coachLine(s, V, now);
+  }
+
+  private catPlates(s: SimState, v: LevelView, on: boolean): void {
+    for (const id of ['C1', 'C2'] as const) {
+      const o = this.cats[id], d = s.drones.find((x) => { const c = catOf(x); return c === id || (id === 'C2' && c === 'PAD'); }), st = s.deck.cats.find((c) => c.id === id)!, tight = st.phase === 'tension' || d?.phase === 'launch', vis = on && !!d && v.s > 2.4 && st.phase !== 'firing'; show(o.el, vis); if (!vis || !d) { o.ref = null; continue; }
+      const cat = catOf(d) ?? id, chk = q.launchCheck(s, d.id, cat), blocked = chk.blocked[0], good = chk.odds.good, risk = !blocked && good < 0.95; o.ref = { kind: 'drone', id: d.id }; o.stop = tight;
+      text(o.go, tight ? 'STOP' : risk ? `LAUNCH ${pct(good)}` : 'LAUNCH'); toggle(o.go, 'go', !risk && !blocked && !tight); toggle(o.go, 'risk', risk && !tight); toggle(o.go, 'off', !!blocked && !tight); o.go.title = `${tight ? 'Stop the launch of' : 'Launch'} ${d.tail}`;
+      const why = tight ? 'Building up' : blocked ? blocked.text : oddsLine(good, chk.factors[0]); text(o.why, why); show(o.why, !!why); const heavy = cat === 'PAD';
+      at(o.el, v.x + (CATS[id].from.x + (heavy ? 34 : 13.4)) * v.s, v.y + CATS[id].from.y * v.s - 15);
+    }
+  }
+  private landPlate(s: SimState, v: LevelView, on: boolean): void {
+    const o = this.land, st = stripStatus(s), d = nextLander(s), vis = on && v.s > 3.6; show(o.el, vis); if (!vis) return; at(o.el, v.x - 75 * v.s, v.y - 22 * v.s);
+    if (!d) { text(o.who, 'Landing strip'); o.num.data !== '' && (o.num.data = ''); const w = st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : st.status === 'foul' ? 'Foul' : 'Closed'; text(o.small, w); show(o.odds, st.status !== 'foul' && st.status !== 'closed'); show(o.why, false); show(o.go, false); return; }
+    const chk = q.landCheck(s, d.id), good = chk.odds.good, final = d.phase === 'final', blocked = final ? undefined : chk.blocked[0]; o.id = d.id; o.act = final ? 'waveOff' : 'land'; show(o.odds, true);
+    text(o.who, `${d.tail} ${final ? 'on final' : d.phase === 'marshal' ? 'next to land' : 'coming home'}`); const n = pct(good); if (o.num.data !== n) o.num.data = n; text(o.small, 'to land clean'); toggle(o.odds, 'warn', good < 0.9 && good >= 0.6); toggle(o.odds, 'bad', good < 0.6);
+    const why = blocked ? blocked.text : oddsLine(good, chk.factors[0]); text(o.why, why); show(o.why, !!why); const can = airborne(d) && (final || d.phase === 'marshal' || d.phase === 'return'); show(o.go, can);
+    text(o.go, final ? 'WAVE OFF' : 'LAND'); toggle(o.go, 'go', !final && !blocked && good >= 0.9); toggle(o.go, 'risk', !final && !blocked && good < 0.9); toggle(o.go, 'off', !!blocked);
+  }
+
+  private put(el: HTMLElement, x: number, y: number, dx = 16, dy = 18): void {
+    const w = el.offsetWidth, hh = el.offsetHeight, L = this.L; let px = x + dx, py = y + dy; if (px + w > L.W - 6) px = x - w - dx; if (py + hh > L.H - 6) py = y - hh - 12; at(el, clamp(px, 6, L.W - w - 6), clamp(py, 6, L.H - hh - 6));
+  }
+  private dragChip(): void {
+    const d = this.act.drag, c = d?.chip; show(this.chip, !!c); if (!d || !c) return; text(this.chip, c.text); for (const t of ['ok', 'wait', 'risk', 'no']) toggle(this.chip, t, c.tone === t); toggle(this.chip, 'long', c.text.length > 46); this.put(this.chip, d.x, d.y, 22, 24);
+  }
+  /** Where on the sheet a thing is, for notes that sit beside it. */
+  anchor(r: Ref | null): { x: number; y: number } | null {
+    const act = this.act, V = act.V; if (!r) return null; const L = this.L;
+    switch (r.kind) {
+      case 'drone': { const id = typeof r.id === 'number' ? r.id : act.s.drones.find((d) => d.tail === r.id)?.id ?? -1, p = act.placed.get(id)?.[0]; if (p && p.a > 0.2) return { x: p.x, y: p.y }; const row = document.querySelector<HTMLElement>(`[data-drone="${id}"]`); return row ? this.mid(row) : null; }
+      case 'spot': case 'cat': { const sp = act.spotPoint(String(r.id)); return sp; } case 'lift': return act.spotPoint(String(r.id));
+      case 'strip': { const v = V[0]; return { x: v.x - 40 * v.s, y: v.y - 5 * v.s }; } case 'env': case 'ship': return { x: L.helm.x + L.helm.w - 104, y: L.helm.y + L.helm.h / 2 };
+      case 'bus': { const e = document.querySelector<HTMLElement>(`[data-bus="${r.id}"]`); return e ? this.mid(e) : null; } case 'tasking': { const e = document.querySelector<HTMLElement>(`[data-tasking="${r.id}"]`); return e ? this.mid(e) : null; } case 'mount': { const e = document.querySelector<HTMLElement>(`[data-mount="${r.id}"]`); return e ? this.mid(e) : null; }
+      case 'team': return act.teamAt(Number(r.id)); case 'contact': { const c = act.s.contacts.find((x) => x.id === r.id), ch = act.game.ui.layer === 'sea' ? act.chart : act.inset; return c && ch ? ch.toSheet(c.x, c.y) : null; } default: return null;
+    }
+  }
+  private mid(e: HTMLElement): { x: number; y: number } { let x = e.offsetWidth / 2, y = e.offsetHeight / 2, n: HTMLElement | null = e; while (n && !n.classList.contains('dc')) { x += n.offsetLeft - n.scrollLeft; y += n.offsetTop - n.scrollTop; n = n.offsetParent as HTMLElement | null; } return { x, y }; }
+
+  private refusal(): void {
+    const ui = this.act.game.ui, r = ui.refusal, age = r ? performance.now() / 1000 - r.t : 9, on = !!r && age < STAY && !this.act.drag; show(this.no, on); if (!on || !r) { if (r && age >= STAY) ui.refusal = null; return; }
+    if (this.noKey !== r.t) { this.noKey = r.t; this.fix = r.reason.fix ?? null; text(this.noText, r.reason.text); if (this.fix) text(this.noFix, fixLabel(this.act.s, this.fix)); show(this.noFix, !!this.fix); const p = this.anchor(r.at) ?? this.anchor(r.reason.refs[0] ?? null) ?? { x: this.act.x, y: this.act.y }; this.put(this.no, p.x, p.y, 26, 20); } style(this.no, 'opacity', String(clamp((STAY - age) * 3, 0, 1)));
+  }
+  /** The refused object and whoever is in its way, for outlining. */
+  get culprits(): Ref[] { const r = this.act.game.ui.refusal; return r ? r.reason.refs : this.act.drag?.chip?.refs ?? []; }
+
+  private tooltip(s: SimState): void {
+    const t = this.act.tip, on = !!t && !this.act.menu && !this.act.drag; show(this.tip, on); if (!on || !t) return; const lines = tipLines(s, t.ref).filter(Boolean).slice(0, 3), key = lines.join('\n');
+    if (this.tip.dataset.k !== key) { this.tip.dataset.k = key; this.tip.replaceChildren(...lines.map((l, i) => i ? h('div', 'dim', l) : h('b', '', l))); } this.put(this.tip, t.x, t.y, 16, 20);
+  }
+  private contextMenu(s: SimState): void {
+    const m = this.act.menu; show(this.menu, !!m); if (!m) { this.menuKey = ''; return; } const list = actionsFor(s, m.ref), key = m.ref.kind + m.ref.id + list.map((a) => a.id + (a.off ?? '') + (a.on ? 1 : 0)).join(); if (key === this.menuKey) return;
+    const fresh = this.menuKey === ''; this.menuKey = key; this.menu.replaceChildren(h('div', 'cap', nameOf(s, m.ref)), ...list.map((a) => {
+      const b = button('', (a.off ? 'off' : '') + (a.danger ? ' danger' : ''), () => { this.act.menu = null; this.act.run(m.ref, a.id); }); const l = h('span', '', (a.on ? '● ' : '') + a.label); if (a.off) l.append(h('small', '', a.off)); b.append(l); if (a.key) b.append(h('kbd', '', a.key)); return b;
+    })); if (!list.length) this.menu.append(h('div', 'cap', 'Nothing to do here')); if (fresh) { this.put(this.menu, m.x, m.y, 4, 4); cue('open'); }
+  }
+  /** Coach lines sit beside the thing they are about. The leader and ghost hand are drawn on the plan. */
+  coachAt: { x: number; y: number; to: { x: number; y: number } | null; since: number; id: string } | null = null;
+  private coachLine(s: SimState, _V: Record<0 | 1 | 2, LevelView>, now: number): void {
+    const c = s.scenario.coach, on = !!c && !s.outcome; show(this.coach, on); if (!on || !c) { this.coachAt = null; return; } const p = this.anchor(c.anchor) ?? { x: this.L.main.x + this.L.main.w / 2, y: this.L.main.y + 30 }, to = this.anchor(c.to);
+    if (this.coachAt?.id !== c.id) { this.coachAt = { x: p.x, y: p.y, to, since: now, id: c.id }; cue('coach'); } Object.assign(this.coachAt!, { x: p.x, y: p.y, to }); text(this.coach, c.line);
+    const w = this.coach.offsetWidth, hh = this.coach.offsetHeight, up = p.y > this.L.H * 0.62, x = clamp(p.x - w / 2, 8, this.L.W - w - 8), y = up ? p.y - hh - 118 : p.y + 58; at(this.coach, x, y); this.coachBox = { x, y, w, h: hh };
+  }
+  coachBox = { x: 0, y: 0, w: 0, h: 0 };
+}
+export { lower, findDrone };
