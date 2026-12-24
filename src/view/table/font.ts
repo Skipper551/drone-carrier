@@ -2,13 +2,14 @@ import '@fontsource/b612/latin-400.css';
 import '@fontsource/b612/latin-700.css';
 import '@fontsource/b612-mono/latin-400.css';
 import '@fontsource/b612-mono/latin-700.css';
+import './colon.css';
 import * as THREE from 'three';
 
 /** B612 was drawn for cockpit displays: the same faces are used here and in the DOM panels. */
 export type Face = 'sans' | 'bold' | 'mono' | 'monoBold';
 const CSS: Record<Face, [string, string]> = {
   sans: ['400', '"B612", sans-serif'], bold: ['700', '"B612", sans-serif'],
-  mono: ['400', '"B612 Mono", monospace'], monoBold: ['700', '"B612 Mono", monospace'],
+  mono: ['400', '"DC Colon", "B612 Mono", monospace'], monoBold: ['700', '"DC Colon", "B612 Mono", monospace'],
 };
 export const cssFont = (face: Face, px: number): string => `${CSS[face][0]} ${px}px ${CSS[face][1]}`;
 

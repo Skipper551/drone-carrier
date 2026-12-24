@@ -4,7 +4,7 @@
 .dc [hidden] { display: none !important; }
 .dc .panel { position: absolute; background: var(--panel); border: 1px solid #3a484c; border-radius: 2px; pointer-events: auto; overflow: hidden; }
 .dc .cap { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
-.dc .num, .dc .mono { font-family: "B612 Mono", monospace; font-variant-numeric: tabular-nums; }
+.dc .num, .dc .mono { font-family: "DC Colon", "B612 Mono", monospace; font-variant-numeric: tabular-nums; }
 .dc .dim { color: var(--dim); }
 .dc .big { font-size: 18px; line-height: 1.15; }
 .dc .warn { color: var(--caution); }
@@ -29,7 +29,7 @@
 .dc .seg { display: inline-flex; }
 .dc .seg button { border-radius: 0; margin-left: -1px; padding: 3px 9px; min-width: 30px; text-align: center; }
 .dc .seg button:first-child { border-radius: 2px 0 0 2px; margin-left: 0; } .dc .seg button:last-child { border-radius: 0 2px 2px 0; }
-.dc .seg button kbd { font: 400 11px "B612 Mono", monospace; opacity: .62; margin-right: 5px; }
+.dc .seg button kbd { font: 400 11px "DC Colon", "B612 Mono", monospace; opacity: .62; margin-right: 5px; }
 .dc .top .goal { flex: 1 1 0; min-width: 0; display: flex; gap: 10px; align-items: baseline; justify-content: center; overflow: hidden; }
 .dc .top .goal span { overflow: hidden; text-overflow: ellipsis; }
 .dc .meter { position: relative; width: 92px; height: 6px; background: #26343a; } .dc .meter i { position: absolute; inset: 0 auto 0 0; background: var(--ink); } .dc .meter.warn i { background: var(--caution); } .dc .meter.bad i { background: var(--bad); }
@@ -37,17 +37,19 @@
 
 /* Landing stack */
 .dc .stackpane { display: flex; flex-direction: column; padding: 6px; gap: 3px; }
+.dc .stackpane .note { font-size: 11px; color: var(--dim); }
 .dc .stackpane .list { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: hidden; }
 .dc .stackpane.q .list { justify-content: flex-end; flex: 1; }
-.dc .srow { display: grid; grid-template-columns: 24px 1fr auto; gap: 0 5px; align-items: center; padding: 3px 4px; border: 1px solid transparent; border-radius: 2px; cursor: grab; pointer-events: auto; touch-action: none; }
+.dc .srow { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 4px; align-items: center; padding: 3px 4px; border: 1px solid transparent; border-radius: 2px; cursor: grab; pointer-events: auto; touch-action: none; }
 .dc .srow:hover { background: #1b272c; } .dc .srow.sel { border-color: var(--select); }
 .dc .srow.next { background: #1f2d33; }
-.dc .srow img { width: 24px; height: 24px; grid-row: 1 / 3; } .dc .srow .tail { font-weight: 700; font-size: 12px; } .dc .srow .left { font-size: 11px; text-align: right; }
+.dc .srow img { width: 22px; height: 22px; grid-row: 1 / 3; } .dc .srow .tail { white-space: nowrap; font-weight: 700; font-size: 12px; } .dc .srow .left { font-size: 11px; text-align: right; }
 .dc .bat { grid-column: 2 / 4; height: 4px; display: flex; gap: 1px; } .dc .bat i { flex: 1; background: linear-gradient(to right, var(--c, var(--ink)) var(--f, 100%), #33434a var(--f, 100%)); }
 .dc .srow .doing { grid-column: 2 / 4; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Right column */
 .dc .right { position: absolute; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.dc .right:empty { display: none; }
 .dc .right > .panel { position: relative; flex: none; }
 .dc .card { padding: 8px 10px; }
 .dc .card h3 { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.3; }
@@ -68,7 +70,7 @@
 /* Dock */
 .dc .dock .cap { position: absolute; left: 10px; top: 7px; }
 .dc .helm .read { position: absolute; left: 10px; top: 26px; width: 118px; }
-.dc .helm .read .k { font-size: 11px; color: var(--dim); margin-top: 5px; line-height: 1.2; } .dc .helm .read .v { font-family: "B612 Mono", monospace; font-size: 12px; white-space: nowrap; } .dc .helm .read .v.big { font-size: 17px; }
+.dc .helm .read .k { font-size: 11px; color: var(--dim); margin-top: 5px; line-height: 1.2; } .dc .helm .read .v { font-family: "DC Colon", "B612 Mono", monospace; font-size: 12px; white-space: nowrap; } .dc .helm .read .v.big { font-size: 17px; }
 .dc .hand { position: absolute; border-radius: 50%; cursor: grab; pointer-events: auto; touch-action: none; }
 .dc canvas.polar { position: absolute; pointer-events: none; z-index: 40; }
 
@@ -81,8 +83,9 @@
 .dc .bus .cells i.short { border-color: var(--caution); background: repeating-linear-gradient(135deg, var(--caution) 0 2px, #1c1f1c 2px 6px); }
 .dc .bus .cells i.ghost { box-shadow: inset 0 0 0 2px var(--select); }
 .dc .bus:hover .cells i { border-color: var(--edge); }
-.dc .bus .n { font-family: "B612 Mono", monospace; text-align: right; font-size: 12px; }
+.dc .bus .n { font-family: "DC Colon", "B612 Mono", monospace; text-align: right; font-size: 12px; }
 .dc .bus .lab { white-space: nowrap; overflow: hidden; } .dc .bus .lab button { padding: 0 5px; font-size: 11px; }
+.dc .power button { white-space: nowrap; }
 .dc .total { display: flex; gap: 1px; height: 6px; margin: 2px 0 5px; } .dc .total i { flex: 1; background: #26343a; } .dc .total i.on { background: var(--ink); } .dc .total i.over { background: var(--caution); } .dc .total i.lost { background: repeating-linear-gradient(135deg, var(--bad) 0 1px, #1c1f1c 1px 4px); }
 
 .dc .slot .tabs { position: absolute; left: 8px; top: 4px; display: flex; gap: 2px; } .dc .slot .tabs button { font-size: 11px; padding: 1px 7px; }
@@ -98,12 +101,13 @@
 .dc .chip button { margin-left: 8px; font-size: 12px; }
 .dc .tip { font-size: 12px; line-height: 1.35; z-index: 50; } .dc .tip b { font-size: 13px; }
 .dc .menu { position: absolute; left: 0; top: 0; z-index: 60; background: var(--panel); border: 1px solid var(--edge); border-radius: 2px; padding: 4px; display: flex; flex-direction: column; min-width: 190px; pointer-events: auto; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
-.dc .menu .cap { padding: 2px 8px 4px; } .dc .menu button { background: transparent; border-color: transparent; padding: 4px 8px; display: flex; justify-content: space-between; gap: 14px; } .dc .menu button:hover { background: #26363c; } .dc .menu button.off { display: block; } .dc .menu button small { display: block; font-size: 11px; color: var(--dim); } .dc .menu button kbd { font: 400 11px "B612 Mono", monospace; color: var(--dim); }
+.dc .menu .cap { padding: 2px 8px 4px; } .dc .menu button { background: transparent; border-color: transparent; padding: 4px 8px; display: flex; justify-content: space-between; gap: 14px; } .dc .menu button:hover { background: #26363c; } .dc .menu button.off { display: block; } .dc .menu button small { display: block; font-size: 11px; color: var(--dim); } .dc .menu button kbd { font: 400 11px "DC Colon", "B612 Mono", monospace; color: var(--dim); }
 .dc .plate { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; }
 .dc .plate button { font-size: 14px; letter-spacing: .06em; padding: 4px 12px; } .dc .plate button.risk { background: #2b2618; color: var(--caution); border: 1px solid var(--caution); border-left-width: 6px; } .dc .plate button.risk:hover { background: #3c3520; color: #ffd287; }
 .dc .plate .why { font-size: 12px; background: rgba(10,17,20,.92); padding: 1px 5px; white-space: nowrap; }
-.dc .land { font-size: 12px; } .dc .land .odds { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: .01em; } .dc .land .odds small { font-size: 12px; font-weight: 400; margin-left: 6px; letter-spacing: 0; }
+.dc .land { font-size: 12px; } .dc .land .odds { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: .01em; } .dc .land .odds small { font-size: 12px; font-weight: 400; letter-spacing: 0; }
 .dc .coach { z-index: 45; background: var(--ink); color: var(--ground); border: 0; font-size: 14px; padding: 7px 12px; font-weight: 700; white-space: nowrap; border-radius: 2px; pointer-events: none; }
+.dc svg.hint { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 44; pointer-events: none; overflow: visible; }
 .dc .modal { position: absolute; inset: 0; background: rgba(6,10,12,.6); pointer-events: auto; z-index: 80; display: grid; place-items: center; } .dc .modal .panel { position: relative; width: 360px; padding: 16px 18px; } .dc .modal h2 { margin: 0 0 10px; font-size: 16px; } .dc .modal label { display: grid; grid-template-columns: 120px 1fr 44px; gap: 10px; align-items: center; margin: 8px 0; font-size: 12px; } .dc .modal input[type=range] { accent-color: var(--ink); width: 100%; } .dc .modal .col { display: flex; flex-direction: column; gap: 6px; } .dc .modal .col button { padding: 7px 10px; }
 
 /* Phones */

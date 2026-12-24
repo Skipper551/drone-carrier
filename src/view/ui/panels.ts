@@ -32,8 +32,9 @@ export class Panels {
 
   constructor(private act: Interact) {
     applyTokens(this.root); const helm = h('div', 'panel dock helm', h('span', 'cap', 'Helm and wind'));
-    this.parts.push(this.topBar(), this.stack(), this.rightColumn(), this.power(), this.slot()); this.root.append(helm); this.helm = helm; this.polar = new WindPolar(act, helm, this.root); this.overlay = new Overlay(act, this.root);
+    this.parts.push(this.topBar(), this.stack(), this.rightColumn(), this.power(), this.slot()); this.root.append(helm); this.helm = helm; this.polar = new WindPolar(act, helm, this.root); this.overlay = new Overlay(act, this.root); this.overlay.dial = this.polar;
     this.root.append(this.tabsbar); for (const [id, label] of [['orders', 'Orders'], ['helm', 'Helm'], ['power', 'Power']] as const) { const b = button(label, '', () => { this.tab = id; this.layoutTabs(); }); b.dataset.tab = id; this.tabsbar.append(b); }
+    this.root.addEventListener('pointerdown', () => { act.lastInput = performance.now() / 1000; }, true);
     act.crisis = () => this.crises[0]?.ref ?? null; act.openMenu = () => this.openMenu();
   }
   private helm: HTMLElement; private box: Record<string, HTMLElement> = {}; private modal: HTMLElement | null = null;
@@ -86,7 +87,7 @@ export class Panels {
   // ---- landing stack ---------------------------------------------------------------------------
 
   private stack(): Part {
-    const mk = (cls: string, title: string): { el: HTMLElement; list: HTMLElement; more: HTMLElement; cap: HTMLElement } => { const list = h('div', 'list'), more = h('div', 'cap'), cap = h('div', 'cap', title), el = h('div', `panel stackpane ${cls}`, cap, more, list); this.root.append(el); return { el, list, more, cap }; }, qp = mk('q', 'Landing stack'), op = mk('o', 'Airborne'); this.box.qpane = qp.el; this.box.opane = op.el; let max = 3, maxOut = 8;
+    const mk = (cls: string, title: string): { el: HTMLElement; list: HTMLElement; more: HTMLElement; cap: HTMLElement } => { const list = h('div', 'list'), more = h('div', 'note'), cap = h('div', 'cap', title), el = h('div', `panel stackpane ${cls}`, cap, more, list); this.root.append(el); return { el, list, more, cap }; }, qp = mk('q', 'Landing stack'), op = mk('o', 'Airborne'); this.box.qpane = qp.el; this.box.opane = op.el; let max = 3, maxOut = 8;
     type R = { el: HTMLElement; img: HTMLImageElement; tail: HTMLElement; left: HTMLElement; bat: HTMLElement; doing: HTMLElement };
     const make = (out: boolean) => (d: Drone): R => { const r: R = { el: h('div', 'srow'), img: h('img'), tail: h('span', 'tail'), left: h('span', 'left mono'), bat: bat(), doing: h('div', 'doing') }; r.el.append(r.img, r.tail, r.left, r.bat); if (out) r.el.append(r.doing); r.el.tabIndex = 0; r.img.alt = ''; r.img.draggable = false; r.el.dataset.drone = String(d.id); const ref: Ref = { kind: 'drone', id: d.id }; this.grip(r.el, () => ref, 'drone'); r.el.addEventListener('dblclick', () => this.act.onOpen(ref)); r.el.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.act.select(ref); }); return r; };
     const upd = (r: R, d: Drone): void => { const s = this.act.s, m = q.marginSeconds(s, d), lost = d.link === 'lost'; attr(r.img, 'src', icon(d.type, 24)); text(r.tail, d.tail); text(r.left, lost ? 'no link' : m < 0 ? '-' + mmss(-m) : m > 5400 ? '' : mmss(m)); toggle(r.left, 'bad', m < 0); toggle(r.left, 'warn', m >= 0 && m < 60); setBat(r.bat, lost ? d.lastKnown.battery : d.battery, m < 0); toggle(r.el, 'sel', this.act.selected({ kind: 'drone', id: d.id })); toggle(r.el, 'next', s.deck.stack[0] === d.id || d.phase === 'final');
@@ -147,7 +148,7 @@ export class Panels {
 
   private power(): Part {
     const el = h('div', 'panel dock power', h('span', 'cap', 'Power')), left = h('span', 'left mono'), total = h('div', 'total'), rows = h('div', 'grow'), foot = h('div', 'row'); rows.style.cssText = 'display:flex;flex-direction:column;min-height:0'; el.append(left, total, rows, foot); this.root.append(el); this.box.power = el; let order = false; let trial: { bus: BusId; n: number } | null = null;
-    const push = button('Push reactor', '', () => this.act.order({ type: 'push', on: !this.act.s.power.push }), 'Four more notches while the reactor heats up'), prio = button('Shed order', 'quiet', () => { order = !order; attr(prio, 'aria-pressed', String(order)); }, 'Who loses power first when there is too little'), cap = h('i'), capm = h('div', 'meter', cap), capT = h('span', 'mono dim'); foot.style.cssText = 'font-size:11px;gap:6px;padding-top:3px'; for (const b of [push, prio]) b.style.cssText = 'font-size:11px;padding:1px 7px'; capT.style.fontSize = '11px'; foot.append(push, prio, h('span', 'grow'), h('span', 'dim', 'Launch charge'), capm, capT); capm.style.width = '44px';
+    const push = button('Push +4', '', () => this.act.order({ type: 'push', on: !this.act.s.power.push }), 'Four more notches while the reactor heats up'), prio = button('Order', 'quiet', () => { order = !order; attr(prio, 'aria-pressed', String(order)); }, 'Who loses power first when there is too little'), cap = h('i'), capm = h('div', 'meter', cap), capT = h('span', 'mono dim'); foot.style.cssText = 'font-size:11px;gap:6px;padding-top:3px'; for (const b of [push, prio]) b.style.cssText = 'font-size:11px;padding:1px 7px'; capT.style.fontSize = '11px'; foot.append(push, prio, h('span', 'grow'), h('span', 'dim', 'Shots'), capm, capT); capm.style.width = '44px';
     type B = { el: HTMLElement; cells: HTMLElement; n: HTMLElement; lab: HTMLElement; name: HTMLElement; up: HTMLButtonElement }; const bus = {} as Record<BusId, B>;
     const move = (b: BusId): void => { const p = [...this.act.s.power.priority], i = p.indexOf(b); if (i > 0) { p.splice(i, 1); p.splice(i - 1, 0, b); this.act.order({ type: 'powerPriority', priority: p }); } };
     for (const b of BUSES) {
@@ -169,7 +170,7 @@ export class Panels {
           const o = bus[b], short = got[b] < want[b]; text(o.n, short ? `${got[b]}/${want[b]}` : String(want[b])); toggle(o.n, 'warn', short); show(o.up, order); attr(o.el, 'aria-valuenow', String(want[b]));
           for (let i = 0; i < POWER.max[b]; i++) { const c = o.cells.children[i]!; toggle(c, 'got', i < got[b]); toggle(c, 'short', i >= got[b] && i < want[b]); toggle(c, 'ghost', (b === 'propulsion' && need >= 0 && i < need && i >= want[b]) || (trial?.bus === b && i === trial.n - 1)); }
         }
-        text(push, p.scram > 0 ? `Tripped ${mmss(p.scram)}` : p.push ? `Pushing, heat ${pct(p.heat)}` : p.heat > 0.6 ? `Cooling, ${pct(p.heat)}` : 'Push reactor +4'); attr(push, 'aria-pressed', String(p.push)); style(cap, 'width', p.capacitor * 100 + '%'); toggle(capm, 'warn', p.capacitor < 0.25); text(capT, pct(p.capacitor).padStart(4));
+        text(push, p.scram > 0 ? `Tripped ${mmss(p.scram)}` : p.push ? `Pushing, ${pct(p.heat)} hot` : p.heat > 0.6 ? `Cooling, ${pct(p.heat)}` : 'Push +4'); attr(push, 'aria-pressed', String(p.push)); style(cap, 'width', p.capacitor * 100 + '%'); toggle(capm, 'warn', p.capacitor < 0.25); text(capT, pct(p.capacitor).padStart(4));
       },
     };
   }

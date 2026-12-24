@@ -100,7 +100,9 @@ export function cats(c: Ctx): void {
     if (cat.phase === 'tension') { b.rect(x0, y - 3, len * f.tension, 6, C.ink, 0.85); b.line(x0, y - 4.5, x0 + len * f.tension, y - 4.5, 1.5, C.ink); b.line(x0, y + 4.5, x0 + len * f.tension, y + 4.5, 1.5, C.ink); }
     if (cat.phase === 'firing') { b.rect(x0, y - 3, len, 6, C.ink, 0.35); }
     const sx = x0 + 4 * k + (len - 6 * k) * f.shuttle; b.rect(sx - 3, y - 5, 6, 10, C.ink, on || cat.phase !== 'idle' ? 1 : 0.55);
-    if (k > 4 && !(cat.id === 'C2' && pad)) limitLine(c, x0 + 13.4 * k, y + (cat.id === 'C1' ? 5 : 5) * k, cat.id, on?.id ?? null);
+    // The launch plate names a failing term itself, in the same place.
+    const why = on && c.act.plateSays[cat.id];
+    if (k > 4 && !why && !(cat.id === 'C2' && pad)) limitLine(c, x0 + 13.4 * k, y + (cat.id === 'C1' ? 5 : 5) * k, cat.id, on?.id ?? null);
   }
 }
 /** "HEAD 24 min 18  CROSS 3 max 8": only the term that fails has a colour. */
@@ -110,7 +112,7 @@ function limitLine(c: Ctx, x: number, y: number, cat: 'C1' | 'C2', drone: number
 }
 export function terms(b: HoloBatch, x: number, y: number, head: number, cross: number, lim: { head: number; cross: number } | null): number {
   const h = Math.round(kn(head)), cr = Math.round(kn(Math.abs(cross))), badH = !!lim && head < lim.head - 0.01, badC = !!lim && Math.abs(cross) > lim.cross + 0.01, a = lim ? 1 : 0.75; let at = x;
-  const word = (t: string, bad: boolean, strong = false): void => { at += b.text(t, at, y, bad ? C.caution : strong ? C.ink : C.dim, { size: 11, face: strong || bad ? 'monoBold' : 'mono', base: 'middle', a }) + 5; };
+  const word = (t: string, bad: boolean, strong = false): void => { at += b.text(t, at, y, bad ? C.caution : strong ? C.ink : C.dim, { size: 10.5, face: strong || bad ? 'bold' : 'sans', base: 'middle', a }) + 4; };
   const hw = `HEAD`, cw = `CROSS`;
   word(hw, badH); word(String(h), badH, true); if (lim) word(`min ${Math.round(kn(lim.head))}`, badH);
   at += 5; word(cw, badC); word(String(cr) + (cr ? (cross > 0 ? 'S' : 'P') : ''), badC, true); if (lim) word(`max ${Math.round(kn(lim.cross))}`, badC);

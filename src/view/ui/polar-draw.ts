@@ -12,14 +12,14 @@ const TAU = Math.PI * 2, HEADINGS = 96, SPEEDS = 20;
  * The region of courses and speeds that keep one airframe inside its limits. Built north up in
  * units of top speed, so it only has to be made again when the wind or the airframe changes.
  */
-export interface Patch { key: string; mode: Mode; type: DroneTypeId; fill: Path2D; edge: Path2D; empty: boolean; best: { heading: number; speed: number; score: number } | null; tag: { heading: number; speed: number } | null }
+export interface Patch { key: string; mode: Mode; type: DroneTypeId; fill: Path2D; edge: Path2D; empty: boolean; best: { heading: number; speed: number; score: number } | null }
 
 export function buildPatch(s: SimState, mode: Mode, type: DroneTypeId): Patch {
-  const top = TOP_KN * KN, val = new Float32Array((HEADINGS + 1) * (SPEEDS + 1)), fill = new Path2D(), edge = new Path2D(); let best: Patch['best'] = null, tag: Patch['tag'] = null, any = false;
+  const top = TOP_KN * KN, val = new Float32Array((HEADINGS + 1) * (SPEEDS + 1)), fill = new Path2D(), edge = new Path2D(); let best: Patch['best'] = null, any = false;
   for (let i = 0; i <= HEADINGS; i++) for (let j = 0; j <= SPEEDS; j++) {
     const heading = (i / HEADINGS) * TAU, speed = (j / SPEEDS) * top, w = windAt(s, heading, speed), m = margin(s, mode, type, w, heading, speed); val[i * (SPEEDS + 1) + j] = m;
     // Best: enough margin on every limit, for the least speed.
-    if (m > 0) { const score = Math.min(m, 0.6) - 0.35 * (j / SPEEDS); if (!best || score > best.score) best = { heading, speed, score }; if (!tag || speed >= tag.speed) tag = { heading, speed }; }
+    if (m > 0) { const score = Math.min(m, 0.6) - 0.35 * (j / SPEEDS); if (!best || score > best.score) best = { heading, speed, score }; }
   }
   const at = (i: number, j: number): [number, number, number] => { const a = (i / HEADINGS) * TAU, r = j / SPEEDS; return [r * Math.sin(a), -r * Math.cos(a), val[i * (SPEEDS + 1) + j]!]; };
   for (let i = 0; i < HEADINGS; i++) for (let j = 0; j < SPEEDS; j++) {
@@ -32,7 +32,7 @@ export function buildPatch(s: SimState, mode: Mode, type: DroneTypeId): Patch {
     for (let k = 0; k < out.length; k++) { const a = out[k]!, b = out[(k + 1) % out.length]!; if (a[2] && b[2]) { edge.moveTo(a[0], a[1]); edge.lineTo(b[0], b[1]); } }
     if (j === SPEEDS - 1 && q[2]![2] > 0 && q[3]![2] > 0) { edge.moveTo(q[2]![0], q[2]![1]); edge.lineTo(q[3]![0], q[3]![1]); }
   }
-  return { key: '', mode, type, fill, edge, empty: !any, best, tag };
+  return { key: '', mode, type, fill, edge, empty: !any, best };
 }
 /** Best course and speed for both jobs at once, if there is one. */
 export function bestForBoth(s: SimState, a: DroneTypeId, b: DroneTypeId): { heading: number; speed: number } | null {
@@ -67,7 +67,7 @@ export function drawPolar(g: CanvasRenderingContext2D, v: PolarView): void {
   // Patches: launch is ruled along the deck, landing at 45 degrees. Where the two rulings cross, both work.
   for (const p of v.patches) {
     if (p.empty) continue;
-    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.clip(); g.save(); g.translate(cx, cy); g.rotate(turn); g.scale(R, R); g.fillStyle = css(C.ink, 0.07); g.fill(p.fill); g.clip(p.fill); g.restore();
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.clip(); g.save(); g.translate(cx, cy); g.rotate(turn); g.scale(R, R); g.restore(); const inside = new Path2D(), cs = Math.cos(turn) * R, sn = Math.sin(turn) * R; inside.addPath(p.fill, new DOMMatrix([cs, sn, -sn, cs, cx, cy])); g.fillStyle = css(C.ink, 0.1); g.fill(inside); g.clip(inside);
     g.beginPath(); const gap = big ? 7 : 5; if (p.mode === 'launch') for (let y = cy - R; y < cy + R; y += gap) { g.moveTo(cx - R, y); g.lineTo(cx + R, y); } else for (let k = -2 * R; k < 2 * R; k += gap * 1.41) { g.moveTo(cx + k, cy - R); g.lineTo(cx + k + 2 * R, cy + R); }
     g.lineWidth = 1; g.strokeStyle = css(C.ink, 0.42); g.stroke(); g.restore();
     g.save(); g.translate(cx, cy); g.rotate(turn); g.scale(R, R); g.lineWidth = 1.5 / R; g.strokeStyle = css(C.ink, 0.85); if (p.mode === 'land') g.setLineDash([5 / R, 3 / R]); g.stroke(p.edge); g.restore();
@@ -103,7 +103,7 @@ export function drawPolar(g: CanvasRenderingContext2D, v: PolarView): void {
   const r = v.ghost ? 9 : v.hot ? 8.5 : 7; g.beginPath(); g.arc(ox, oy, r, 0, TAU); g.fillStyle = v.ghost ? css(C.select) : css(C.ground); g.fill(); g.lineWidth = v.hot || v.ghost ? 2.5 : 2; g.strokeStyle = css(C.select); g.stroke();
   if (v.ghost) { g.beginPath(); g.arc(ox, oy, 3, 0, TAU); g.fillStyle = css(C.ground); g.fill(); } else { g.beginPath(); g.arc(ox, oy, 1.8, 0, TAU); g.fillStyle = css(C.select); g.fill(); }
 
-  if (big) for (const p of v.patches) if (p.tag) { const [x, y] = pt(p.tag.heading, Math.min(p.tag.speed, 25 * KN)); word(g, p.mode === 'launch' ? 'LAUNCH' : 'LAND', x, y + (p.mode === 'launch' ? 8 : -8), C.ink, 10); }
+  if (big) for (const p of v.patches) if (p.best) { const [x, y] = pt(p.best.heading, Math.max(p.best.speed, (p.mode === 'launch' ? 21 : 25) * KN)); if (!v.ghost || Math.hypot(x - ox, y - oy) > 34) word(g, p.mode === 'launch' ? 'LAUNCH' : 'LAND', x, y, C.ink, 10); }
   g.restore();
 }
 

@@ -94,6 +94,10 @@ export class WindPolar {
   cancel(): boolean { if (!this.grab) return false; this.end(); cue('tap'); return true; }
   private end(): void { const g = this.grab!; this.frameEase = wrapPi(g.frame - this.s.ship.heading); this.grab = null; this.want = null; this.act.helm = null; this.act.track = null; this.act.game.ui.helmGhost = null; this.forecast = null; try { this.hand.releasePointerCapture(g.id); } catch { /* already released */ } }
 
+  /** Sheet positions of the handle and of the best course, for the coach's pointing hand. */
+  handleAt(): { x: number; y: number } { const sh = this.s.ship, v = this.vec({ heading: sh.orderedHeading, speed: sh.orderedSpeed }, sh.heading); return { x: this.c0.x + v.x * this.c0.r, y: this.c0.y + v.y * this.c0.r }; }
+  bestAt(): { x: number; y: number } | null { const b = this.patches.find((p) => p.mode === focusMode(this.s, this.act.game.ui))?.best; if (!b) return null; const v = this.vec(b, this.s.ship.heading); return { x: this.c0.x + v.x * this.c0.r, y: this.c0.y + v.y * this.c0.r }; }
+
   // ---- every frame -----------------------------------------------------------------------------
 
   update(dt: number, now: number, visible: boolean): void {
@@ -102,7 +106,7 @@ export class WindPolar {
     if (now - this.patchAt > 0.5) { this.patchAt = now; this.repatch(); }
     const o = this.want ?? { heading: sh.orderedHeading, speed: sh.orderedSpeed }; this.foresee(o, now);
     const c = this.cells, turning = Math.abs(wrapPi(sh.orderedHeading - sh.heading)) > 0.012, speeding = Math.abs(sh.orderedSpeed - sh.speed) > 0.3;
-    text(c.hdg!, deg3(sh.heading) + (turning ? ' > ' + deg3(sh.orderedHeading) : '')); text(c.spd!, Math.round(kn(sh.speed)) + (speeding ? ' > ' + Math.round(kn(sh.orderedSpeed)) : '') + ' kn'); text(c.wind!, `${Math.round(kn(s.env.windSpeed))} kn from ${deg3(s.env.windFrom)}`);
+    text(c.hdg!, deg3(sh.heading) + (turning ? ' > ' + deg3(sh.orderedHeading) : '')); text(c.spd!, Math.round(kn(sh.speed)) + (speeding ? '>' + Math.round(kn(sh.orderedSpeed)) : '') + ' kn'); text(c.wind!, `${deg3(s.env.windFrom)}  ${Math.round(kn(s.env.windSpeed))} kn`);
     const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip));
     attr(this.hand, 'aria-valuetext', `Heading ${deg3(sh.orderedHeading)}, ${Math.round(kn(sh.orderedSpeed))} knots`); style(this.hand, 'cursor', this.grab ? 'none' : 'grab');
     style(this.canvas, 'display', visible ? 'block' : 'none'); if (!visible) return;
@@ -126,7 +130,7 @@ export class WindPolar {
   }
   /** One line about the window, also used outside the disc. */
   windowLine(): { text: string; open: boolean } {
-    const f = this.forecast; if (!f) return { text: '', open: false }; const who = f.mode === 'land' ? 'Landing' : 'Launch';
+    const f = this.forecast; if (!f) return { text: '', open: false }; const job = f.mode === 'land' ? 'landing' : 'launch', who = f.craft.name ? `${f.craft.name} ${job}` : job.charAt(0).toUpperCase() + job.slice(1);
     if (f.opens === null) return { text: `${who}: no window in the next 90 s`, open: false };
     const last = f.closes === null ? 'stays open' : `closes ${mmss(f.closes)}`; return f.opens === 0 ? { text: `${who} open now, ${last}`, open: true } : { text: `${who} opens ${mmss(f.opens)}, ${f.closes === null ? 'stays open' : 'lasts ' + mmss(f.closes - f.opens)}`, open: false };
   }
@@ -152,7 +156,7 @@ export class WindPolar {
   /** Header, ninety seconds of odds with her heel under them, and the figures for the settled course. */
   private strip(g: CanvasRenderingContext2D, x: number, y: number, w: number, o: { heading: number; speed: number }): void {
     const f = this.forecast; if (!f) return; const n = f.odds.length, line = this.windowLine(), top = y + 22, hh = 34, bw = w / n; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.setLineDash([]);
-    g.font = cssFont('bold', 13); g.fillStyle = css(C.ink); g.fillText(line.text, x, y + 11); if (f.craft.name) { g.font = cssFont('sans', 11); g.textAlign = 'right'; g.fillStyle = css(C.dim); g.fillText(f.craft.name, x + w, y + 11); g.textAlign = 'left'; }
+    g.font = cssFont('bold', 13); g.fillStyle = css(C.ink); g.fillText(line.text, x, y + 11); const need = f.pv.notches, have = this.s.power.want.propulsion; g.font = cssFont('sans', 11); g.textAlign = 'right'; g.fillStyle = css(need > have ? C.caution : C.dim); g.fillText(`power ${need}${need > have ? `, has ${have}` : ''}`, x + w, y + 11); g.textAlign = 'left';
     for (let i = 0; i < n; i++) {
       const bx = x + i * bw, bh = Math.max(1, f.odds[i]! * hh); g.fillStyle = css(C.ground); g.fillRect(bx, top, bw - 1, hh);
       if (f.inside[i]) { g.fillStyle = css(C.ink); g.fillRect(bx, top + hh - bh, bw - 1, bh); } else { g.fillStyle = css(C.deckLine, 0.7); g.fillRect(bx, top + hh - bh, bw - 1, bh); }
@@ -160,8 +164,8 @@ export class WindPolar {
     // Heel: a thin line about the middle, five degrees to the edge.
     g.beginPath(); f.pv.samples.forEach((p, i) => { const px = x + (i + 0.5) * bw, py = top + hh + 9 + clamp((p.heel * 57.3) / 6, -1, 1) * 7; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.lineWidth = 1.5; g.strokeStyle = css(C.dim); g.stroke();
     g.font = cssFont('mono', 10); g.fillStyle = css(C.dim); for (const t of [0, 30, 60, 90]) { g.textAlign = t === 0 ? 'left' : t === 90 ? 'right' : 'center'; g.fillText(t ? `${t} s` : 'now', x + (t / 90) * w, top + hh + 28); } g.textAlign = 'left'; g.fillText('', x, y);
-    const a = f.mode === 'land' ? f.pv.steady.strip : f.pv.steady.cat, need = f.pv.notches, have = this.s.power.want.propulsion, cr = Math.round(Math.abs(kn(a.cross))); g.font = cssFont('mono', 12); let at = x; const yy = top + hh + 46;
+    const a = f.mode === 'land' ? f.pv.steady.strip : f.pv.steady.cat, cr = Math.round(Math.abs(kn(a.cross))); g.font = cssFont('mono', 12); let at = x; const yy = top + hh + 46;
     const put = (t: string, c: number): void => { g.fillStyle = css(c); g.fillText(t, at, yy); at += g.measureText(t).width; };
-    put(`HDG ${deg3(o.heading)}  ${Math.round(kn(o.speed))} kn`, C.select); put('  ', C.dim); put(`${f.mode === 'land' ? 'strip' : 'cats'} HEAD ${Math.round(kn(a.head))} CROSS ${cr}${cr ? side(a.cross) : ''}`, C.ink); g.textAlign = 'right'; g.fillStyle = css(need > have ? C.caution : C.dim); g.fillText(`power ${need}${need > have ? ' of ' + have : ''}`, x + w, yy); g.textAlign = 'left';
+    put(`HDG ${deg3(o.heading)}  ${Math.round(kn(o.speed))} kn`, C.select); put('  ', C.dim); put(`${f.mode === 'land' ? 'strip' : 'cats'} HEAD ${Math.round(kn(a.head))} CROSS ${cr}${cr ? side(a.cross) : ''}`, C.ink);
   }
 }

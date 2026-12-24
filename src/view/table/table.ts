@@ -8,6 +8,9 @@ import { cats, hazards, lifts, spots, strip, stripWord, WindDashes, zones } from
 import { bots, drones, placeDrones, routes, wire } from './draw/drones.ts';
 import { flightDeck, glass, hangarDeck, lowerDeck, shafts } from './draw/ship.ts';
 import { fontsReady, GlyphAtlas } from './font.ts';
+import { Panels } from '../ui/panels.ts';
+import { comps } from './draw/comps.ts';
+import { sea } from './draw/sea.ts';
 import { Interact } from './interact.ts';
 import { computeLayout, levelViews, type Layout, type LevelView } from './layout.ts';
 
@@ -19,6 +22,7 @@ export class Table implements TableView {
   readonly object = new THREE.Group();
   readonly dom = document.createElement('div');
   readonly act: Interact;
+  readonly panels: Panels;
   layout: Layout;
   /** Sheet pixels per layout pixel: the interface scale setting. */
   k = 1;
@@ -27,7 +31,7 @@ export class Table implements TableView {
   private W = 1; private H = 1; private wind = new WindDashes();
 
   constructor(readonly game: Game) {
-    this.act = new Interact(game); this.atlas = new GlyphAtlas(2048); this.back = new HoloBatch(this.atlas, 24000); this.live = new HoloBatch(this.atlas, 110000);
+    this.act = new Interact(game); this.panels = new Panels(this.act); this.dom.append(this.panels.root); this.atlas = new GlyphAtlas(2048); this.back = new HoloBatch(this.atlas, 24000); this.live = new HoloBatch(this.atlas, 110000);
     this.back.mesh.renderOrder = 1; this.live.mesh.renderOrder = 2; this.live.mesh.position.z = 0.1; this.object.add(this.back.mesh, this.live.mesh);
     this.dom.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden';
     this.layout = computeLayout(1440, 900); this.layer = game.ui.layer; this.V = levelViews(this.layout, this.layer); this.from = this.V;
@@ -39,6 +43,7 @@ export class Table implements TableView {
     this.W = width; this.H = height; this.k = this.game.settings.uiScale; const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.layout = computeLayout(width / this.k, height / this.k); this.object.scale.setScalar(this.k); this.back.px = this.live.px = 1 / (dpr * this.k); this.atlas.setScale(dpr * this.k);
     this.V = levelViews(this.layout, this.layer); this.from = this.V; this.slideT = 1; this.backKey = '';
+    this.act.layout = this.layout; this.act.V = this.V; this.panels.root.style.transform = this.k === 1 ? '' : `scale(${this.k})`; this.panels.resize(this.layout);
   }
 
   private slide(dt: number): void {
@@ -54,7 +59,7 @@ export class Table implements TableView {
     if (this.game.settings.uiScale !== this.k) this.resize(this.W, this.H);
     const g = this.game, s = g.state; this.slide(f.dt); const act = this.act; act.layout = this.layout; act.V = this.V;
     const c: Ctx = { b: this.live, game: g, s, L: this.layout, V: this.V, now: f.now, dt: f.dt, alpha: g.paused ? 1 : f.alpha, act };
-    placeDrones(c, act.placed); act.tick(f.now);
+    placeDrones(c, act.placed); act.tick(f.now); this.panels.update(f.now, f.dt, this.V);
     this.drawBack(c); const b = this.live; b.begin(); this.drawLive(c); b.end(); this.atlas.flush();
   }
   private drawBack(c: Ctx): void {
@@ -65,7 +70,7 @@ export class Table implements TableView {
     if (this.atlas.version !== Number(key.split('/')[3])) this.backKey = ''; void c;
   }
   private drawLive(c: Ctx): void {
-    this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c);
+    sea(c); this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c);
   }
 
   pointer(e: SheetPointer, _f: Frame): boolean { return this.act.pointer(this.k === 1 ? e : { ...e, x: e.x / this.k, y: e.y / this.k }); }

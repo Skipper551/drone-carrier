@@ -42,6 +42,10 @@ export class Interact {
   tip: { ref: Ref; x: number; y: number } | null = null;
   /** Course and speed being tried on the polar, with the steady wind they would give. */
   helm: { heading: number; speed: number; from: number; wind: number } | null = null;
+  /** When the player last pressed something, seconds. */
+  lastInput = 0;
+  /** Catapults whose launch plate is showing a reason. */
+  plateSays: Record<string, boolean> = {};
   /** Where that order would take her, for the chart. */
   track: HelmSample[] | null = null;
   placed = new Map<number, Placed[]>();
@@ -162,7 +166,7 @@ export class Interact {
   // ---- pointer ---------------------------------------------------------------------------------
 
   pointer(e: SheetPointer): boolean {
-    this.x = e.x; this.y = e.y; this.touch = e.touch; const ui = this.game.ui;
+    this.x = e.x; this.y = e.y; this.touch = e.touch; if (e.kind === 'down') this.lastInput = performance.now() / 1000; const ui = this.game.ui;
     switch (e.kind) {
       case 'down': {
         if (this.menu) { this.menu = null; if (e.button === 0) return true; }
