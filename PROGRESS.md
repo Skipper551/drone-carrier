@@ -22,6 +22,7 @@
 - Fire, flooding, doors and crew teams on the table, with crisis cards. Damaged gear works worse.
 - Standing rules for deck, flight, power, helm and crew: written as a sentence, no typing. Conflicts are shown while writing and where they happen.
 - Bad weather (search and rescue in a front) and Saturation (three waves, one catapult, a fire below, a corvette) can be won and lost. Raids show as one card for each direction with the fighter that gets there first.
+- Start screen with the four watches, best scores kept in the browser, a live ship behind it. "Choose another watch" in the menu and "Other watches" on the end screen lead back.
 - Endless: fourteen kinds of calls, faults and weather, drawn from the seed, never the same family twice in a row. Pressure goes up a step every three and a half minutes, night falls, and every eight minutes there is a quiet stretch with one wish (airframe, repair party, relief crew). Score and best watch on the end screen. The careful bot lasts about 25 minutes, doing nothing 14 to 21.
 - Bots over 24 games each: Saturation careful about 45 percent, reckless 33, standing rules alone about 8, doing nothing 0. Numbers for the others: `npx tsx scripts/bots.ts 200`.
 - More than 540 tests, and every landing opens all scenarios in a browser.

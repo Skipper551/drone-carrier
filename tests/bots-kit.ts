@@ -10,9 +10,9 @@ export const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 export const play = (scenario: string, bot: string, seeds = SEEDS): GameResult[] => seeds.map((seed) => playGame(scenario, seed, bot));
 export const won = (gs: GameResult[]): number => gs.filter((g) => g.won).length;
 export const sane = (gs: GameResult[]): void => { for (const g of gs) { expect(g.broken, `${g.scenario} ${g.bot} seed ${g.seed}`).toEqual([]); expect(g.title).not.toBe('Never ended'); if (!g.won) expect(g.why.length, 'a loss is explained').toBeGreaterThan(0); } };
-/** All ten seeds, played over several short tests so that each stays inside the time limit, then judged together. */
+/** All ten seeds, one test each so that every one stays inside the time limit, then judged together. */
 export function balance(title: string, scenario: string, bot: string, judge: (wins: number) => void): void {
   const all: GameResult[] = [];
-  for (const some of [SEEDS.slice(0, 4), SEEDS.slice(4, 7), SEEDS.slice(7)]) test(`${scenario}, ${bot}, seeds ${some[0]} to ${some.at(-1)}`, () => { const gs = play(scenario, bot, some); sane(gs); all.push(...gs); });
+  for (const seed of SEEDS) test(`${scenario}, ${bot}, seed ${seed}`, () => { const gs = play(scenario, bot, [seed]); sane(gs); all.push(...gs); });
   test(title, () => { expect(all.length).toBe(SEEDS.length); judge(won(all)); });
 }

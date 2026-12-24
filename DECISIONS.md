@@ -155,3 +155,9 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - **The wish is an airframe, a repair party or a relief crew.** "A reload of darts" from the design is gone, because darts are not rationed. Whoever does not answer gets the first one.
 - **Fifteen game hours pass in an hour of play**, so the watch starts in the afternoon and gets dark after about twenty minutes.
 - **No victory screen.** The end shows how long the watch lasted, the score, and the best one on this machine (kept in the browser only).
+
+## Start screen
+
+- **The bare address opens a start screen** with the four watches, a practice deck, sound on or off and the source. An address with `scenario`, `view` or `skip` in it goes straight in, for links and tests.
+- **The ship behind it is the real simulation** with the deck-drill rules on and nobody giving orders: drones really launch, land and charge there.
+- **What was won and the best score stay in this browser** (`dc.watches` in local storage). Nothing is sent anywhere.

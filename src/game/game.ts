@@ -44,6 +44,9 @@ export class Game {
     this.ui = { ...this.ui, layer: 'deck', selection: [], hover: null, helmGhost: null, refusal: null };
   }
 
+  /** Back to the start screen, where there is one. */
+  home: (() => void) | null = null;
+
   /** Raise the head to the bridge, walk to the glass, or come back to the table. For buttons; the keys are E, V and Escape. */
   look(to: UiState['view']): void { this.ui.view = to; }
 

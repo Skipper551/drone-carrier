@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Game, type ViewMode } from '../../game/game.ts';
 import { loadSettings, saveSettings } from '../../game/settings.ts';
 import { compDef, SCENARIOS, type Order, type SimState } from '../../sim/index.ts';
+import type { ScenarioDef } from '../../sim/data/scenario.ts';
 import { strikeShip, type StrikeKind } from '../../sim/systems/damage/api.ts';
 import { Bridge } from '../bridge/index.ts';
 import { LAYER_ISLAND, ROOM } from '../bridge/plan.ts';
@@ -14,6 +15,7 @@ import { readParams } from './params.ts';
 import { CameraRig } from './rig.ts';
 import { Sheet } from './sheet.ts';
 import { createAudio } from '../audio/index.ts';
+import { BACKDROP, Title } from '../ui/title.ts';
 
 /** Shown instead of a blank page when the browser cannot draw the game at all. */
 function sorry(root: HTMLElement, why: string): void {
@@ -44,8 +46,18 @@ export class App {
     this.orbit = P.view === 'outside'; if (this.orbit) this.sheet.layer.style.display = 'none'; if (P.view === 'bridge' || P.view === 'window') { g.ui.view = P.view; this.view = P.view; this.rig.aim(aimNow(g, this.outside.now, 1)); this.rig.go(P.view, true); }
     this.hint.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font:12px "B612",system-ui;color:#d5deda;background:rgba(10,17,20,.62);padding:5px 12px;border-radius:2px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap'; this.stage.append(this.hint);
     if (this.orbit) this.far.layers.enable(LAYER_ISLAND);
-    this.resize(); new ResizeObserver(() => this.resize()).observe(root); this.listen(); this.warm(); this.last = performance.now() / 1000; requestAnimationFrame(this.tick);
+
+    this.resize(); new ResizeObserver(() => this.resize()).observe(root); this.listen(); this.title = new Title(g, this.stage, (def, seed) => this.begin(def, seed)); g.home = () => this.home(); if (P.title) this.home(); this.warm(); this.last = performance.now() / 1000; requestAnimationFrame(this.tick);
     void low;
+  }
+
+  private title: Title;
+  /** The start screen, with a ship of its own going about her work behind it. */
+  private home(): void {
+    const g = this.game; g.start(BACKDROP, 3); g.paused = false; g.speed = 1; g.ui.view = this.view = 'table'; this.rig.go('table', true); this.orbit = true; this.sheet.layer.style.display = 'none'; this.far.layers.enable(LAYER_ISLAND); this.showPads(); this.title.show(true);
+  }
+  private begin(def: ScenarioDef, seed: number): void {
+    const g = this.game; this.title.show(false); this.orbit = false; this.sheet.layer.style.display = ''; this.sheet.layer.inert = false; this.far.layers.disable(LAYER_ISLAND); g.start(def, seed); g.paused = false; g.speed = 1; g.ui.view = this.view = 'table'; this.rig.go('table', true); this.renderer.domElement.focus({ preventScroll: true });
   }
 
   private resize(): void {
@@ -60,7 +72,7 @@ export class App {
   /** Outside eye = ship attitude x room place x head. The room itself never moves. */
   private eyes(): void {
     const c = this.rig.camera, f = this.far; this.bridge.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    if (this.orbit) { const t = this.params.look ?? 215, a = (t * Math.PI) / 180, d = Number(new URLSearchParams(location.search).get('dist') ?? 170), n = this.outside.now, hd = Math.PI / 2 - n.heading; f.position.set(Math.cos(hd - a) * d, 16 + d * 0.32, -Math.sin(hd - a) * d); f.up.set(0, 1, 0); f.lookAt(0, 14, 0); f.fov = 40; f.aspect = this.W / this.H; f.updateProjectionMatrix(); f.updateMatrix(); f.matrixWorld.copy(f.matrix); f.matrixWorldInverse.copy(f.matrixWorld).invert(); return; }
+    if (this.orbit) { const t = this.params.look ?? (this.title.open && !this.game.settings.reducedMotion ? 190 + performance.now() / 1000 * 0.8 : 215), a = (t * Math.PI) / 180, d = Number(new URLSearchParams(location.search).get('dist') ?? 170), n = this.outside.now, hd = Math.PI / 2 - n.heading; f.position.set(Math.cos(hd - a) * d, 16 + d * 0.32, -Math.sin(hd - a) * d); f.up.set(0, 1, 0); f.lookAt(0, 14, 0); f.fov = 40; f.aspect = this.W / this.H; f.updateProjectionMatrix(); f.updateMatrix(); f.matrixWorld.copy(f.matrix); f.matrixWorldInverse.copy(f.matrixWorld).invert(); return; }
     f.fov = c.fov; f.aspect = c.aspect; f.updateProjectionMatrix(); f.matrixWorld.multiplyMatrices(this.outside.ship.matrixWorld, this.roomInShip).multiply(c.matrixWorld); f.matrixWorldInverse.copy(f.matrixWorld).invert();
   }
   private glassInView(): boolean { return this.orbit || (this.rig.lookUp > 0.01 && this.rig.look.pitch * this.rig.lookUp - (Math.PI / 2) * (1 - this.rig.lookUp) > -1.05); }
@@ -147,7 +159,7 @@ export class App {
     addEventListener('beforeunload', () => saveSettings(this.game.settings));
   }
   private key(e: KeyboardEvent): void {
-    const t = e.target as HTMLElement | null; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; const plain = !(e.ctrlKey || e.metaKey || e.altKey);
+    const t = e.target as HTMLElement | null; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; if (this.title.open) return; const plain = !(e.ctrlKey || e.metaKey || e.altKey);
     if (plain && e.code === 'KeyE') { if (e.repeat) return; e.preventDefault(); if (this.view === 'table') { this.eDown = e.timeStamp; this.eFrame = this.frames; this.eRaised = true; this.setView('bridge'); } else this.setView('table'); return; }
     if (plain && e.code === 'KeyV') { if (e.repeat) return; e.preventDefault(); this.setView(this.view === 'window' ? 'bridge' : 'window'); return; }
     if (e.key === 'Escape' && this.view !== 'table') { e.preventDefault(); this.setView('table'); return; }
