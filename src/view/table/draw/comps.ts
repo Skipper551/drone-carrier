@@ -151,10 +151,12 @@ function decks(c: Ctx, w: Watch): void {
   const { b, s } = c, layer = c.game.ui.layer, below = c.act.below; below.length = 0; if (layer === 'sea') return; bulkheads(c); const busy = taken(c);
   COMPS.forEach((d, n) => { if (d.level === 2 || c.V[d.level].a < 0.5) return; const st = s.comps[n]!, x = w.by.get(d.id), cat = w.catches.get(d.id), v = c.V[d.level], r = box(v, d), at = { x: v.x + st.seat.x * v.s, y: v.y + st.seat.y * v.s }, say = roomLines(w, st).slice(0, 3); if (x && say.length) { busy.push({ x: at.x - 26, y: at.y - 26, w: 52, h: 52 }); beside(c, say, at, 12, busy, x.fire > 0 ? C.bad : C.dim); } else if (cat && cat.t < 420) b.plate(`FIRE IN ${mmss(cat.t)}`, r.x + r.w / 2, r.y + 14, C.bad, { size: 11, face: 'bold', align: 'c', edge: C.bad }); });
   // Rooms further down cannot be seen from here, so they are marked where they lie.
-  const v = c.V[1], rows = new Map<number, number>(); if (v.a > 0.5) for (const x of w.list) {
-    const d = compDef(x.comp); if (d.level !== 2 || below.length >= 4 || !(x.fire > 0 || x.water > 0.08 || w.catches.has(x.comp))) continue; const r = box(v, d), col = x.fire > 0 ? C.bad : x.water > 0.08 ? C.wind : C.caution, slot = Math.round((r.x + r.w / 2) / 110), k = rows.get(slot) ?? 0; rows.set(slot, k + 1);
+  const v = c.V[1]; if (v.a > 0.5) for (const x of w.list) {
+    const d = compDef(x.comp); if (d.level !== 2 || below.length >= 4 || !(x.fire > 0 || x.water > 0.08 || w.catches.has(x.comp))) continue; const r = box(v, d), col = x.fire > 0 ? C.bad : x.water > 0.08 ? C.wind : C.caution;
+    // The words stand under the room, one row higher for every mark they would run into.
+    const mag = w.mags[x.comp], up = mag && !mag.valves ? mag.seconds : null, what = up !== null ? `GOES UP IN ${mmss(up)}` : x.fire > 0 ? `FIRE ${pct(x.fire)}` : x.water > 0.08 ? `WATER ${pct(x.water)}` : 'HEATING UP', t = `BELOW: ${what}, ${roomName(x.comp)}`, half = b.textWidth(t, 11, 'bold') / 2 + 6, px = clamp(r.x + r.w / 2, c.L.main.x + half, c.L.main.x + c.L.main.w - half); let py = v.y + (HANGAR.y1 - 3) * v.s; while (below.some((o) => Math.abs(o.y + o.h / 2 - py) < 18 && o.x < px + half && o.x + o.w > px - half)) py -= 19;
     b.dashed([{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], 1.5, col, 0.9, 5, 4, 0, true);
-    const p = b.plate(`BELOW: ${x.fire > 0 ? `FIRE ${pct(x.fire)}` : x.water > 0.08 ? `WATER ${pct(x.water)}` : 'HEATING UP'}, ${roomName(x.comp)}`, clamp(r.x + r.w / 2, c.L.main.x + 90, c.L.main.x + c.L.main.w - 90), v.y + (HANGAR.y1 - 3) * v.s - k * 19, col, { size: 11, face: 'bold', align: 'c', edge: col, bgA: 0.92 }); below.push({ id: x.comp, ...p });
+    const p = b.plate(t, px, py, col, { size: 11, face: 'bold', align: 'c', edge: col, bgA: 0.92 }); below.push({ id: x.comp, ...p });
   }
   broken(c, busy); crew(c);
 }
