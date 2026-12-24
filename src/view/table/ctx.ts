@@ -54,7 +54,8 @@ export function stripStatus(s: SimState): { status: StripStatus; culprits: Ref[]
   if (real.length) return { status: 'foul', culprits: real };
   return { status: st.claim ? 'use' : 'clear', culprits: [] };
 }
-export const causeFlag = (c: OrderSource | null): string => !c ? '' : c.by === 'rule' ? 'R' + c.ruleId : c.by === 'auto' ? 'AUTO' : '';
+/** Rules go by their place in the book, the number the player sees there. */
+export const causeFlag = (s: SimState, c: OrderSource | null): string => { if (!c || c.by === 'player') return ''; if (c.by !== 'rule') return c.by === 'auto' ? 'AUTO' : ''; const n = s.rules.findIndex((r) => r.id === c.ruleId) + 1; return n ? `R${n}` : ''; };
 
 export const mmss = (sec: number): string => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 export const deg3 = (rad: number): string => { let d = Math.round((rad * 180) / Math.PI) % 360; if (d < 0) d += 360; return String(d).padStart(3, '0'); };

@@ -4,8 +4,10 @@ import { clamp } from '../../core/math.ts';
 import { isNumber, no, OK, type Handlers } from '../../core/orders.ts';
 import { RULES } from '../../data/rules.ts';
 import type { OrderResult, Ref, Rule, RuleHold, SimState } from '../../types.ts';
+import { findDrone } from '../../core/state.ts';
 import { powerOrders } from '../power/index.ts';
 import { byRule, putBack, world } from './actions.ts';
+import { ruleDriving } from './api.ts';
 import { defOf, freshRule, ruleRefusal, tidy } from './make.ts';
 
 const find = (s: SimState, id: number): Rule | undefined => s.rules.find((r) => r.id === id);
@@ -39,6 +41,13 @@ export const rulesOrders: Handlers = {
   },
   ruleSwitch(s, o) {
     const r = find(s, o.rule); if (!r) return gone(); if (r.enabled === !!o.on) return no(reason('already', `"${r.name}" is ${o.on ? 'on' : 'off'} already`, [ref(r)])); reset(s, r); r.enabled = !!o.on; return OK;
+  },
+  ruleTake(s, o) {
+    const r = o.ref && ruleDriving(s, o.ref); if (!r || o.ref.kind === 'rule') return no(reason('noRule', 'No rule has that in its hands')); const id = String(o.ref.id), me = { by: 'player' } as const;
+    if (o.ref.kind === 'drone') { const d = findDrone(s, Number(o.ref.id))!; d.manual = true; d.manualUntil = -1; d.cause = null; for (const m of s.deck.moves) if (m.drone === d.id && m.source.by === 'rule') m.source = me; }
+    if (o.ref.kind === 'team') { const t = s.teams.find((x) => x.id === o.ref.id); if (t) t.taskSource = me; } if (o.ref.kind === 'door') { const d = s.doors.find((x) => x.id === id); if (d) d.cause = me; }
+    const keys = o.ref.kind === 'ship' ? ['heading', 'speed'] : [`${o.ref.kind}:${id}`]; for (const h of r.holds.filter((x) => keys.includes(x.key))) { r.holds = r.holds.filter((x) => x !== h); const t = r.tasks.find((x) => x.key === h.task); if (t) { t.state = 'yielded'; t.over = { by: 'player', since: s.time }; } }
+    r.overridden++; return OK;
   },
   ruleAnswer(s, o) {
     const a = s.ruleAsks.find((x) => x.id === o.ask), r = a && find(s, a.rule), t = r?.tasks.find((x) => x.key === a!.task && x.state === 'asked'); s.ruleLoad.next = a ? 0 : s.ruleLoad.next;

@@ -6,10 +6,11 @@ import { TEAMS } from '../../sim/data/crew.ts';
 import { MAGAZINE } from '../../sim/data/damage.ts';
 import { healthCap } from '../../sim/systems/crew/api.ts';
 import { mmss } from './ctx.ts';
+import { placeOf } from './rulewords.ts';
 import { bestTeam, doorEffect, MAG_ROOM, openDoors, watch } from './damage.ts';
 
 /** One thing the player can do to one object. Menus, cards, keys and right click all use this list. */
-export interface Action { id: string; label: string; key?: string; orders: Order[]; /** Why it cannot be done right now. */ off?: string; /** What right click and double click do. */ main?: boolean; danger?: boolean; /** Already in effect. */ on?: boolean; /** Costly by accident: its button has to be held. */ hold?: boolean; /** What comes of it. Changes as time goes on, the label does not. */ note?: string }
+export interface Action { id: string; label: string; /** Opens the rule book at this rule. */ open?: number; key?: string; orders: Order[]; /** Why it cannot be done right now. */ off?: string; /** What right click and double click do. */ main?: boolean; danger?: boolean; /** Already in effect. */ on?: boolean; /** Costly by accident: its button has to be held. */ hold?: boolean; /** What comes of it. Changes as time goes on, the label does not. */ note?: string }
 
 const freeSpot = (s: SimState, id: SpotId): boolean => !q.occupantOf(s, id) && !s.deck.moves.some((m) => m.to === id) && !(id in s.deck.closedSpots) && !s.drones.some((d) => d.recoverTo === id);
 export function freeSpots(s: SimState, d: Drone, level: 0 | 1): SpotId[] {
@@ -18,7 +19,14 @@ export function freeSpots(s: SimState, d: Drone, level: 0 | 1): SpotId[] {
     .sort((a, b) => Number(a.kind === 'heavy') - Number(b.kind === 'heavy') || (a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y) - (b.x - p.x) * (b.x - p.x) - (b.y - p.y) * (b.y - p.y)).map((x) => x.id);
 }
 
-export function actionsFor(s: SimState, ref: Ref): Action[] {
+/** Whatever a rule drives can be taken back, and the rule switched off, from the thing itself. */
+export function ruleActions(s: SimState, ref: Ref): Action[] {
+  const r = ref.kind === 'rule' ? s.rules.find((x) => x.id === ref.id) ?? null : q.ruleDriving(s, ref); if (!r) return []; const n = placeOf(s, r.id), see: Action = { id: 'ruleSee', label: ref.kind === 'rule' ? 'Change it' : `See rule ${n}`, orders: [], open: r.id };
+  if (ref.kind === 'rule') return [see, { id: 'ruleOff', label: r.enabled ? 'Switch it off' : 'Switch it on', orders: [{ type: 'ruleSwitch', rule: r.id, on: !r.enabled }] }];
+  return [...(['drone', 'bus', 'door', 'team', 'lift', 'ship'].includes(ref.kind) ? [{ id: 'ruleTake', label: 'Take over', note: `Rule ${n} leaves ${ref.kind === 'drone' || ref.kind === 'team' ? nameOf(s, ref) : 'it'} to you`, orders: [{ type: 'ruleTake', ref }] } as Action] : []), { id: 'ruleOff', label: `Switch rule ${n} off`, note: r.name, orders: [{ type: 'ruleSwitch', rule: r.id, on: false }] }, see];
+}
+export const actionsFor = (s: SimState, ref: Ref): Action[] => [...ownActions(s, ref), ...ruleActions(s, ref)];
+function ownActions(s: SimState, ref: Ref): Action[] {
   switch (ref.kind) {
     case 'drone': { const d = findDrone(s, Number(ref.id)); return d ? droneActions(s, d) : []; }
     case 'lift': { const l = s.deck.lifts.find((x) => x.id === ref.id); return l ? [{ id: 'send', label: l.target === 0 ? 'Send to hangar' : 'Bring to flight deck', main: true, orders: [{ type: 'liftSend', lift: l.id, level: l.target === 0 ? 1 : 0 }], ...(l.claim !== null ? { off: `${LIFTS[l.id].name} is working` } : {}) }] : []; }

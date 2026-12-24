@@ -660,7 +660,9 @@ export type Order =
   | { type: 'ruleDelete'; rule: number }
   | { type: 'ruleOrder'; ids: number[] }
   | { type: 'ruleSwitch'; rule: number; on: boolean }
-  | { type: 'ruleAnswer'; ask: number; yes: boolean };
+  | { type: 'ruleAnswer'; ask: number; yes: boolean }
+  /** Take a thing out of the hands of the rule that drives it. It stays as it is, and the rule leaves it alone. */
+  | { type: 'ruleTake'; ref: Ref };
 
 export type OrderOf<K extends Order['type']> = Extract<Order, { type: K }>;
 export type OrderResult = { ok: true } | { ok: false; reason: Reason };

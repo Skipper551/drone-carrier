@@ -66,6 +66,8 @@ export class Interact {
   /** The large chart. It keeps everything known in view until the player zooms or moves it. */
   sea = { half: 6000, halfTo: 6000, cx: 0, cy: 0, mine: false };
   openMenu: () => void = () => {};
+  /** Opens the rule book, at one rule or at the list. */
+  openRule: (id: number | null) => void = () => {};
   layout!: Layout; V!: Record<0 | 1 | 2, LevelView>;
   now = 0;
 
@@ -107,7 +109,7 @@ export class Interact {
   }
   orders(list: Order[], at: Ref | null = null): boolean { for (const o of list) if (!this.order(o, at).ok) return false; return true; }
   refuse(reason: Reason, at: Ref | null): void { this.game.ui.refusal = { reason, at, t: performance.now() / 1000 }; cue('refused'); }
-  run(ref: Ref, id: string): boolean { const a = actionsFor(this.s, ref).find((x) => x.id === id); if (!a) return false; if (a.off) { this.refuse({ code: 'off', text: a.off, refs: [] }, ref); return false; } return this.orders(a.orders, ref); }
+  run(ref: Ref, id: string): boolean { const a = actionsFor(this.s, ref).find((x) => x.id === id); if (!a) return false; if (a.open !== undefined) { this.menu = null; this.openRule(a.open); return true; } if (a.off) { this.refuse({ code: 'off', text: a.off, refs: [] }, ref); return false; } return this.orders(a.orders, ref); }
   select(r: Ref | null, add = false): void {
     const ui = this.game.ui; if (!r) { if (!add) ui.selection = []; return; }
     if (add) ui.selection = this.selected(r) ? ui.selection.filter((x) => !sameRef(x, r)) : [...ui.selection.filter((x) => x.kind === r.kind), r]; else ui.selection = [r];
@@ -391,7 +393,7 @@ export class Interact {
     this.cursor = d ? (d.kind === 'pan' ? 'grabbing' : 'grabbing') : ui.hover && ['drone', 'team'].includes(ui.hover.kind) ? 'grab' : ui.hover && actionsFor(s, ui.hover).length ? 'pointer' : 'default';
   }
   private alive(r: Ref): boolean {
-    const s = this.s; switch (r.kind) { case 'drone': { const d = findDrone(s, Number(r.id)); return !!d && d.place.kind !== 'gone'; } case 'contact': return s.contacts.some((c) => c.id === r.id); case 'team': return s.teams.some((t) => t.id === r.id); case 'tasking': return s.taskings.some((t) => t.id === r.id); default: return true; }
+    const s = this.s; switch (r.kind) { case 'drone': { const d = findDrone(s, Number(r.id)); return !!d && d.place.kind !== 'gone'; } case 'contact': return s.contacts.some((c) => c.id === r.id); case 'team': return s.teams.some((t) => t.id === r.id); case 'rule': return s.rules.some((t) => t.id === r.id); case 'tasking': return s.taskings.some((t) => t.id === r.id); default: return true; }
   }
   /** Ask which spots would be refused, a few per frame. */
   private legalStep(d: Drag): void {
@@ -415,7 +417,7 @@ export class Interact {
       case 'l': if (!drones.length) return false; for (const r of drones) { const xs = actionsFor(this.s, r), a = xs.find((x) => x.id === 'launch') ?? xs.find((x) => x.id === 'pad' || x.id === 'stageC1'); if (a) this.run(r, a.id); } return true;
       case 'r': return each('recall'); case 'c': return each('land');
       case 'a': return this.steer(-5, 0); case 'd': return this.steer(5, 0); case 'w': return this.steer(0, 2); case 's': return this.steer(0, -2);
-      case 'f': this.goToCrisis(); return true;
+      case 'f': this.goToCrisis(); return true; case 'b': this.openRule(null); return true;
       case 'Backspace': case 'Delete': for (const r of drones) { const a = actionsFor(this.s, r).find((x) => x.key === 'Backspace'); if (a) this.run(r, a.id); } return true;
       case 'Escape':
         if (this.cancelDrag()) { cue('tap'); return true; } if (this.menu) { this.menu = null; return true; }

@@ -4,6 +4,7 @@ import { findDrone, q } from '../../sim/index.ts';
 import { CATS, DECK } from '../../sim/data/layout.ts';
 import { watch } from '../table/damage.ts';
 import { actionsFor, nameOf } from '../table/actions.ts';
+import { numbered, placeOf, ruleLine } from '../table/rulewords.ts';
 import { clamp, lerp, mmss, stripStatus } from '../table/ctx.ts';
 import type { Interact } from '../table/interact.ts';
 import type { Layout, LevelView } from '../table/layout.ts';
@@ -34,13 +35,13 @@ export class Overlay {
     };
     this.cats = { C1: cat('C1'), C2: cat('C2') };
     const l = this.land; l.odds.append(l.stop, l.num, l.small); l.el.append(l.who, l.odds, h('div', 'gorow', l.go, l.said, l.off));
-    root.append(this.cats.C1.el, this.cats.C2.el, this.land.el, this.hint, this.coach, this.no, this.tip, this.chip, this.menu); this.hint.append(this.lead, this.ringA, this.way, this.ringB, this.press, this.hand); this.menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+    root.append(this.cats.C1.el, this.cats.C2.el, this.land.el, this.hint, this.coach, this.no, this.tip, this.chip, this.menu, ...this.clash.map((o) => o.el)); this.hint.append(this.lead, this.ringA, this.way, this.ringB, this.press, this.hand); this.menu.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
   resize(L: Layout): void { this.L = L; }
 
   update(now: number, V: Record<0 | 1 | 2, LevelView>): void {
     const act = this.act, s = act.s, deckShown = (act.game.ui.layer === 'deck' || act.game.ui.layer === 'hangar') && !act.drag;
-    this.plates = deckShown; this.catPlates(s, V[0], deckShown); this.landPlate(s, V[0], deckShown); this.dragChip(); this.refusal(); this.tooltip(s); this.contextMenu(s); this.coachLine(s, now);
+    this.plates = deckShown; this.catPlates(s, V[0], deckShown); this.landPlate(s, V[0], deckShown); this.dragChip(); this.refusal(); this.tooltip(s); this.contextMenu(s); this.coachLine(s, now); this.quarrels(s);
   }
 
   private catPlates(s: SimState, v: LevelView, on: boolean): void {
@@ -84,6 +85,12 @@ export class Overlay {
       case 'team': return act.teamAt(Number(r.id)); case 'contact': { const c = act.s.contacts.find((x) => x.id === r.id), ch = act.game.ui.layer === 'sea' ? act.chart : act.inset; return c && ch ? ch.toSheet(c.x, c.y) : null; } default: return null;
     }
   }
+  /** Two rules after the same thing: said right there, for as long as it is news. Press it to see the one that lost. */
+  private clash = [0, 1, 2].map(() => { const o = { el: button('', 'float clashmark', () => this.act.openRule(o.loser)), loser: 0 }; return o; });
+  private quarrels(s: SimState): void {
+    const seen = new Set<string>(), list = s.clashes.filter((c) => c.winner !== 'player' && s.time - c.t < 12).reverse().filter((c) => { const k = c.ref.kind + c.ref.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
+    this.clash.forEach((o, i) => { const c = list[i], a = c && placeOf(s, c.winner as number), z = c && placeOf(s, c.loser), p = c && a && z ? this.anchor(c.ref) : null; show(o.el, !!p); if (!c || !p) return; o.loser = c.loser; text(o.el, `R${a} over R${z}`); attr(o.el, 'title', numbered(s.rules, c.text)); at(o.el, clamp(p.x + 18, 4, this.L.W - 90), clamp(p.y - 34 - i * 2, 44, this.L.H - 24)); });
+  }
   private mid(e: HTMLElement): { x: number; y: number } { let x = e.offsetWidth / 2, y = e.offsetHeight / 2, n: HTMLElement | null = e; while (n && !n.classList.contains('dc')) { x += n.offsetLeft - n.scrollLeft; y += n.offsetTop - n.scrollTop; n = n.offsetParent as HTMLElement | null; } return { x, y }; }
 
   private refusal(): void {
@@ -94,7 +101,7 @@ export class Overlay {
   get culprits(): Ref[] { const r = this.act.game.ui.refusal; return r ? r.reason.refs : this.act.drag?.chip?.refs ?? []; }
 
   private tooltip(s: SimState): void {
-    const t = this.act.tip, on = !!t && !this.act.menu && !this.act.drag; show(this.tip, on); if (!on || !t) return; const lines = tipLines(s, t.ref).filter(Boolean).slice(0, 3), key = lines.join('\n');
+    const t = this.act.tip, on = !!t && !this.act.menu && !this.act.drag; show(this.tip, on); if (!on || !t) return; const lines = [...tipLines(s, t.ref).filter(Boolean).slice(0, 3), ruleLine(s, t.ref)].filter(Boolean), key = lines.join('\n');
     if (this.tip.dataset.k !== key) { this.tip.dataset.k = key; this.tip.replaceChildren(...lines.map((l, i) => i ? h('div', 'dim', l) : h('b', '', l))); } // On a small screen it goes to the foot of the plan, clear of the panel beside it.
     if (this.L.compact) at(this.tip, 8, this.L.H - this.tip.offsetHeight - 6); else this.put(this.tip, t.x, t.y, 16, 20);
   }

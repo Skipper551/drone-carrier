@@ -10,6 +10,7 @@ import { deg3, kn, mmss, stripStatus } from '../table/ctx.ts';
 import { roomLines } from '../table/draw/comps.ts';
 import { roomName, watch } from '../table/damage.ts';
 import { missionText } from '../table/interact.ts';
+import { sentence } from '../table/rulewords.ts';
 import { after, contactState, taskingOf } from '../table/contacts.ts';
 
 /** Seconds to full on a slow and on a fast charge, with the power there is now. */
@@ -101,6 +102,7 @@ export function tipLines(s: SimState, r: Ref): string[] {
     case 'team': { const t = s.teams.find((x) => x.id === r.id)!, now = q.teamNow(s, t); return [`${t.callsign}  ${t.lead.name}`, `${teamDoing(s, t)}. ${now.why}`, teamShape(t)]; }
     case 'mount': { const m = s.mounts.find((x) => x.id === r.id)!; return [nameOf(s, r), m.why?.text ?? (m.ready > 0 ? `${Math.round(m.ready)} ready` : 'Empty')]; }
     case 'tasking': { const t = s.taskings.find((x) => x.id === r.id); return t ? [t.title, t.brief] : []; }
+    case 'rule': { const n = q.rulesNow(s).find((x) => x.id === r.id), x = n && s.rules[n.place]; return n && x ? [`${n.place + 1}. ${x.name}`, sentence(x), n.line, n.fired ? `Acted ${n.fired} ${n.fired === 1 ? 'time' : 'times'}, last ${mmss(s.time - n.lastFired!)} ago` : 'Has not acted yet'] : []; }
     default: return [nameOf(s, r)];
   }
 }

@@ -108,6 +108,7 @@ export const CONDITION: Record<string, Test> = {
   armed: (_s, x) => x.drone!.armed,
   folded: (_s, x) => x.drone!.fold > 0.5,
   mission: (_s, x) => x.drone!.mission !== null,
+  tasked: (s, x) => s.taskings.some((k) => k.status === 'active' && onTasking(s, k).includes(x.drone!)),
   charging: (_s, x) => x.drone!.charge > 0,
   launchOdds: (s, x, a, was) => onBoard(x.drone!) && compare(launchGood(s, x.drone!), a, 'value', 1, was),
   landOdds: (s, x, a, was) => airborne(x.drone!) && compare(landGood(s, x.drone!), a, 'value', 2, was),

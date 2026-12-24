@@ -144,7 +144,7 @@ function label(c: Ctx, d: Drone, m: Move | null, x: number, y: number, p: Placed
   battery(b, x - bw / 2, y + size + 2, bw, d.battery, { charging: charging && d.chargeRate > 0 ? 1 : 0, now: c.now, bad: margin < 0, slash: d.hull < 0.7, a });
   // Waiting: a hollow clock without colour. Blocked: the same clock in caution.
   if (m && !granted(m)) clock(b, p.x + Math.cos(p.h) * (halfLen(d) * p.s + 10), p.y + Math.sin(p.h) * (halfLen(d) * p.s + 10), c.now, m.blockers.length ? C.caution : C.ink);
-  const flag = m ? causeFlag(m.source) : causeFlag(d.cause); if (flag) { const fx = x + Math.max(LABEL_W, tw + 10) / 2 + 3; b.plate(flag, fx, y + 6, C.ink, { size: 9, face: 'bold', edge: C.dim, pad: 2, a }); }
+  const why = m ? m.source : d.cause, flag = causeFlag(s, why); if (flag) { const on = why?.by === 'rule' && [c.game.ui.hover, ...c.game.ui.selection].some((r) => r?.kind === 'rule' && r.id === why.ruleId); const fx = x + Math.max(LABEL_W, tw + 10) / 2 + 3; b.plate(flag, fx, y + 6, C.ink, { size: on ? 12 : 9, face: 'bold', edge: on ? C.select : C.dim, pad: on ? 3 : 2, a }); }
   if (d.job) { const k = clamp(d.job.progress / Math.max(0.01, d.job.need), 0, 1); b.rect(x - bw / 2 - 1, y + size + 8, bw + 2, 5, C.ground, 0.85); b.rect(x - bw / 2, y + size + 9, bw * k, 3, C.ink, 0.9); if (!small) b.text(d.job.kind === 'loadout' ? 'loading' : d.job.kind, x, y + size + 22, C.dim, { size: 10, align: 'c' }); }
   if (charging && d.place.kind === 'spot') cable(c, d, p, d.chargeRate > 0);
   if (d.cookoff !== null) b.plate(`COOK-OFF ${Math.ceil(d.cookoff)}`, x, y - 8, C.bad, { size: 11, face: 'bold', align: 'c', edge: C.bad });

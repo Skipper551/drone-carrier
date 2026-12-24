@@ -2,7 +2,7 @@ import type { BusId, Drone, FireMode, Ref, SimState, Tasking } from '../../sim/i
 import { airborne, findDrone, frameOf, mountDef, q } from '../../sim/index.ts';
 import { BUSES, BUS_NAME, POWER } from '../../sim/data/power.ts';
 import type { LayerId } from '../../game/game.ts';
-import { actionsFor, nameOf, type Action } from '../table/actions.ts';
+import { actionsFor, nameOf, ruleActions, type Action } from '../table/actions.ts';
 import { clamp, mmss, sameRef } from '../table/ctx.ts';
 import type { DropTarget, Interact } from '../table/interact.ts';
 import { missionText } from '../table/interact.ts';
@@ -12,6 +12,9 @@ import { findCrises, type Crisis } from './crises.ts';
 import { cue } from './cue.ts';
 import { crewPanel } from './crew.ts';
 import { EndScreen } from './end.ts';
+import { askCards, RuleBook, rulePanel } from './rules.ts';
+import { causeFlag } from '../table/ctx.ts';
+import { placeOf, ruleLine, starterOrders } from '../table/rulewords.ts';
 import { contactOf, taskingNow } from '../table/contacts.ts';
 import { behindBus, reactorWhy, watch } from '../table/damage.ts';
 import { chargeTimes, droneState, fit, loadText, marginText, pct, taskText, tipLines } from './describe.ts';
@@ -32,14 +35,14 @@ const bat = (): HTMLElement => h('div', 'bat', h('i'), h('i'), h('i'), h('i'));
 export class Panels {
   readonly root = h('div', 'dc'); readonly polar: WindPolar; readonly overlay: Overlay;
   private parts: Part[] = []; private L!: Layout; private at = -1; private tab: 'orders' | 'helm' | 'power' | 'crew' = 'orders'; private tabsbar = h('div', 'tabsbar'); private polarShown = true;
-  crises: Crisis[] = []; private end: EndScreen;
+  crises: Crisis[] = []; private end: EndScreen; private book: RuleBook;
 
   constructor(private act: Interact) {
     applyTokens(this.root); const helm = h('div', 'panel dock helm', h('span', 'cap', 'Helm and wind'));
     this.parts.push(this.topBar(), this.stack(), this.rightColumn(), this.power(), this.slot()); this.root.append(helm); this.helm = helm; this.polar = new WindPolar(act, helm, this.root); this.overlay = new Overlay(act, this.root); this.overlay.dial = this.polar; this.end = new EndScreen(act, this.root);
     this.root.append(this.tabsbar); for (const [id, label] of [['orders', 'Orders'], ['helm', 'Helm'], ['power', 'Power'], ['crew', 'Crew']] as const) { const b = button(label, '', () => { this.tab = id; this.layoutTabs(); }); b.dataset.tab = id; this.tabsbar.append(b); }
     this.root.addEventListener('pointerdown', () => { act.lastInput = performance.now() / 1000; }, true);
-    act.crisis = () => this.crises[0]?.ref ?? null; act.openMenu = () => this.openMenu();
+    act.crisis = () => this.crises[0]?.ref ?? null; act.openMenu = () => this.openMenu(); this.book = new RuleBook(act, this.root); act.openRule = (id) => { if (!act.s.outcome) this.book.open(id); };
   }
   private helm: HTMLElement; private box: Record<string, HTMLElement> = {}; private modal: HTMLElement | null = null;
 
@@ -55,7 +58,7 @@ export class Panels {
   }
 
   update(now: number, dt: number, V: Record<0 | 1 | 2, LevelView>): void {
-    const s = this.act.s; if (now - this.at > 0.1) { this.at = now; this.crises = findCrises(s); this.badge(s); this.slowDown(s); for (const p of this.parts) p.update(s, now); this.end.update(s); }
+    const s = this.act.s; if (now - this.at > 0.1) { this.at = now; this.crises = findCrises(s); this.badge(s); this.slowDown(s); for (const p of this.parts) p.update(s, now); this.end.update(s); this.book.update(s); }
     this.overlay.update(now, V); this.polar.update(dt, now, this.polarShown);
   }
 
@@ -122,7 +125,7 @@ export class Panels {
   // ---- right column ----------------------------------------------------------------------------
 
   private rightColumn(): Part {
-    const col = h('div', 'right'), cris = h('div', 'right'), tasks = h('div', 'right'), more = h('div', 'cap'); for (const e of [cris, tasks]) { e.style.position = 'relative'; e.style.flex = 'none'; } const card = h('div', 'panel card'), reps = h('div', 'panel reports'); col.append(cris, tasks, card, reps); this.root.append(col); this.box.right = col;
+    const col = h('div', 'right'), cris = h('div', 'right'), asks = h('div', 'right'), offer = this.offer(), tasks = h('div', 'right'), more = h('div', 'cap'); for (const e of [cris, asks, tasks]) { e.style.position = 'relative'; e.style.flex = 'none'; } const card = h('div', 'panel card'), reps = h('div', 'panel reports'); col.append(cris, asks, offer.el, tasks, card, reps); const askRows = askCards(this.act, asks); this.root.append(col); this.box.right = col;
     type CR = { el: HTMLElement; title: HTMLElement; clock: HTMLElement; what: HTMLElement; go: HTMLButtonElement[]; c: Crisis }; const born = new Map<string, number>();
     const cr = new Rows<Crisis, CR>(cris, (c) => c.key, (c) => { const r: CR = { el: h('div', 'panel card crisis'), title: h('h3', 'grow'), clock: h('span', 'clock'), what: h('p'), go: [0, 1].map((i) => button('', '', () => { const a = r.c.acts[i]; if (a) this.act.orders(a.orders, r.c.ref); })), c }; r.el.append(h('div', 'row', r.title, r.clock), r.what, h('div', 'acts', ...r.go, button('Show me', 'quiet', () => this.act.focus(r.c.ref)))); attr(r.el, 'role', 'alert'); r.el.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) this.act.focus(r.c.ref); }); r.el.addEventListener('pointerenter', () => { this.act.game.ui.hover = r.c.ref; }); r.el.addEventListener('pointerleave', () => { this.act.game.ui.hover = null; }); born.set(c.key, performance.now()); return r; },
       (r, c) => { r.c = c; text(r.title, c.place); text(r.clock, c.left === null ? '' : mmss(c.left)); text(r.what, c.what); show(r.go[0]!.parentElement!, !!c.acts.length); r.go.forEach((b, i) => { const a = c.acts[i]; show(b, !!a); if (a) { text(b, a.label); b.title = a.note ?? ''; } }); toggle(r.el, 'new', performance.now() - (born.get(c.key) ?? 0) < 3000); });
@@ -133,10 +136,15 @@ export class Panels {
     const sel = this.selectionCard(card), rows: { el: HTMLElement; t: HTMLElement; txt: HTMLElement }[] = Array.from({ length: 5 }, () => { const o = { el: h('div', 'rep'), t: h('span', 't mono'), txt: h('span', 'txt') }; o.el.append(o.t, o.txt); reps.append(o.el); return o; });
     return {
       resize: (L) => { place(col, L.right); }, update: (s, now) => {
-        cr.set(this.crises.slice(0, 3)); if (this.crises.length > 3) { text(more, `+${this.crises.length - 3} more`); if (!more.isConnected) col.insertBefore(more, tasks); } else more.remove(); tr.set(s.taskings.filter((t) => t.status === 'active' || t.status === 'offered').slice(-4)); sel(s, now);
-        const n = this.L.H > 1000 ? 5 : 4, last = s.reports.slice(-n); rows.forEach((o, i) => { const r = last[i - (5 - last.length)]; show(o.el, !!r); if (!r) return; text(o.t, mmss(r.t)); const src = r.cause?.by === 'rule' ? ` (rule: ${s.rules.find((x) => x.id === (r.cause as { ruleId: number }).ruleId)?.name ?? r.cause.ruleId})` : ''; text(o.txt, `${r.from}: ${r.text}${src}`); for (const l of ['info', 'good', 'warn', 'bad']) toggle(o.el, l, r.level === l); });
+        cr.set(this.crises.slice(0, 3)); if (this.crises.length > 3) { text(more, `+${this.crises.length - 3} more`); if (!more.isConnected) col.insertBefore(more, tasks); } else more.remove(); askRows(s); offer.update(s); tr.set(s.taskings.filter((t) => t.status === 'active' || t.status === 'offered').slice(-4)); sel(s, now);
+        const n = this.L.H > 1000 ? 5 : 4, last = s.reports.slice(-n); rows.forEach((o, i) => { const r = last[i - (5 - last.length)]; show(o.el, !!r); if (!r) return; text(o.t, mmss(r.t)); const src = r.cause?.by === 'rule' ? (() => { const id = (r.cause as { ruleId: number }).ruleId, x = s.rules.find((y) => y.id === id); return x ? ` (rule ${placeOf(s, id)}: ${x.name})` : ' (a rule that is gone)'; })() : ''; text(o.txt, `${r.from}: ${r.text}${src}`); for (const l of ['info', 'good', 'warn', 'bad']) toggle(o.el, l, r.level === l); });
       },
     };
+  }
+  /** In the sandbox the starter book is offered from the start. Elsewhere it waits behind its button in the rule list. */
+  private offer(): { el: HTMLElement; update: (s: SimState) => void } {
+    let no = -1; const el = h('div', 'panel card'), seed = (): number => this.act.game.def.id === 'sandbox' ? this.act.s.seed : -2; el.append(h('h3', '', 'Let the crew do the routine?'), h('p', 'dim', 'Eight standing rules to begin with: home on a low battery, landings in order, plug in after landing, and more. You can change every one.'), h('div', 'acts', button('Load the starter book', 'go', () => { this.act.orders(starterOrders(this.act.s)); }), button('Not now', 'quiet', () => { no = seed(); })));
+    return { el, update: (s) => show(el, seed() >= 0 && no !== seed() && !s.rules.length && !s.outcome) };
   }
   private selectionCard(card: HTMLElement): (s: SimState, now: number) => void {
     let key = '', open = false; const facts = new Map<string, HTMLElement>(), notes: [string, HTMLElement][] = []; this.act.onOpen = () => { open = !open; key = ''; };
@@ -144,11 +152,11 @@ export class Panels {
     const fact = (k: string, v: string): void => { let e = facts.get(k); if (!e) { e = h('dd'); facts.set(k, e); dl.append(h('dt', '', k), e); } text(e, v); };
     return (s) => {
       const list = this.act.game.ui.selection, r = list[0]; show(card, !!r && (r.kind !== 'tasking')); if (!r || r.kind === 'tasking') { key = ''; return; }
-      const as = list.length === 1 ? actionsFor(s, r) : [], d = r.kind === 'drone' ? findDrone(s, Number(r.id)) : null, k = list.map((x) => x.kind + x.id).join() + as.map((a) => a.id + (d ? a.off ?? '' : a.off ? 1 : 0) + (a.hold ? 1 : 0) + (a.on ? 1 : 0) + a.label).join() + open;
+      const as = list.length === 1 ? actionsFor(s, r).filter((a) => !a.id.startsWith('rule') || r.kind === 'rule') : [], by = list.length === 1 ? ruleActions(s, r).filter(() => r.kind !== 'rule') : [], d = r.kind === 'drone' ? findDrone(s, Number(r.id)) : null, k = list.map((x) => x.kind + x.id).join() + as.map((a) => a.id + (d ? a.off ?? '' : a.off ? 1 : 0) + (a.hold ? 1 : 0) + (a.on ? 1 : 0) + a.label).join() + open + by.map((a) => a.id + a.label).join() + (by.length ? ruleLine(s, r) : '');
       if (k !== key) {
         key = k; facts.clear(); dl.replaceChildren(); const title = list.length > 1 ? `${list.length} airframes` : d ? d.tail : nameOf(s, r), head = h('div', 'row'); if (d && list.length === 1) { const im = h('img'); im.src = icon(d.type, 34); im.width = im.height = 34; im.alt = ''; head.append(im); } head.append(h('div', 'grow', h('h3', '', title), h('div', 'dim', d && list.length === 1 ? frameOf(d).name : list.length > 1 ? list.map((x) => nameOf(s, x)).join(', ') : ''))); if (d && list.length === 1) head.append(button(open ? 'Less' : 'More', 'quiet', () => { open = !open; key = ''; }));
         const primary = as.filter((a) => !a.danger && (open || a.main || !a.off)), plug = (a: Action): boolean => a.id === 'charge' || a.id === 'fast', sorted = d && d.charge > 0 ? [...primary.filter(plug).reverse(), ...primary.filter((a) => !plug(a))] : primary, shown = open ? [...sorted, ...as.filter((a) => !sorted.includes(a))] : sorted.slice(0, 7); chargeB.fast = chargeB.charge = null; notes.length = 0;
-        acts.replaceChildren(...shown.map((a) => { const b = a.hold ? holdButton(a.label, '', () => this.act.run(r, a.id)) : button(a.label, (a.main && !a.off ? 'go' : '') + (a.off ? ' off' : '') + (a.danger ? ' danger' : ''), () => this.act.run(r, a.id), a.off ?? ''); if (plug(a)) chargeB[a.id as 'charge' | 'fast'] = b.firstChild as Text; if (a.on) b.setAttribute('aria-pressed', 'true'); if (a.off || a.note) { const n = h('small', '', a.off ?? a.note); notes.push([a.id, n]); b.append(n); } if (a.key && !a.off) b.title = `Key ${a.key}`; return b; })); card.replaceChildren(head, ...(d && list.length === 1 ? [batEl] : []), state, dl, acts, hist);
+        acts.replaceChildren(...shown.map((a) => { const b = a.hold ? holdButton(a.label, '', () => this.act.run(r, a.id)) : button(a.label, (a.main && !a.off ? 'go' : '') + (a.off ? ' off' : '') + (a.danger ? ' danger' : ''), () => this.act.run(r, a.id), a.off ?? ''); if (plug(a)) chargeB[a.id as 'charge' | 'fast'] = b.firstChild as Text; if (a.on) b.setAttribute('aria-pressed', 'true'); if (a.off || a.note) { const n = h('small', '', a.off ?? a.note); notes.push([a.id, n]); b.append(n); } if (a.key && !a.off) b.title = `Key ${a.key}`; return b; })); const strip = by.length ? h('div', 'ruled', h('span', '', ruleLine(s, r)), h('div', 'acts', ...by.map((a) => { const b = button(a.id === 'ruleSee' ? 'See it' : a.id === 'ruleOff' ? 'Switch rule off' : a.label, '', () => this.act.run(r, a.id)); b.title = a.note ?? ''; return b; }))) : null; card.replaceChildren(head, ...(d && list.length === 1 ? [batEl] : []), state, ...(strip ? [strip] : []), dl, acts, hist);
       }
       if (!d) for (const [id, n] of notes) { const a = as.find((x) => x.id === id); if (a) text(n, a.off ?? a.note ?? ''); }
       if (list.length > 1) { text(state, 'Drop them on a zone, a tasking or the chart.'); return; }
@@ -164,10 +172,10 @@ export class Panels {
   private power(): Part {
     const el = h('div', 'panel dock power', h('span', 'cap', 'Power')), left = h('span', 'left mono'), total = h('div', 'total'), rows = h('div', 'grow'), foot = h('div', 'row'); rows.style.cssText = 'display:flex;flex-direction:column;min-height:0'; el.append(left, total, rows, foot); this.root.append(el); this.box.power = el; let order = false; let trial: { bus: BusId; n: number } | null = null;
     const push = button('Push +4', '', () => this.act.order({ type: 'push', on: !this.act.s.power.push }), 'Four more notches while the reactor heats up'), prio = button('Cut order', 'quiet', () => { order = !order; attr(prio, 'aria-pressed', String(order)); }, 'Who loses power first when there is too little'), cap = h('i'), capm = h('div', 'meter', cap), capT = h('span', 'mono dim'); foot.style.cssText = 'font-size:11px;gap:6px;padding-top:3px'; for (const b of [push, prio]) b.style.cssText = 'font-size:11px;padding:1px 7px'; capT.style.fontSize = '11px'; foot.append(push, prio, h('span', 'grow'), h('span', 'dim', 'Launch charge'), capT); capm.style.width = '44px';
-    type B = { el: HTMLElement; cells: HTMLElement; n: HTMLElement; lab: HTMLElement; name: HTMLElement; up: HTMLButtonElement }; const bus = {} as Record<BusId, B>;
+    type B = { el: HTMLElement; cells: HTMLElement; n: HTMLElement; lab: HTMLElement; name: HTMLElement; up: HTMLButtonElement; flag: HTMLElement }; const bus = {} as Record<BusId, B>;
     const move = (b: BusId): void => { const p = [...this.act.s.power.priority], i = p.indexOf(b); if (i > 0) { p.splice(i, 1); p.splice(i - 1, 0, b); this.act.order({ type: 'powerPriority', priority: p }); } };
     for (const b of BUSES) {
-      const cells = h('div', 'cells'), n = h('span', 'n'), name = h('span', '', BUS_NAME[b].charAt(0).toUpperCase() + BUS_NAME[b].slice(1)), up = button('▲', '', () => move(b), `Keep ${BUS_NAME[b]} longer`), lab = h('span', 'lab', up, name), row = h('div', 'bus', lab, cells, n); for (let i = 0; i < 8; i++) cells.append(h('i', i < POWER.max[b] ? '' : 'none')); row.dataset.bus = b; bus[b] = { el: row, cells, n, lab, name, up }; rows.append(row);
+      const cells = h('div', 'cells'), n = h('span', 'n'), name = h('span', '', BUS_NAME[b].charAt(0).toUpperCase() + BUS_NAME[b].slice(1)), up = button('▲', '', () => move(b), `Keep ${BUS_NAME[b]} longer`), lab = h('span', 'lab', up, name), flag = button('', 'rflag', (e) => { const p = this.root.getBoundingClientRect(), z = p.width / this.L.W || 1; this.act.menu = { ref: { kind: 'bus', id: b }, x: (e.clientX - p.left) / z, y: (e.clientY - p.top) / z }; }), row = h('div', 'bus', lab, cells, h('div', 'end3', flag, n)); for (let i = 0; i < 8; i++) cells.append(h('i', i < POWER.max[b] ? '' : 'none')); row.dataset.bus = b; bus[b] = { el: row, cells, n, lab, name, up, flag }; rows.append(row);
       attr(row, 'role', 'slider'); row.tabIndex = 0; attr(row, 'aria-label', BUS_NAME[b]); attr(row, 'aria-valuemin', '0'); attr(row, 'aria-valuemax', String(POWER.max[b]));
       // Press a notch to ask for that many, the lit one again to give it back, or drag along.
       let start = -1, was = 0; const cellAt = (e: PointerEvent): number => { const r = cells.getBoundingClientRect(), first = cells.firstElementChild!.getBoundingClientRect(); const step = first.width + 2; return clamp(Math.floor((e.clientX - r.left) / step) + 1, 0, POWER.max[b]); };
@@ -182,7 +190,7 @@ export class Panels {
         const p = s.power, want = trial ? { ...p.want, [trial.bus]: trial.n } : p.want, got = trial ? q.powerAfter(s, { [trial.bus]: trial.n }) : p.got, asked = BUSES.reduce((a, b) => a + want[b], 0), spare = p.available - asked, need = this.act.helm ? q.notchesForSpeed(s, this.act.helm.speed) : -1; const ordered = [...p.priority]; if (order) ordered.forEach((b) => rows.append(bus[b].el)); else BUSES.forEach((b, i) => { if (rows.children[i] !== bus[b].el) rows.insertBefore(bus[b].el, rows.children[i] ?? null); });
         const why = reactorWhy(s); text(left, `${why ? why + ', ' : ''}${spare >= 0 ? `${spare} of ${p.available} left` : `${-spare} short`}`); toggle(left, 'warn', spare < 0 || !!why); [...total.children].forEach((c, i) => { const span = Math.max(p.reactorMax, p.available, asked); show(c as HTMLElement, i < span); toggle(c, 'on', i < Math.min(asked, p.available)); toggle(c, 'over', i >= p.available && i < asked); toggle(c, 'lost', i >= p.available && i < p.reactorMax && i >= asked); });
         for (const b of BUSES) {
-          const o = bus[b], short = got[b] < want[b], hurt = behindBus(s, b); const label = b === 'life' && hurt ? 'Life sup.' : b === 'propulsion' && hurt ? 'Engines' : BUS_NAME[b].charAt(0).toUpperCase() + BUS_NAME[b].slice(1); text(o.name, hurt ? `${label} ${pct(hurt.share)}` : label); style(o.name, 'font-size', hurt ? '11px' : ''); toggle(o.name, 'warn', !!hurt); attr(o.name, 'title', hurt?.text ?? ''); text(o.n, short ? `${got[b]}/${want[b]}` : String(want[b])); toggle(o.n, 'warn', short); show(o.up, order); attr(o.el, 'aria-valuenow', String(want[b]));
+          const o = bus[b], short = got[b] < want[b], rule = q.ruleDriving(s, { kind: 'bus', id: b }), mark = rule ? causeFlag(s, { by: 'rule', ruleId: rule.id }) : ''; text(o.flag, mark); show(o.flag, !!mark); if (mark) attr(o.flag, 'title', ruleLine(s, { kind: 'bus', id: b })); const hurt = behindBus(s, b); const label = b === 'life' && hurt ? 'Life sup.' : b === 'propulsion' && hurt ? 'Engines' : BUS_NAME[b].charAt(0).toUpperCase() + BUS_NAME[b].slice(1); text(o.name, hurt ? `${label} ${pct(hurt.share)}` : label); style(o.name, 'font-size', hurt ? '11px' : ''); toggle(o.name, 'warn', !!hurt); attr(o.name, 'title', hurt?.text ?? ''); text(o.n, short ? `${got[b]}/${want[b]}` : String(want[b])); toggle(o.n, 'warn', short); show(o.up, order); attr(o.el, 'aria-valuenow', String(want[b]));
           for (let i = 0; i < POWER.max[b]; i++) { const c = o.cells.children[i]!; toggle(c, 'got', i < got[b]); toggle(c, 'short', i >= got[b] && i < want[b]); toggle(c, 'ghost', (b === 'propulsion' && need >= 0 && i < need && i >= want[b]) || (trial?.bus === b && i === trial.n - 1)); }
         }
         text(push, p.scram > 0 ? `Tripped ${mmss(p.scram)}` : p.push ? `Pushing, ${pct(p.heat)} hot` : p.heat > 0.6 ? `Cooling, ${pct(p.heat)}` : 'Push +4'); attr(push, 'aria-pressed', String(p.push)); style(cap, 'width', p.capacitor * 100 + '%'); toggle(capT, 'warn', p.capacitor < 0.25); text(capT, pct(p.capacitor).padStart(4));
@@ -192,8 +200,6 @@ export class Panels {
 
   // ---- contextual slot -------------------------------------------------------------------------
 
-  /** The rule editor registers itself here. */
-  openRules: (() => void) | null = null;
   private slot(): Part {
     const el = h('div', 'panel dock slot'), tabs = h('div', 'tabs'), body = h('div', 'body'), sea = h('div', 'panel dock sea', h('span', 'cap', 'Sea')); el.append(tabs, body); this.root.append(el, sea); sea.style.cssText = 'background:transparent;pointer-events:none'; this.box.slot = el; this.box.sea = sea; type T = 'weapons' | 'crew' | 'rules'; let pick: T | null = null, auto: T = 'crew', cur = '';
     const btn = Object.fromEntries((['weapons', 'crew', 'rules'] as T[]).map((t) => [t, button(t === 'weapons' ? 'Weapons' : t === 'crew' ? 'Crew' : 'Rules', '', () => { pick = t; })])) as Record<T, HTMLButtonElement>; tabs.append(btn.weapons, btn.crew, btn.rules);
@@ -202,12 +208,12 @@ export class Panels {
     const mounts = new Rows<M, MR>(wList, (m) => m.id, (m) => { const seg = (['hold', 'ask', 'free'] as FireMode[]).map((mode) => button(mode === 'hold' ? 'Hold' : mode === 'ask' ? 'Ask' : 'Free', '', () => this.act.order({ type: 'fireMode', mount: m.id, mode }, { kind: 'mount', id: m.id }))), r: MR = { el: h('div', 'mrow'), name: h('div', '', mountDef(m.id).name), st: h('div', 'dim'), seg, ask: h('div', 'row'), askT: h('b', 'warn grow'), m }; const ans = (yes: boolean) => (): void => { if (r.m.request) this.act.order({ type: 'answer', mount: m.id, contact: r.m.request.contact, yes }, { kind: 'mount', id: m.id }); }; r.ask.append(r.askT, button('Fire', 'go', ans(true)), button('No', '', ans(false))); r.ask.style.gridColumn = '1 / 3'; r.st.style.fontSize = '11px'; const sg = h('div', 'seg', ...seg); r.el.append(h('div', '', r.name, r.st), sg, r.ask); r.el.dataset.mount = m.id; const ref: Ref = { kind: 'mount', id: m.id }; this.grip(r.el, () => ref, 'mount'); return r; },
       (r, m) => { r.m = m; r.seg.forEach((b, i) => attr(b, 'aria-pressed', String(m.mode === ['hold', 'ask', 'free'][i]))); text(r.st, m.health <= 0 ? 'Destroyed' : m.reload > 0 ? `Reloading ${pct(m.reload)}` : m.why ? m.why.text : `${Math.round(m.ready)} ready`); show(r.ask, !!m.request); if (m.request) text(r.askT, `Fire at ${nameOf(this.act.s, { kind: 'contact', id: m.request.contact })}? ${Math.max(0, Math.ceil(m.request.expires - this.act.s.time))} s`); toggle(r.el, 'sel', this.act.selected({ kind: 'mount', id: m.id })); });
     const crewPart = crewPanel(this.act, (el, ref) => this.grip(el, ref, 'team')); cList.append(crewPart.el);
-    type Ru = SimState['rules'][number]; const rules = new Rows<Ru, { el: HTMLElement; a: HTMLElement; b: HTMLElement }>(rList, (x) => String(x.id), (x) => { const r = { el: h('div', 'mrow'), a: h('span'), b: h('span', 'mono dim') }; r.el.append(r.a, r.b); r.b.style.fontSize = '11px'; void x; return r; }, (r, x, i) => { text(r.a, `${i + 1}. ${x.name}`); toggle(r.a, 'dim', !x.enabled); text(r.b, !x.enabled ? 'off' : x.lastFired === null ? 'not yet' : mmss(x.lastFired)); }); const edit = button('Edit rules', '', () => this.openRules?.());
+    const rulePart = rulePanel(this.act, (id) => this.act.openRule(id)); rList.append(rulePart.el); el.append(rulePart.edit);
     return {
       resize: (L) => { if (!L.compact) { place(el, L.slot); if (L.sea.w) place(sea, L.sea); } show(sea, !L.compact && L.sea.w > 0); },
       update: (s) => {
         const hostile = s.contacts.some((c) => (c.playerId ?? c.guess) === 'hostile'), hurt = watch(s).list.length > 0 || s.teams.some((x) => x.trapped), now: T = s.mounts.some((m) => m.request) || s.contacts.some((c) => c.domain === 'missile') ? 'weapons' : hurt ? 'crew' : hostile ? 'weapons' : s.rules.length ? 'rules' : 'crew'; if (now !== auto) { auto = now; pick = null; } const t = pick ?? auto; for (const k of ['weapons', 'crew', 'rules'] as T[]) attr(btn[k], 'aria-pressed', String(k === t));
-        if (t !== cur) { cur = t; body.replaceChildren(t === 'weapons' ? wList : t === 'crew' ? cList : rList, note); } if (t === 'weapons') { mounts.set([...s.mounts].sort((a, b) => Number(!!b.request) - Number(!!a.request))); text(note, ''); } else if (t === 'crew') { crewPart.update(s); text(note, ''); } else { rules.set(s.rules); if (this.openRules && !edit.isConnected) rList.after(edit); text(note, s.rules.length ? '' : 'No standing rules yet.'); }
+        show(rulePart.edit, t === 'rules'); if (t !== cur) { cur = t; body.replaceChildren(t === 'weapons' ? wList : t === 'crew' ? cList : rList, note); } if (t === 'weapons') { mounts.set([...s.mounts].sort((a, b) => Number(!!b.request) - Number(!!a.request))); text(note, ''); } else if (t === 'crew') { crewPart.update(s); text(note, ''); } else { rulePart.update(s); text(note, ''); }
       },
     };
   }

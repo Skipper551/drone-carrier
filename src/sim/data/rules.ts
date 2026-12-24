@@ -108,6 +108,7 @@ export const CONDITIONS: RuleWords = {
   armed: { label: 'Armed', group: 'Drone', args: [], say: 'it is armed', not: 'it is not armed', about: ['drone'] },
   folded: { label: 'Wings folded', group: 'Drone', args: [], say: 'its wings are folded', not: 'its wings are spread', about: ['drone'] },
   mission: { label: 'Has a mission', group: 'Drone', args: [], say: 'it has a mission', not: 'it has no mission', about: ['drone'] },
+  tasked: { label: 'Is needed for a tasking', group: 'Drone', args: [], say: 'a tasking needs it', not: 'no tasking needs it', about: ['drone'] },
   charging: { label: 'Is charging', group: 'Drone', args: [], say: 'it is charging', not: 'it is not charging', about: ['drone'] },
   launchOdds: { label: 'Launch odds', group: 'Drone', args: [cmp('above'), percent(90)], say: 'the odds of a good launch are {cmp} {value} percent', about: ['drone'] },
   landOdds: { label: 'Landing odds', group: 'Drone', args: [cmp('above'), percent(80)], say: 'the odds of a good landing are {cmp} {value} percent', about: ['drone'] },
