@@ -236,7 +236,8 @@ export function planTrip(s: SimState, d: Drone, ask: TripAsk): Trip {
     if (onLift && !ask.standing) { const l = liftOf(s, onLift); if (l.pos !== here.level) stop(reason('liftMoving', `${LIFTS[onLift].name} is still moving`, [{ kind: 'lift', id: onLift }])); }
   } else {
     const usable = LIFT_IDS.filter((l) => (!frameOf(d).big || LIFTS[l].big) && (!ask.via || l === ask.via) && (!onLift || l === onLift));
-    const reach = (l: LiftId): number => { const L = LIFTS[l], a = Math.abs(here.x - L.x) + Math.abs(here.y - L.y), b = Math.abs(target.x - L.x) + Math.abs(target.y - L.y); return a + b + (liftOf(s, l).pos === here.level ? 0 : 8) + liftSeconds(liftOf(s, l)); };
+    // In seconds: the way there and back, the ride, and waiting for the platform if it is on the other level.
+    const reach = (l: LiftId): number => { const L = LIFTS[l], a = Math.abs(here.x - L.x) + Math.abs(here.y - L.y), b = Math.abs(target.x - L.x) + Math.abs(target.y - L.y); const ride = liftSeconds(liftOf(s, l)), way = a / (TOW.speed * towPace(s)); return way + b / (TOW.speed * towPace(s)) + ride + Math.max(0, Math.abs(liftOf(s, l).pos - here.level) * ride - way - TOW.couple); };
     usable.sort((a, b) => reach(a) - reach(b) || (a < b ? -1 : 1));
     let first: Trip | null = null;
     for (const l of usable) {

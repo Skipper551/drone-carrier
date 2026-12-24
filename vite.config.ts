@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: ['**/node_modules/**', '**/.claude/**', '**/dist/**'],
+    // Some tests fly thousands of landings or shots. On a busy machine they need more than the default 5 seconds.
+    testTimeout: 30000,
   },
 });

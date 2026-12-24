@@ -11,8 +11,17 @@ const EVERY_SPOT = SPOTS.filter((s) => s.kind === 'park' || s.kind === 'bay' || 
 const lift = (s: ReturnType<typeof deck>, id: 'L1' | 'L2') => s.deck.lifts.find((l) => l.id === id)!;
 
 describe('a tow', () => {
+  test('between two sound lifts it takes the quicker one, give or take', () => {
+    // Every trip between the decks, measured against the better of the two lifts.
+    let trips = 0, lost = 0, worst = 0;
+    for (const a of SPOTS) for (const b of SPOTS) {
+      if (a.level === b.level || (trips++ % 3)) continue; const s = deck([a.id, 'scout']), d = on(s, a.id), t = (via?: 'L1' | 'L2'): number => q.previewMove(s, d.id, b.id, via).seconds || 999;
+      const x = t() - Math.min(t('L1'), t('L2')); if (x > 1) { lost++; worst = Math.max(worst, x); }
+    }
+    expect(lost / (trips / 3)).toBeLessThan(0.1); expect(worst).toBeLessThan(12);
+  });
   test('a damaged lift is slower, and the promised time knows it', () => {
-    const time = (health: number): [number, number] => { const s = deck(['H5', 'scout']); for (const l of s.deck.lifts) l.health = health; const d = on(s, 'H5'), told = q.previewMove(s, d.id, 'C1').seconds; must(s, { type: 'move', drone: d.id, to: 'C1' }); let t = 0; while (!(d.place.kind === 'spot' && d.place.spot === 'C1') && t < 300) { run(s, 1); t++; } return [told, t]; };
+    const time = (health: number): [number, number] => { const s = deck(['H5', 'scout']); for (const l of s.deck.lifts) l.health = health; order(s, { type: 'crewAuto', on: false }); const d = on(s, 'H5'), told = q.previewMove(s, d.id, 'C1', 'L1').seconds; must(s, { type: 'move', drone: d.id, to: 'C1', via: 'L1' }); let t = 0; while (!(d.place.kind === 'spot' && d.place.spot === 'C1') && t < 300) { run(s, 1); t++; } return [told, t]; };
     const [a, x] = time(1), [b, y] = time(0.4); expect(b).toBeGreaterThan(a + 3); expect(y).toBeGreaterThan(x + 3); expect(Math.abs(b - y)).toBeLessThan(12);
   });
   test('goes from bay to catapult by lift in about a minute, and the preview says so', () => {

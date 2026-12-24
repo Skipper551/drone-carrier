@@ -42,7 +42,7 @@ export const WORKING = {
   /** Hole closed per second. */
   patch: 0.00013,
   /** Machinery repaired per second, and deck gear and robots. */
-  fix: 0.0034, gear: 0.012,
+  fix: 0.0034, gear: 0.006,
   /** Too much smoke or water to repair anything. */
   fixSmoke: 0.5, fixWater: 0.3,
   /** Without the bow stores spare parts run short. */
