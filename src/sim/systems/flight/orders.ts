@@ -121,7 +121,8 @@ export const flightOrders: Handlers = {
       const parked = stripFoul(s, STRIP.width - 2, d.id).filter((r) => { const x = r.kind === 'drone' ? findDrone(s, Number(r.id)) : null; return !!x && (x.place.kind === 'spot' || x.place.kind === 'loose' || x.place.kind === 'wreck'); });
       if (parked.length) return no(foulReason(s, parked));
     }
-    if (!o.force && c.odds.crash > ODDS.refuse) return tooRisky(d, 'landing', c, { ...o, force: true });
+    // With the battery running out on the way, trying is still the best thing it can do.
+    if (!o.force && c.odds.crash > ODDS.refuse && c.factors[0]?.code !== 'dry') return tooRisky(d, 'landing', c, { ...o, force: true });
     takenBy(d, src); d.cleared = true; if (d.phase === 'transit' || d.phase === 'station') sendHome(s, d, src, null);
     call(s, d, 'info', `${d.tail} cleared to land.`, 'Deck'); return OK;
   },

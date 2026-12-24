@@ -5,6 +5,7 @@ import { DEG, KN, hypot, shipToWorld, wrapPi } from '../src/sim/core/math.ts';
 import { AIR, FLIGHT } from '../src/sim/data/flight.ts';
 import { CATS } from '../src/sim/data/layout.ts';
 import { spotDef } from '../src/sim/core/state.ts';
+import { roll } from '../src/sim/core/rng.ts';
 import { setPlace } from '../src/sim/systems/deck/api.ts';
 import { capacitorRate } from '../src/sim/systems/power/api.ts';
 import { closure, fromStrip, toStrip } from '../src/sim/systems/flight/geometry.ts';
@@ -197,6 +198,23 @@ describe('recovery', () => {
       const told = `${types.join(', ')} seed ${seed}: ${s.reports.slice(-5).map((r) => r.text).join(' ')}`;
       expect(s.drones.map((d) => d.place.kind), told).toEqual(types.map(() => 'spot')); expect(s.stats['waveOffs'] ?? 0, told).toBe(0);
     }
+  });
+  test('any mix cleared within a minute gets down, one behind the other, and a wave-off is rare', () => {
+    let waved = 0, all = 0;
+    for (let seed = 1; seed <= 14; seed++) {
+      let k = 0; const R = (): number => roll(seed, 'flight', 7, k++), types = ['scout', 'interceptor', 'relay', 'strike', 'jammer'] as const;
+      const s = world({ seed, heading: 35 + R() * 25, group: Array.from({ length: 2 + Math.floor(R() * 3) }, (_, i) => ({ type: types[Math.floor(R() * 5)]!, num: i + 1, air: { x: (R() - 0.6) * 8000, y: (R() - 0.5) * 8000, phase: 'return' as const }, battery: 0.95 })) });
+      const at = s.drones.map(() => 30 + R() * 60), mine = [...s.drones]; all += mine.length;
+      run(s, 480, () => { mine.forEach((d, i) => { if (s.time >= at[i]! && !d.cleared && (d.phase === 'return' || d.phase === 'marshal')) order(s, { type: 'land', drone: d.id }); }); return mine.every((d) => d.place.kind !== 'air' && d.place.kind !== 'strip' && d.phase === 'none' && d.place.kind !== 'tow'); });
+      for (const d of mine) expect(['spot', 'wreck', 'gone'], `seed ${seed}, ${d.tail}`).toContain(d.place.kind); waved += s.stats['waveOffs'] ?? 0;
+    }
+    expect(waved, `${waved} of ${all}`).toBeLessThanOrEqual(all / 20);
+  });
+  test('nobody is promised a clean landing by a drone that cannot get there', () => {
+    const s = world({ group: [{ ...back('scout'), battery: 0.5 }] }), d = only(s); run(s, 20); expect(q.landCheck(s, d.id).odds.good).toBeGreaterThan(0.9);
+    d.battery = 0.004; expect(q.marginSeconds(s, d)).toBeLessThan(0); const c = q.landCheck(s, d.id); expect(c.odds.good).toBeLessThan(0.1); expect(c.factors[0]!.text).toMatch(/battery is flat \d+ seconds before the wires/);
+    // It is still the best thing to try, so the order goes through.
+    order(s, { type: 'land', drone: d.id });
   });
   test('a tow that waits for a lander goes as soon as that lander no longer needs the strip', () => {
     const s = world({ group: [{ type: 'relay', num: 1, spot: 'A5' }, { ...back('interceptor'), num: 2 }] }), [relay, lander] = s.drones as [Drone, Drone];

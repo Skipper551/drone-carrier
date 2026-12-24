@@ -134,6 +134,8 @@ export const ODDS = {
     lineup: { bolter: 0.02, hard: 0.06, crash: 0.03 },
     hull: { bolter: 0.02, hard: 0.16, crash: 0.12 },
     battery: { bolter: 0, hard: 0.03, crash: 0.03 },
+    /** Flat before it is even on final. Once there it glides in. */
+    dry: { bolter: 0, hard: 0, crash: 2 },
     weakLink: { bolter: 0.15, hard: 0, crash: 0 },
     wing: { bolter: 0, hard: 0.08, crash: 0.15 },
   },

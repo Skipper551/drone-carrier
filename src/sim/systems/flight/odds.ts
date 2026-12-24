@@ -10,6 +10,7 @@ import type { Drone, Odds, Reason, Ref, SimState } from '../../types.ts';
 import { stripFoul } from '../deck/api.ts';
 import { steadyWind } from '../ship/api.ts';
 import { expectedMotion } from '../ship/motion.ts';
+import { marginSeconds } from './energy.ts';
 import { closure, toStrip } from './geometry.ts';
 
 export type At = { heading: number; speed: number };
@@ -64,6 +65,8 @@ export function landCheck(s: SimState, drone: number, at?: At): Check {
   sum.add(K.list, c.list - 0.4, listReason(c.list));
   sum.add(K.hull, 0.7 - d.hull, hullReason(d));
   if (d.battery < 0.03) sum.add(K.battery, 1, reason('battery', `Battery ${Math.ceil(d.battery * 100)} percent, no second try`, [me], { actual: d.battery * 100, limit: 3 }));
+  const short = d.place.kind === 'air' && d.phase !== 'final' && d.phase !== 'launch' ? -marginSeconds(s, d) : 0;
+  if (short > (up ? 0 : AIR.final.seconds)) sum.add(K.dry, 1, reason('dry', `The battery is flat ${Math.round(short)} seconds before the wires`, [me], { actual: -short, limit: 0 }));
   if (d.link === 'weak' && !up) sum.add(K.weakLink, 1, reason('link', 'Weak link, no help from the ship', [me]));
   const blocked: Reason[] = [];
   if (up) blocked.push(...padTrouble(s, d));

@@ -28,6 +28,16 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Two tow robots per level. They do not ride lifts.
 - Wing folding needs no crew. Loadouts, repairs and reloads do.
 
+## Landing in line
+
+- Whatever stands on the strip is towed off at once, whoever is coming in. The rule that keeps the strip free for the next lander applies only to tows that want to cross it.
+- Drones cleared together get a place in line. One that would arrive too early flies its leg further out, or comes in slower when it is already straight behind the ship. The gap is 49 seconds at the wires: 34 to clear the strip, 10 to be promised it, 5 spare. In 349 random landings one was waved off.
+- The arrival time is worked out from the path really flown (turn, cross, turn in), so the times on the table can be trusted to a few seconds in most cases.
+- A drone the ship waves off needs a new clearance. The player decides whether it tries again.
+- A drone whose battery runs out on the way shows the loss it is heading for instead of good odds, but the order to land is never refused for that.
+- The watch ends only when the last drone has stopped.
+- Charging: more power alone does not speed up a slow charge, "Charge fast" does, and the coach teaches it in that order. Fast charging wears the airframe, so it stays the player's choice.
+
 ## Bridge
 
 - The bridge is 8 m above the flight deck and the watch sits in a sunken pit. Any higher and the sill hides the landing strip.
