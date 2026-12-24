@@ -6,27 +6,28 @@
 
 ## Now
 
-Steps 1 and 2 of the brief side by side: the first playable slice (launch, turn into wind, land, charge) from the table and the bridge.
+Step 3 of the brief (sensors, contacts, drone missions) and step 4 (crew, fire, flooding) are being built side by side in worktrees `agent-ac4bc08cb2d308a47` and `sim-crew`. Both land on `main` in small steps.
 
 ## Works
 
-- Simulation: ship motion and weather, power, catapults, flight and landing with honest odds, deck tows, lifts, reservations, charging, loadouts, plans. Scenario director with First watch and a sandbox.
-- Table: flight deck and hangar stacked, dragging aircraft, wind polar, power, sea chart, landing stack, launch and landing odds, coach lines.
-- Bridge: look up from the table without a cut, stations with live displays, crew, sea, sky, deck traffic.
+- Simulation: ship motion and weather, power, catapults, flight and landing with honest odds, landings in line, deck tows, lifts, reservations, charging, loadouts, repairs, plans. Scenario director with First watch and a sandbox.
+- Table: flight deck and hangar stacked, dragging aircraft, wind dial, power, sea chart, landing stack, launch and landing odds, coach lines, end screen, phone layout (sideways).
+- Bridge: look up from the table without a cut, stations with live displays, crew, sea, sky, deck traffic, sound. On a landing the view goes to the aft glass and follows the drone in.
 - The ship is 220 m long since the owner's feedback of 24 December.
-- More than 200 tests: hand checks, honest odds, random decks, impossible-state checks, determinism.
+- Step 2 is closed: a fresh player's five worst complaints are fixed (silent end of the watch, two landings blocking each other for good, LAND turning into WAVE OFF under the cursor, charging advice that did nothing, a landing hidden behind a wall).
+- 270 tests: hand checks, honest odds, random decks, random landing groups, impossible-state checks, determinism.
 
 ## Broken or missing
 
-- Sound, contacts and hostiles, weapons, crew work, fire and flooding, standing rules, scenarios 2 and 3, endless.
-- Escort, intercept, attack, rescue and deliver only fly to the target so far.
-- No fresh playtest of the slice yet.
+- Contacts and hostiles, weapons, crew work, fire and flooding, standing rules, scenarios 2 and 3, endless.
+- Escort, intercept, attack, rescue and deliver only fly to the target so far, so "Runaway drone" in First watch cannot be won yet and costs 45 confidence.
+- Nobody has listened to the sound yet. Rain, fog and night have not been looked at from the bridge. A real touch screen has not been tried.
 
 ## Next
 
-1. Finish the deck, table and bridge tracks, play the slice, one fresh playtest agent, fix its five points.
-2. Step 3: remaining deck logistics, sensors and contacts. A paused start of the sensors track is on the local branch of the agent worktree `agent-ac4bc08cb2d308a47`, not on main.
-3. Then steps 4 to 10 and the extras, in the order of the brief.
+1. Land steps 3 and 4 in the simulation, then show them on the table (contacts, compartments, crew) and the bridge (alarms, smoke, light).
+2. One fresh playtest, fix its five points.
+3. Then steps 5 to 10 and the extras, in the order of the brief.
 
 ## How to continue from a cold start
 
