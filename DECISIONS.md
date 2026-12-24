@@ -28,6 +28,14 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Two tow robots per level. They do not ride lifts.
 - Wing folding needs no crew. Loadouts, repairs and reloads do.
 
+## Bridge
+
+- The bridge is 8 m above the flight deck and the watch sits in a sunken pit. Any higher and the sill hides the landing strip.
+- The table is 2.4 x 1.5 m.
+- Looking up, the view follows events (a launch, a landing, a stopped drone until the robot has it) until the player moves the cursor well away. Then the cursor steers.
+- V goes to the window corner, bow or aft, that the player is looking towards.
+- Everything goes nearly silent for the quarter second before a catapult shot. At 2x and 4x speed only the heavy sounds of a launch or landing are kept.
+
 ## Interface
 
 - "Fine" has no colour. Hue is only for attention, loss, wind and selection (review point 5). This replaces the cyan in the first plan.
