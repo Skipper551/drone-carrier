@@ -4,6 +4,7 @@ import { AIRFRAMES } from '../../sim/data/airframes.ts';
 import { CATS, LIFTS, STRIP } from '../../sim/data/layout.ts';
 import { DT } from '../../sim/index.ts';
 import type { Actor, Drone, SimState } from '../../sim/types.ts';
+import { worldToShip } from '../../sim/core/math.ts';
 import { clamp, ease, lerp, poseNow, smooth01, worldPoint, type PoseNow, type ShipNow } from '../app/frames.ts';
 import type { Frame } from '../contracts.ts';
 import { towRobot } from '../models/airframes.ts';
@@ -25,7 +26,7 @@ export class Life {
   readonly deck = new THREE.Group(); readonly world = new THREE.Group(); readonly puffs = new Puffs(); readonly beam = new LandingLight();
   private aboard = new Fleet(24); private air = new Fleet(24); private bots: THREE.InstancedMesh; private wires: THREE.Mesh; private wirePos: THREE.BufferAttribute; private twang: { n: number; t: number } | null = null; private shuttle = [CATS.C1.from.x, CATS.C2.from.x];
   private traffic = new Map<number, THREE.Mesh>(); private trafficMat = surfaceMaterial({ wear: 0.3, scale: 0.05 }); private seen = -1; private bank = new Map<number, number>();
-  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private scale = new THREE.Vector3(); private nose = new THREE.Vector3(); private haze = 0; private lit = 0; private plate = { C1: 0, C2: 0 }; private light = new THREE.Color(); private owed = 0;
+  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private scale = new THREE.Vector3(); private nose = new THREE.Vector3(); private haze = 0; private lit = 0; private trail = [Infinity, Infinity]; private plate = { C1: 0, C2: 0 }; private light = new THREE.Color(); private owed = 0;
 
   constructor(readonly model: ShipModel) {
     this.aboard.prepare(); this.air.prepare(); this.deck.add(this.aboard.group, this.puffs.mesh); this.world.add(this.air.group, this.beam.points); this.bots = new THREE.InstancedMesh(towRobot(), model.metal, 8); this.bots.castShadow = true; this.bots.frustumCulled = false; this.deck.add(this.bots);
@@ -42,7 +43,7 @@ export class Life {
       if (this.hidden(d)) return; const slump = d.place.kind === 'wreck' ? 0.16 : 0; this.e.set(slump, -p.h, slump * 0.5); this.m.compose(this.v.set(p.x, p.z - slump * 2.5, p.y), this.q.setFromEuler(this.e), this.one); this.aboard.add(d.type, item); if (near) { this.nav(d, 1); if (d.phase === 'rollout') this.beam.add(this.nose.set(5.4, 1.2, 0).applyMatrix4(this.m), 0.25 + 0.45 * this.lit); } return;
     }
     const rate = (d.pose.h - d.pose.ph + Math.PI * 3) % (Math.PI * 2) - Math.PI, goal = clamp(Math.atan((d.speed * rate) / DT / 9.81), -1, 1), b0 = this.bank.get(d.id) ?? 0, bank = b0 + (goal - b0) * ease(dt, 0.35); this.bank.set(d.id, bank);
-    const climb = d.speed > 5 && d.type !== 'lifter' ? Math.atan((d.pose.z - d.pose.pz) / DT / d.speed) : -Math.min(0.2, d.speed * 0.003); worldPoint(ship, p.x, p.y, p.z, this.v);
+    const climb = d.phase === 'launch' && d.leg === 2 && d.type !== 'lifter' ? Math.max(0.13, Math.atan((d.pose.z - d.pose.pz) / DT / d.speed)) /* Nose up and hanging on its propeller, even while it sinks off the bow. */ : d.speed > 5 && d.type !== 'lifter' ? Math.atan((d.pose.z - d.pose.pz) / DT / d.speed) : -Math.min(0.2, d.speed * 0.003); worldPoint(ship, p.x, p.y, p.z, this.v);
     // The simulation flies to a level deck. Close in, ride with the real one so wheels meet steel.
     const far = Math.hypot(this.v.x, this.v.z), k = near ? 1 - smooth01((far - 90) / 200) : 0; if (k > 0) { const l = Math.cos(Math.PI / 2 - ship.heading), n = Math.sin(Math.PI / 2 - ship.heading), sx = l * this.v.x - n * this.v.z, sz = n * this.v.x + l * this.v.z, y = shipM.elements[1]! * sx + shipM.elements[9]! * sz + ship.heave; this.v.y += y * k; }
     // Far out on final it is drawn up to twice its size, as an eye that is watching for it would see it.
@@ -65,11 +66,13 @@ export class Life {
   }
   private smoke(s: Readonly<SimState>, dt: number): void {
     if (this.seen < 0 || this.seen > s.eventSeq) this.seen = s.eventSeq; const P = this.puffs, R = Math.random;
-    for (const e of s.events) if (e.n > this.seen) { this.seen = e.n; if (e.frame !== 'ship') continue;
-      if (e.kind === 'catFire') for (let i = 0; i < 40; i++) P.add(e.x + (i / 40) * (CATS.C1.to.x - CATS.C1.from.x) * 0.95 + R(), 0.2, e.y + (R() - 0.5) * 0.9, 9 + R() * 8, 1.2 + R() * 1.6, (R() - 0.5) * 1.5, 2.2 + R() * 2.6, 0.45, 2.8 + R() * 2.2, 1.35, 0.8);
-      else if (e.kind === 'touch') for (let i = 0; i < 9; i++) P.add(e.x - i * 0.6, 0.2, e.y + (i % 2 ? 1 : -1) * 0.9, 10, 0.9, (R() - 0.5) * 2, 0.9 + R() * 0.7, 0.3, 1.9, 0.62, 0.55); }
+    for (const e of s.events) if (e.n > this.seen) { this.seen = e.n; if (e.kind !== 'touch') continue;
+      // A bolter touches too, but by then the simulation has it in world axes again.
+      const at = e.frame === 'ship' ? e : worldToShip(e.x, e.y, s.ship.x, s.ship.y, s.ship.heading); for (let i = 0; i < 16; i++) P.add(at.x - 0.8 + i * 0.45, 0.2, at.y + (i % 2 ? 1 : -1) * 1.1, 9 + R() * 6, 0.7 + R() * 0.7, (R() - 0.5) * 2, 0.8 + R() * 0.9, 0.25, 1.5 + R(), 0.7, 0.42 * Math.min(1.5, e.mag || 1)); }
+    // The stroke is electric, so no wall of steam: a thin veil torn out of the damp slot, close behind the shuttle.
+    for (const [i, id] of (['C1', 'C2'] as const).entries()) { const x = this.shuttle[i]!, was = this.trail[i]!; this.trail[i] = x; if (s.deck.cats.find((c) => c.id === id)?.phase !== 'firing' || x <= was) continue; const n = Math.min(24, Math.ceil((x - was) / 0.45)); for (let q = 0; q < n; q++) P.add(was + ((x - was) * (q + R())) / n, 0.15, CATS[id].from.y + (R() - 0.5) * 0.4, 5 + R() * 9, 0.5 + R() * 0.9, (R() - 0.5) * 1.2, 0.9 + R() * 1.3, 0.35, 1.5 + R() * 1.4, 1.3, 0.24); }
     // Thin steam from the catapult slots, thick while one is under tension.
-    this.owed += dt; if (this.owed < 0.09) return; this.owed = 0; for (const c of s.deck.cats) { const k = CATS[c.id], hot = c.phase !== 'idle'; if (R() < (hot ? 0.95 : 0.16)) P.add(k.from.x + R() * (hot ? 14 : 48), 0.15, k.from.y + (R() - 0.5) * 0.3, 0, 0.5 + R() * 0.5, 0, 1.4 + R(), 0.2, hot ? 1.5 : 0.9, 1.1, hot ? 0.42 : 0.2); }
+    this.owed += dt; if (this.owed < 0.09) return; this.owed = 0; for (const c of s.deck.cats) { const k = CATS[c.id], hot = c.phase !== 'idle'; if (R() < (hot ? 0.95 : 0.16)) P.add(k.from.x + R() * (hot ? 14 : 48), 0.15, k.from.y + (R() - 0.5) * 0.3, 0, 0.5 + R() * 0.5, 0, 1.4 + R(), 0.2, hot ? 1.5 : 0.9, 1.1, hot ? 0.3 : 0.14); }
   }
   private others(s: Readonly<SimState>, a: number, ship: ShipNow, now: number): void {
     const live = new Set<number>(); for (const o of s.actors as Actor[]) { if (o.dead && o.kind !== 'wreck') continue; live.add(o.id); let m = this.traffic.get(o.id); if (!m) { m = new THREE.Mesh(vesselGeometry(o.kind), this.trafficMat); m.rotation.order = 'YZX'; m.name = o.kind; this.traffic.set(o.id, m); this.world.add(m); } const p = poseNow(o.pose, a, this.p), up = isAir(o.kind) ? p.z : o.kind === 'submarine' && p.z < -5 ? -60 : Math.sin(now * 0.55 + o.id) * s.env.seaState * 0.22; worldPoint(ship, p.x, p.y, up, m.position); m.rotation.set(Math.sin(now * 0.43 + o.id) * 0.012 * s.env.seaState, Math.PI / 2 - p.h, Math.sin(now * 0.6 + o.id * 2) * 0.007 * s.env.seaState); }

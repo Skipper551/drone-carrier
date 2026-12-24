@@ -60,11 +60,14 @@ export class Sea {
           vec2 q = vec2(uShip.x * vP.x - uShip.y * vP.z, uShip.y * vP.x + uShip.x * vP.z); float spd = clamp(uShip.z / 12.0, 0.0, 1.4);
           float aft = -(q.x + 104.0), along = max(aft, 0.0), side = q.y - 0.5 * uShip.w * along * along;
           float wide = 11.0 + along * 0.045, core = smoothstep(wide, wide * 0.45, abs(side)) * step(0.0, aft) * exp(-along / (260.0 + 380.0 * spd));
-          float hullW = 17.0 * smoothstep(112.0, 42.0, q.x), nearHull = exp(-max(abs(q.y) - hullW, 0.0) / (1.2 + 2.6 * spd)) * step(-110.0, q.x) * step(q.x, 114.0);
+          float ahead = max((q.x - 34.0) / 75.0, 0.0), quarter = max((-72.0 - q.x) / 38.0, 0.0), hullW = 17.0 * pow(max(0.0, 1.0 - pow(ahead, 2.3)), 0.8) - 3.2 * quarter * quarter, gap = max(abs(q.y) - hullW, 0.0), runs = clamp((108.0 - q.x) / 218.0, 0.0, 1.0);
+          // Water thrown aside at the stem, then a torn seam that widens along her side.
+          float go = smoothstep(0.3, 7.5, uShip.z), onHull = step(-111.0, q.x) * step(q.x, 113.0), nearHull = exp(-gap / ((0.5 + 5.5 * runs) * (0.45 + 0.8 * spd))) * onHull;
+          float bow = exp(-pow((gap - (108.0 - q.x) * 0.30) / (1.0 + (108.0 - q.x) * 0.05), 2.0)) * smoothstep(114.0, 107.0, q.x) * smoothstep(20.0, 100.0, q.x) * (0.5 + 0.9 * spd);
           float arm = 0.0; { float back = 104.0 - q.x; if (back > 0.0) { float w = abs(abs(q.y - 0.5 * uShip.w * along * along) - (3.0 + back * 0.33)); arm = exp(-w / (1.5 + back * 0.02)) * exp(-back / (90.0 + 160.0 * spd)); } }
           vec2 tear = (s1 + s2) * 0.55; float cells = texture2D(uNoise, vP.xz / 20.333 + uOrigin[0] * 3.0 + tear * 0.35).a, fine = texture2D(uNoise, vP.xz / 8.65 + uOrigin[1].yx * 2.0 + tear * 0.2).r, froth = texture2D(uNoise, vP.xz / 3.05 + uOrigin[0] * 20.0).g;
           float lace = smoothstep(0.55, 0.12, cells) * 0.45 + fine * 0.38 + froth * 0.27;
-          float foam = clamp((core * 1.25 + nearHull * 0.75 + arm * 0.7) * spd, 0.0, 1.0); foam = clamp(foam * 0.35 + foam * smoothstep(0.75 - foam * 0.7, 1.05 - foam * 0.55, lace), 0.0, 1.0);
+          float foam = clamp((core * 1.15 + nearHull * 0.95 + bow * 0.9 + arm * 0.45) * go, 0.0, 1.0); foam = clamp(foam * 0.35 + foam * smoothstep(0.75 - foam * 0.7, 1.05 - foam * 0.55, lace), 0.0, 1.0);
           float crest = vH * 0.55 + (s3.x + s3.y) * 2.2 + (big - 0.5) * 1.3; // A breaking crest is a short line across the wind with a torn patch of old foam behind it.
           vec2 wq = vec2(dot(vP.xz + uOrigin[0] * 61.0, uWind), dot(vP.xz + uOrigin[0] * 61.0, vec2(-uWind.y, uWind.x))); float crestN = texture2D(uNoise, vec2(wq.x / 6.7, wq.y / 29.0) + tear * 0.12 + uOrigin[2], -2.0).r * 0.6 + texture2D(uNoise, vec2(wq.x / 19.0, wq.y / 53.0) + 0.37, -2.0).r * 0.4, trail = texture2D(uNoise, vec2(wq.x / 43.0, wq.y / 11.0) + tear * 0.10 + 0.61, -1.0).r * 0.6 + texture2D(uNoise, wq / 97.0).r * 0.4;
           // Cover follows the wind: one crest in three hundred at 7 m/s, a white-streaked sea at 20.

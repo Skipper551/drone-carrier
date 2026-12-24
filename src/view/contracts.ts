@@ -22,6 +22,8 @@ export interface Frame {
   alpha: number;
   /** 0 = at the table, 1 = fully looking up. */
   lookUp: number;
+  /** 0 = on the bridge, 1 = the eye is out over the deck, following something. */
+  outdoors?: number;
 }
 
 export interface TableView {

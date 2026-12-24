@@ -19,7 +19,7 @@ interface Bed { gain: GainNode; pan?: StereoPannerNode; osc: OscillatorNode[]; f
 /** The mix. Everything is driven by the state and its events; it never changes them. */
 class Audio implements AudioView {
   private ctx: AudioContext | null = null; private s!: Synth; private master!: GainNode; private bus!: Record<Bus | 'touch', GainNode>; private muffle!: BiquadFilterNode; private hush!: GainNode; private duck!: GainNode; private bed!: Record<'engine' | 'sea' | 'wind' | 'rain' | 'vent' | 'whine' | 'tones' | 'lift' | 'motor', Bed>;
-  private seen = -1; private reports = -1; private last = new Map<string, number>(); private resetting = new Set<string>(); private view = 0; private life = 1; private paused = false; private squelchAt = 0; private harm!: DamageSound;
+  private seen = -1; private reports = -1; private last = new Map<string, number>(); private resetting = new Set<string>(); private view = 0; private open = 0; private life = 1; private paused = false; private squelchAt = 0; private harm!: DamageSound;
 
   constructor(private game: Game) { onCue((c, k) => { const [v, g] = TOUCH[c]; this.play(v, 'touch', g * clamp(k, 0.3, 1.4), 0, 0); }); onClatter((k, x) => this.play('clatter', 'room', 0.25 + 0.75 * k, clamp(x / 5, -0.7, 0.7), 0)); document.addEventListener('visibilitychange', () => { if (this.ctx) void (document.hidden ? this.ctx.suspend() : this.ctx.resume()); }); }
 
@@ -45,7 +45,7 @@ class Audio implements AudioView {
   update(f: Frame): void {
     const s = f.game.state; if (this.seen < 0 || this.seen > s.eventSeq) { this.seen = s.eventSeq; this.reports = s.reports.length ? s.reports[s.reports.length - 1]!.id : 0; }
     const c = this.ctx; if (!c || c.state !== 'running') { this.seen = s.eventSeq; return; }
-    const g = f.game, look = f.lookUp, atGlass = g.ui.view === 'window' ? 1 : 0; this.view += (atGlass - this.view) * (1 - Math.exp(-f.dt / 0.3)); this.paused = g.paused; this.to(this.master.gain, g.settings.muted ? 0 : Math.pow(g.settings.volume, 1.5) * 1.1, 0.03); this.to(this.muffle.frequency, lerp(lerp(1150, 1900, look), 6200, this.view), 0.12); this.to(this.bus.deck.gain, lerp(lerp(0.85, 1, look), 1.15, this.view), 0.12); this.to(this.bus.touch.gain, lerp(0.75, 0.4, look), 0.1);
+    const g = f.game, look = f.lookUp, atGlass = Math.max(g.ui.view === 'window' ? 1 : 0, f.outdoors ?? 0); this.open = f.outdoors ?? 0; this.view += (atGlass - this.view) * (1 - Math.exp(-f.dt / 0.3)); this.paused = g.paused; this.to(this.master.gain, g.settings.muted ? 0 : Math.pow(g.settings.volume, 1.5) * 1.1, 0.03); this.to(this.muffle.frequency, lerp(lerp(lerp(1150, 1900, look), 6200, this.view), 15000, this.open), 0.12); this.to(this.bus.deck.gain, lerp(lerp(0.85, 1, look), 1.15, this.view), 0.12); this.to(this.bus.touch.gain, lerp(0.75, 0.4, look), 0.1);
     this.events(s, f); this.beds(s, f); this.harm.update(s, g.alarm, f.dt, g.paused, lerp(lerp(0.7, 1, look), 1.7, this.view));
   }
 

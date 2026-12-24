@@ -28,6 +28,8 @@ export class Damage {
   /** Light of a blast on the windows, gone in a blink. */
   flash = 0; private flashAt = new THREE.Vector3(); private owed = new Map<string, number>(); private seen = -1; private time = -1; private eye = new THREE.Vector3(); private inv = new THREE.Matrix4(); readonly light = new THREE.Color();
 
+  /** A hook dragged over bare steel. `h` = the way it is going, ship axes. */
+  hook(x: number, y: number, z: number, h: number, speed: number, dt: number): void { for (let n = this.due('hook', speed * 2.2, dt); n > 0; n--) this.plume.add({ what: SPARK, x, y: y + 0.1, z, vx: Math.cos(h) * speed * 0.55 + spread(3), vy: 0.8 + Math.random() * 2.6, vz: Math.sin(h) * speed * 0.55 + spread(3), life: 0.2 + Math.random() * 0.4, r0: 0.07, r1: 0.03, shade: 1, a: 1 }); }
   constructor() { this.group.add(this.marks.mesh, this.plume.mesh, this.crowd.group, this.glow); this.glow.position.set(0, 4, 0); }
 
   /** How many of something are due after `dt` at this rate, carrying the fraction. */

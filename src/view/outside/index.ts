@@ -48,6 +48,7 @@ export class Outside implements OutsideView {
     for (const l of s.deck.lifts) this.model.lifts[l.id as LiftId].position.y = -lerp(l.ppos, l.pos, a) * HANGAR_DROP;
     const dt = f.game.paused ? 0 : f.dt, d = s.drones.find((x) => x.phase === 'final' || x.phase === 'rollout'), p = d ? poseNow(d.pose, a, this.pose) : null, L = p && d ? (d.frame === 'ship' ? { x: p.x, y: p.y, h: p.h, up: p.z } : { ...worldToShip(p.x, p.y, s.ship.x, s.ship.y, s.ship.heading), h: p.h - s.ship.heading, up: p.z }) : null; this.lights.update(s, dt, A, f.now, L);
     this.life.update(f, a, this.now, this.ship.matrixWorld, A, this.lights.level); this.damage.update(s, a, f.game.paused ? 0 : f.dt, this.now, this.ship.matrixWorld, this.eye.setFromMatrixPosition(eye.matrixWorld), A);
+    if (dt) for (const b of s.drones) if ((b.phase === 'bolter' || b.phase === 'rollout') && b.leg === 0 && b.type !== 'lifter') { const q = poseNow(b.pose, a, this.pose), h = b.frame === 'ship' ? { x: q.x, y: q.y, h: q.h } : { ...worldToShip(q.x, q.y, s.ship.x, s.ship.y, s.ship.heading), h: q.h - s.ship.heading }; this.damage.hook(h.x - Math.cos(h.h) * 3.6, 0, h.y - Math.sin(h.h) * 3.6, h.h, b.speed, dt); }
     this.rain.update(s.env.rain, dt, this.eye.applyMatrix4(this.inv.copy(this.ship.matrixWorld).invert()), -s.ship.wod.cat.head, -s.ship.wod.cat.cross, this.damage.light, (1 - A.day) * this.lights.level);
   }
 }
