@@ -11,6 +11,8 @@ export interface SurfaceOpts {
   side?: THREE.Side;
   /** Extra vertex shader code after `transformed` is known, plus its declarations. */
   vertexHead?: string; vertexBody?: string; normalBody?: string;
+  /** Declarations and an early test for the fragment shader, to leave parts of a surface out. */
+  fragHead?: string; fragCut?: string;
   uniforms?: Record<string, THREE.IUniform>;
   transparent?: boolean; opacity?: number;
 }
@@ -31,7 +33,8 @@ export function surfaceMaterial(o: SurfaceOpts = {}): SurfaceMaterial {
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n vON = normal; ${o.normalBody ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vMat = aMat; vOP = position; ${o.vertexBody ?? ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uNoise; uniform float uGlow; uniform float uWet; varying vec4 vMat; varying vec3 vOP; varying vec3 vON; float gDirt; float gFine;`)
+      uniform sampler2D uNoise; uniform float uGlow; uniform float uWet; varying vec4 vMat; varying vec3 vOP; varying vec3 vON; float gDirt; float gFine; ${o.fragHead ?? ''}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n ${o.fragCut ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 an = abs(vON); vec2 nuv = an.y > max(an.x, an.z) ? vOP.xz : (an.x > an.z ? vOP.zy : vOP.xy);
       gDirt = texture2D(uNoise, nuv * ${sc}).r; gFine = texture2D(uNoise, nuv * ${sc} * 5.3).g;
@@ -44,6 +47,6 @@ export function surfaceMaterial(o: SurfaceOpts = {}): SurfaceMaterial {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vMat.z * uGlow;');
   };
-  m.customProgramCacheKey = () => ['surface', wear, sc, st, o.vertexHead, o.vertexBody, o.normalBody].join('|');
+  m.customProgramCacheKey = () => ['surface', wear, sc, st, o.vertexHead, o.vertexBody, o.normalBody, o.fragCut].join('|');
   return m;
 }

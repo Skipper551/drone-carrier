@@ -72,7 +72,19 @@ function islandAt2(m: Mesher): void {
   m.prism([[x0, y0 + 1], [x0 + 1.5, y0], [x1 - 1.5, y0], [x1, y0 + 1], [x1, y1], [x0, y1]], 0, 7.1, true, false); m.paint(GLASS).prism([[7.6, 20.6], [9.8, 18.4], [18.2, 18.4], [20.4, 20.6], [20.4, 25.6], [7.6, 25.6]], 7.1, 10.2, false, false);
   m.paint(UPPER).prism([[7, 20.2], [9.5, 17.9], [18.5, 17.9], [21, 20.2], [21, 26], [7, 26]], 10.1, 10.9); m.slab(2, 7.1, 24, 26, 9.4, 27, 0.1); m.slab(9, 10.9, 20.5, 19, 14.2, 25.6, 0.2); m.paint(GLASS).slab(9.6, 12, 20.4, 18.4, 13.2, 20.5); m.paint(UPPER).slab(11, 14.2, 21, 17, 17, 25, 0.2);
   m.paint(DARK).bar([12, 17, 23], [12, 30, 23], 0.42, 8, 0.2).bar([12, 24, 20.6], [12, 24, 25.4], 0.12, 6).bar([12, 27, 21.6], [12, 27, 24.4], 0.09, 6); m.slab(4, 9.4, 24.6, 8, 14, 26.6, 0.4); m.paint(UPPER).at(21, 12.6, 24, () => m.ball(1.7, 14, 9));
-  m.paint(RAIL); for (const y of [7.6, 8.1]) m.pipe([[2.2, y, 18.8], [25.8, y, 18.8]], 0.03, 4);
+  m.paint(RAIL); for (const y of [7.6, 8.1]) m.pipe([[2.2, y, 18.8], [25.8, y, 18.8]], 0.03, 4); for (let x = 2.2; x < 26; x += 2.36) m.bar([x, 7.1, 18.8], [x, 8.1, 18.8], 0.028, 4);
+  // The bridge from outside: posts between the panes, and at night the red light behind them.
+  const RED: Paint = { color: 0x3a120c, rough: 0.2, glow: 0.5, tag: 1 }; m.paint(UPPER); for (let i = 0; i < 5; i++) m.slab(9.95 + i * 2.0, 7.1, 18.33, 10.07 + i * 2.0, 10.2, 18.45); m.paint(RED).slab(10.2, 8.2, 18.375, 17.8, 9.6, 18.395); m.slab(9.9, 12.25, 20.385, 18.1, 12.95, 20.395); m.paint(UPPER); for (let i = 0; i < 6; i++) m.slab(9.85 + i * 1.64, 11.95, 20.34, 9.97 + i * 1.64, 13.25, 20.5);
+  // The deckhouse wall a deck crew walks past: plating, doors with coamings, a ladder, pipes, vents, floodlights.
+  const w = y0 - 0.02; m.paint({ ...UPPER, rough: 0.85 }); for (let i = 1; i < 6; i++) m.slab(3.5 + i * 3.5, 0, w - 0.03, 3.58 + i * 3.5, 7.1, w + 0.1); m.slab(3.4, 3.5, w - 0.04, 24.6, 3.6, w + 0.1);
+  for (const x of [6.4, 15.6, 22.6]) { m.paint(DARK).slab(x, 0.25, w - 0.05, x + 1.1, 2.35, w + 0.1); m.paint(RAIL).slab(x - 0.12, 0.13, w - 0.1, x + 1.22, 0.25, w + 0.1); m.at(x + 0.92, 1.3, w - 0.1, () => m.cyl(0.13, 0.13, 0.05, 10), Math.PI / 2); m.paint({ color: 0xffe2b0, rough: 0.4, glow: 1.3, tag: 1 }).at(x + 0.55, 2.62, w - 0.08, () => m.box(0.34, 0.14, 0.14)); }
+  m.paint(RAIL); for (const z of [0, 0.45]) m.bar([12.1 + z, 0.2, w - 0.16], [12.1 + z, 8.1, w - 0.16], 0.03, 4); for (let y = 0.5; y < 7.4; y += 0.36) m.bar([12.1, y, w - 0.16], [12.55, y, w - 0.16], 0.02, 4); m.paint(UPPER).bar([19.2, 0, w - 0.12], [19.2, 7.1, w - 0.12], 0.1, 7).bar([19.6, 0, w - 0.1], [19.6, 5.4, w - 0.1], 0.07, 6); m.paint(DARK); for (const x of [4.6, 9.2, 21.4]) for (let k = 0; k < 4; k++) m.slab(x, 4.6 + k * 0.24, w - 0.06, x + 1.5, 4.72 + k * 0.24, w + 0.1);
+  m.paint({ color: 0x9aa3a0, rough: 0.8 }); digits(m, 17.2, 4.0, w - 0.045, 2.5);
+}
+/** Her number on the deckhouse, the same 27 as on the deck. Read from port, where the bow is on the left: `u` runs aft. */
+function digits(m: Mesher, x: number, y: number, z: number, h: number): void {
+  const t = h * 0.17, w = h * 0.54, o = w * 1.45, box = (u0: number, y0: number, u1: number, y1: number): void => { m.slab(x - u1, y + y0, z, x - u0, y + y1, z + 0.08); };
+  box(0, h - t, w, h); box(w - t, h * 0.5, w, h - t); box(0, h * 0.5 - t / 2, w, h * 0.5 + t / 2); box(0, t, t, h * 0.5); box(0, 0, w, t); box(o, h - t, o + w, h); box(o + w - t, 0, o + w, h - t);
 }
 
 export interface ShipModel { group: THREE.Group; lifts: Record<LiftId, THREE.Mesh>; deckMaterial: ReturnType<typeof deckSurface>; metal: SurfaceMaterial; shuttles: THREE.InstancedMesh; /** Blast plates behind the catapults, hinged at their forward edge. */ plates: Record<'C1' | 'C2', THREE.Mesh> }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MAX = 72;
+const MAX = 128;
 /**
  * Lamps on aircraft. The one in a lander's nose is the drone when it is far out: a steady point that
  * never shrinks below what the eye would pick out against a grey sky. Wing and tail lamps are small.
@@ -23,6 +23,6 @@ export class LandingLight {
   /** The landing light. */
   add(p: THREE.Vector3, power: number): void { if (power > 0.01) this.put(p, power, 0.95 * power, 0.84 * power, 2); }
   /** Red to port, green to starboard, white at the tail. */
-  nav(p: THREE.Vector3, which: 'port' | 'starboard' | 'tail', power: number): void { if (power > 0.02) { if (which === 'port') this.put(p, power, 0.1 * power, 0.06 * power, 1); else if (which === 'starboard') this.put(p, 0.12 * power, 0.9 * power, 0.42 * power, 1); else this.put(p, 0.8 * power, 0.8 * power, 0.74 * power, 1); } }
+  nav(p: THREE.Vector3, which: 'port' | 'starboard' | 'tail' | 'white', power: number): void { if (power > 0.02) { if (which === 'port') this.put(p, power, 0.1 * power, 0.06 * power, 1); else if (which === 'starboard') this.put(p, 0.12 * power, 0.9 * power, 0.42 * power, 1); else this.put(p, 0.8 * power, 0.8 * power, 0.74 * power, 1); } }
   end(): void { this.points.geometry.setDrawRange(0, this.n); this.points.visible = this.n > 0; if (this.n) { this.pos.needsUpdate = true; this.col.needsUpdate = true; } }
 }

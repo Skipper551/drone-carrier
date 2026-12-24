@@ -39,7 +39,7 @@ export class Sea {
   constructor(atmos: Atmos) {
     this.u = {
       ...atmos.u, uRipple: { value: rippleTexture() as THREE.Texture }, uWave: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uOrigin: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
-      uShip: { value: new THREE.Vector4(1, 0, 0, 0) }, uChop: { value: 0.3 }, uCaps: { value: 0 }, uAmb: { value: 1 }, uSunPow: { value: 1 }, uBow: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) },
+      uShip: { value: new THREE.Vector4(1, 0, 0, 0) }, uThem: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uThemB: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uChop: { value: 0.3 }, uCaps: { value: 0 }, uAmb: { value: 1 }, uSunPow: { value: 1 }, uBow: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.u,
@@ -49,7 +49,7 @@ export class Sea {
           for (int i = 0; i < 3; i++) { vec2 k = uWave[i].xy; float ph = dot(k, p.xz) + uWave[i].w, a = uWave[i].z * fade; vH += a * sin(ph); vS += k * a * cos(ph); }
           p.y += vH; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: `varying vec3 vP; varying float vH; varying vec2 vS; uniform sampler2D uRipple; uniform vec2 uOrigin[4]; uniform vec4 uShip; uniform float uChop, uCaps, uAmb, uSunPow, uBow; uniform vec2 uWind;
+      fragmentShader: `varying vec3 vP; varying float vH; varying vec2 vS; uniform sampler2D uRipple; uniform vec2 uOrigin[4]; uniform vec4 uShip; uniform vec4 uThem[3]; uniform vec3 uThemB[3]; uniform float uChop, uCaps, uAmb, uSunPow, uBow; uniform vec2 uWind;
         ${SKY_GLSL}
         void main(){
           vec3 toEye = cameraPosition - vP; float dist = length(toEye); vec3 V = toEye / dist;
@@ -65,9 +65,12 @@ export class Sea {
           float go = smoothstep(0.3, 7.5, uShip.z), onHull = step(-111.0, q.x) * step(q.x, 113.0), nearHull = exp(-gap / ((0.5 + 5.5 * runs) * (0.45 + 0.8 * spd))) * onHull;
           float bow = exp(-pow((gap - (108.0 - q.x) * 0.30) / (1.0 + (108.0 - q.x) * 0.05), 2.0)) * smoothstep(114.0, 107.0, q.x) * smoothstep(20.0, 100.0, q.x) * (0.5 + 0.9 * spd);
           float arm = 0.0; { float back = 104.0 - q.x; if (back > 0.0) { float w = abs(abs(q.y - 0.5 * uShip.w * along * along) - (3.0 + back * 0.33)); arm = exp(-w / (1.5 + back * 0.02)) * exp(-back / (90.0 + 160.0 * spd)); } }
+          // Other ships push water aside too: a seam along the hull, a spreading bow wave, a wake.
+          float them = 0.0; for (int i = 0; i < 3; i++) { vec4 T = uThem[i]; vec3 B = uThemB[i]; if (B.z <= 0.0) continue; vec2 p = vP.xz - T.xy; float al = dot(p, T.zw), ac = abs(p.x * T.w - p.y * T.z), k = clamp(B.z / 7.0, 0.0, 1.3); if (ac > B.x * 1.2 || al > B.x + 4.0 || al < -B.x * 9.0) continue;
+            float hw = B.y * smoothstep(B.x, B.x * 0.35, al), gone = max(-al - B.x, 0.0); them = max(them, k * max(exp(-max(ac - hw, 0.0) / (0.5 + 1.2 * k)) * step(-B.x, al) * (1.0 - smoothstep(B.x - 2.0, B.x + 0.5, al)), max(smoothstep(B.y * 0.9 + gone * 0.05, B.y * 0.4, ac) * step(al, -B.x) * exp(-gone / (B.x * 2.6)), 0.8 * exp(-abs(ac - (B.x - al) * 0.24) / (0.6 + (B.x - al) * 0.03)) * exp(-(B.x - al) / (B.x * 1.4)) * (1.0 - smoothstep(B.x - 1.5, B.x, al))))); }
           vec2 tear = (s1 + s2) * 0.55; float cells = texture2D(uNoise, vP.xz / 20.333 + uOrigin[0] * 3.0 + tear * 0.35).a, fine = texture2D(uNoise, vP.xz / 8.65 + uOrigin[1].yx * 2.0 + tear * 0.2).r, froth = texture2D(uNoise, vP.xz / 3.05 + uOrigin[0] * 20.0).g;
           float lace = smoothstep(0.55, 0.12, cells) * 0.45 + fine * 0.38 + froth * 0.27;
-          float foam = clamp((core * 1.15 + nearHull * 0.95 + bow * 0.9 + arm * 0.45) * go, 0.0, 1.0); foam = clamp(foam * 0.35 + foam * smoothstep(0.75 - foam * 0.7, 1.05 - foam * 0.55, lace), 0.0, 1.0);
+          float foam = clamp(them + (core * 1.15 + nearHull * 0.95 + bow * 0.9 + arm * 0.45) * go, 0.0, 1.0); foam = clamp(foam * 0.35 + foam * smoothstep(0.75 - foam * 0.7, 1.05 - foam * 0.55, lace), 0.0, 1.0);
           float crest = vH * 0.55 + (s3.x + s3.y) * 2.2 + (big - 0.5) * 1.3; // A breaking crest is a short line across the wind with a torn patch of old foam behind it.
           vec2 wq = vec2(dot(vP.xz + uOrigin[0] * 61.0, uWind), dot(vP.xz + uOrigin[0] * 61.0, vec2(-uWind.y, uWind.x))); float crestN = texture2D(uNoise, vec2(wq.x / 6.7, wq.y / 29.0) + tear * 0.12 + uOrigin[2], -2.0).r * 0.6 + texture2D(uNoise, vec2(wq.x / 19.0, wq.y / 53.0) + 0.37, -2.0).r * 0.4, trail = texture2D(uNoise, vec2(wq.x / 43.0, wq.y / 11.0) + tear * 0.10 + 0.61, -1.0).r * 0.6 + texture2D(uNoise, wq / 97.0).r * 0.4;
           // Cover follows the wind: one crest in three hundred at 7 m/s, a white-streaked sea at 20.
@@ -93,7 +96,7 @@ export class Sea {
   }
   quality(low: boolean): void { this.mesh.geometry = low ? this.lo : this.hi; }
 
-  update(env: Readonly<EnvState>, ship: ShipNow, swell: readonly number[], time: number, lead: number, atmos: Atmos, dt: number): void {
+  update(env: Readonly<EnvState>, ship: ShipNow, swell: readonly number[], time: number, lead: number, atmos: Atmos, dt: number, others: readonly { x: number; z: number; h: number; l: number; b: number; v: number }[] = []): void {
     const u = this.u, sx = Math.sin(env.waveFrom), sz = -Math.cos(env.waveFrom), c = Math.cos(env.waveFrom - ship.heading);
     SHIP.sea.waves.forEach(([w, share], i) => {
       const k = (w * w) / G, ph = (swell[i] ?? 0) + (w + k * ship.speed * c) * lead; u.uWave.value[i]!.set(sx * k, sz * k, env.seaState * 0.62 * share, ph % TAU);
@@ -103,6 +106,7 @@ export class Sea {
     sizes.forEach((L, i) => { const x = (ship.x - wx * drift[i]! * time) / L, z = (-ship.y - wz * drift[i]! * time) / L; if (i === 1) u.uOrigin.value[i]!.set(z % 1, x % 1); else u.uOrigin.value[i]!.set(x % 1, z % 1); });
     const curve = ship.speed > 1 ? clamp(ship.yawRate / ship.speed, -0.004, 0.004) : 0; this.turn += (curve - this.turn) * (1 - Math.exp(-dt / 6));
     const a = Math.PI / 2 - ship.heading; u.uShip.value.set(Math.cos(a), Math.sin(a), ship.speed, this.turn);
+    for (let i = 0; i < 3; i++) { const o = others[i]; if (o) { u.uThem.value[i]!.set(o.x, o.z, Math.cos(o.h), -Math.sin(o.h)); u.uThemB.value[i]!.set(o.l, o.b, o.v); } else u.uThemB.value[i]!.z = 0; }
     u.uWind.value.set(wx, wz); const wind = env.windSpeed; u.uChop.value = clamp(0.1 + wind * 0.021, 0.12, 0.6); u.uCaps.value = clamp((wind - 5.5) * 0.085, 0, 1.25); u.uAmb.value = atmos.ambient; u.uSunPow.value = atmos.sunPower / 3;
   }
 }

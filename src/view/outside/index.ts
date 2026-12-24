@@ -41,7 +41,7 @@ export class Outside implements OutsideView {
   private eye = new THREE.Vector3(); private inv = new THREE.Matrix4(); private pose = { x: 0, y: 0, z: 0, h: 0 };
   update(f: Frame, eye: THREE.Camera): void {
     const s = f.game.state, a = f.game.paused ? 1 : f.alpha, A = this.atmos, lead = (a - 1) * DT;
-    this.sea.update(s.env, this.now, s.ship.swell, s.time + lead, lead, A, f.dt);
+    this.sea.update(s.env, this.now, s.ship.swell, s.time + lead, lead, A, f.dt, this.life.wakes);
     this.sun.color.copy(A.sunColor); this.sun.intensity = A.sunPower; this.sun.target.position.set(0, 10, 0); this.sun.position.copy(A.sunDir).multiplyScalar(210).add(this.sun.target.position);
     this.hemi.color.copy(A.zenith).lerp(A.horizon, 0.55); this.hemi.groundColor.copy(A.horizon).multiplyScalar(0.28); this.hemi.intensity = 3.4; this.fog.color.copy(A.horizon); this.fog.density = A.fogDensity * 0.85;
     const wet = Math.min(1, s.env.rain * 1.6); this.model.metal.u.uWet.value = wet; this.model.deckMaterial.u.uWet.value = wet;

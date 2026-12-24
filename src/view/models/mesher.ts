@@ -23,6 +23,9 @@ export class Mesher {
     _c.set(p.color); this.r = _c.r; this.g = _c.g; this.b = _c.b;
     this.rough = p.rough ?? 0.8; this.metal = p.metal ?? 0; this.glow = p.glow ?? 0; this.tag = p.tag ?? 0; return this;
   }
+  private carry: ((x: number, y: number, z: number) => [number, number]) | null = null;
+  /** While drawing `fn`, every corner takes two numbers of its own along in `uv`: the axle a rotor turns about, or how far behind its hinge a flap reaches. */
+  moving(carry: (x: number, y: number, z: number) => [number, number], fn: () => void): this { this.carry = carry; fn(); this.carry = null; return this; }
   private refresh(): void { this.nm.getNormalMatrix(this.m); this.flip = this.m.determinant() < 0; }
   /** Draw `fn` in a moved, turned (Euler XYZ, radians) and scaled frame. */
   at(x: number, y: number, z: number, fn: () => void, rx = 0, ry = 0, rz = 0, s: number | V3 = 1): this {
@@ -32,7 +35,7 @@ export class Mesher {
     this.m.multiply(_m); this.refresh(); fn(); this.m = this.stack.pop()!; this.refresh(); return this;
   }
   private vert(p: V3, n: THREE.Vector3, u = 0, v = 0): void {
-    _v.set(p[0], p[1], p[2]).applyMatrix4(this.m); this.pos.push(_v.x, _v.y, _v.z);
+    _v.set(p[0], p[1], p[2]).applyMatrix4(this.m); this.pos.push(_v.x, _v.y, _v.z); if (this.carry) [u, v] = this.carry(_v.x, _v.y, _v.z);
     _v.copy(n).applyMatrix3(this.nm).normalize(); this.nor.push(_v.x, _v.y, _v.z);
     this.col.push(this.r, this.g, this.b); this.mat.push(this.rough, this.metal, this.glow, this.tag); this.uvs.push(u, v);
   }
