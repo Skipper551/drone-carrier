@@ -79,6 +79,13 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Parked drones drop their flag unless a rule still holds them. Flags say "Rule 3", because R3 is a repair team.
 - A half-written rule is kept for the next time the book is opened.
 
+## Defend with drones
+
+- The owner's decision of 24 December: the ship has no weapons of her own for now. The interceptors with their air darts are the defence, the strike drone is the answer to ships. The brief's six ship weapon systems are left out because the safeguards of the AI models refused to build them, twice.
+- That puts the pressure where the brief wants it, on the deck: charged, armed, on the catapult and into the wind in time, and back aboard while the next wave comes.
+- What gets through hits the ship and burns. Damage control is the second line of defence.
+- The Weapons panel is now Air defence: every armed aircraft, its darts, its battery and what it waits for. The power line for weapons is off the table. The model still has it, so ship weapons can be added later.
+
 ## Late turns
 
 - A drone more than 6 metres off the line two seconds out is waved off. Below that it lands, with worse odds, and the wire pulls it 60 percent of the way back to the middle. Nobody stops with a wing over the edge.

@@ -9,8 +9,8 @@
 - Step 4 (crew, fire, flooding) is on `main`: simulation, table, bridge and outside. A fresh playtest of it is running; its five worst points come next.
 - Step 6 (standing rules) is on `main` without the weapon part: engine, editor (key B), flags where rules act, starter book.
 - The outside view (step 10) is being built in the worktree `agent-af9d3d11a2e334cf8`.
-- Step 7: Bad weather and the bot players are being built in the worktree `agent-ab12747bed7d4a4ef`.
-- **Step 5 (ship weapons) is on hold.** The usage-policy safeguards of the AI models stopped it twice on 24 December, each time on the first step: at 07:38 UTC in this project's own session, and at 12:23 UTC in a separate session on another model that the owner had asked for. How to go on is for the owner to decide. Nothing of it is on `main`; about 250 unreviewed lines of the first attempt lie uncommitted in the worktree `agent-ac4bc08cb2d308a47` and go away with this machine. On hold with it: the weapon part of the rules, Saturation, and the missions of the strike, jammer, submarine hunter and swarm drones.
+- Step 7: Bad weather and the bot players are on `main`, last touches in the worktree `agent-ab12747bed7d4a4ef`.
+- **Step 5 is now "defend with drones"**, the owner's decision of 24 December: no weapons on the hull, the interceptors are the defence. Reason: the usage-policy safeguards of the AI models refused to build the ship weapons twice (07:38 and 12:23 UTC). Do not retry that with other wording or models unless the owner asks. Nothing of it is on `main`; about 250 unreviewed lines lie uncommitted in the worktree `agent-ac4bc08cb2d308a47`. Design: `docs/game-design.md`, scenario 3 and Endless.
 
 ## Works
 
@@ -25,7 +25,7 @@
 
 ## Broken or missing
 
-- Ship weapons (on hold, see above), scenarios 2 and 3, endless, and the strike, jammer, submarine hunter and swarm drones' own missions (they belong to the part that is on hold).
+- Ship weapons (left out, see above), Saturation, Endless. The jammer, submarine hunter and swarm drones have no missions of their own yet.
 - With N-09 ready on the catapult, the runaway drone is stopped every time. Possibly too easy.
 - Attack, escort, rescue and deliver missions are covered by tests, but nobody has played them.
 - Nobody has listened to the sound yet. A real touch screen has not been tried.
@@ -34,10 +34,10 @@
 ## Next
 
 1. Fix the five worst points of the playtest of fire and flooding.
-2. Land Bad weather and the bots, then the outside view.
-3. Endless without combat: searches, rescues, deliveries, escorts, breakdowns, weather. Built so that raids can be added later.
-4. Night operations, linked patrol, scenario editor.
-5. As long as the ship weapons are on hold: take their dead controls (Weapons panel, power line) off the table.
+2. Saturation with interceptors as the defence, tuned with the bots.
+3. Endless.
+4. The outside view, then art, sound and performance.
+5. Night operations, linked patrol, scenario editor.
 
 ## How to continue from a cold start
 

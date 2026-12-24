@@ -214,26 +214,26 @@ Expected failures:
 - **Win:** 10 or more of 14 rescued, one lifter aboard.
 - **Lose:** fewer than 6 rescued, confidence 0, or ship lost.
 
-**3. Saturation.** 15 min. Catapult 1 dead, wind 18 kn, 16 SAM, both racks loaded. Two repair teams available, the third is trapped behind a sealed door.
+**3. Saturation.** 15 min. The air group is the defence: nothing on the hull shoots (see DECISIONS, "Defend with drones"). Catapult 1 dead, wind 18 kn, five interceptors with four darts each, two scouts, a relay, one strike drone. Two repair teams available, the third is trapped behind a sealed door.
 
 | Time | Event | Forces |
 |---|---|---|
-| 0:00 | Two interceptors airborne, raid warning 4 min | Alert drone on catapult 2? |
+| 0:00 | Two interceptors airborne, raid warning 4 min | Scouts out early for sight, or save the only catapult for interceptors |
 | 0:45 | Charger-room fire | Commit repair teams; charging halves |
-| 2:00 | Airliner crosses the threat axis | Weapon modes |
-| 4:00 | Wave 1: 6 loiterers from upwind | Port rack now or save it |
-| 5:00 | Interceptors at 20% | Recover under fire (40° starboard trick) |
-| 6:00 | Life support alight if ignored | Flood the magazine, seal, or gamble |
-| 7:00 | Wave 2: 8 plus 4 bait, two axes | Split salvo; reload costs tows |
-| 8:30 | Hit on HG2 above the magazine | Armed strike drones: move or dump |
-| 9:30 | Wave 3: 10 plus 2 jammers | Links weak, friendlies unknown |
-| 11:00 | Corvette at 18 km | Railgun versus launches |
-| 12:30 | It fires a 12-seeker salvo at you | Decoys, guns, turn |
+| 2:00 | Airliner crosses the threat axis | Look before shooting |
+| 4:00 | Wave 1: few loiterers, from upwind | Meet them far out or near the ship |
+| 5:00 | First interceptors low on battery and darts | Land, launch the next: one strip, one catapult, one wind |
+| 6:00 | Life support alight if ignored | Flood the magazine (no more reloads from it), seal, or gamble |
+| 7:00 | Wave 2: more, with bait, two axes | Split the interceptors, do not waste darts on bait |
+| 8:30 | Whatever got through burns above the magazine | Armed strike drone: move, launch or dump |
+| 9:30 | Wave 3 with a jammer | Links weak: relay forward, or fight close in |
+| 11:00 | Corvette at 18 km | Strike drone, if it still can |
 | 14:30 | Survivors return | Recover on a hurt deck |
 
-- **Win:** afloat at 15:00 and corvette driven off or dead.
+- **Win:** afloat at 15:00 and the corvette driven off, or gone without reaching its range.
 - **Lose:** sunk, magazine explosion, confidence 0. Idle: magazine goes about 7:30.
-- **Bot target:** careful wins 25-45%.
+- **Bot target:** careful wins 25-45%. Launching everything at once must lose to the second wave: all batteries run out together.
+- Wave sizes come out of the bot games, not out of this table. A leak has to hurt and stay survivable: one hit is a fire, not the end.
 
 **Endless.** Pressure P = minutes/4, seeded.
 
@@ -242,12 +242,12 @@ Expected failures:
 | 0:00 | One tasking, 120 s grace |
 | Every 150 s, falling to 70 s at P=6 | New tasking, always overlapping the last by 30% |
 | P1 | Search or identify only |
-| P2 | Escort going downwind |
-| P3 | First raid, 4 hostiles; first system fault |
+| P2 | Escort going downwind; delivery; first system fault |
+| P3 | First raid, small, met by interceptors |
 | P4 | Rescue during a raid; weather front |
-| P5 | Submarine contact (subhunter required) |
-| P6 | Corvette with seeker salvos |
-| Every 8 min | 90 s lull with a resupply choice: 6 SAM, one airframe, or rested crew |
+| P5 | Night falls or fog comes in; two lifters wanted at once |
+| P6 | Raid with a jammer while a vessel needs help |
+| Every 8 min | 90 s lull with a choice: one airframe, a reload of darts, or a rested crew |
 | After P6 | Two threats at once; repairs 10% slower per step |
 
 - **Never** two crises of the same kind in a row.

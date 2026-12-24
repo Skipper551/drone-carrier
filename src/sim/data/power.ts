@@ -2,6 +2,8 @@ import { KN } from '../core/math.ts';
 import type { BusId } from '../types.ts';
 
 export const BUSES: BusId[] = ['propulsion', 'catapults', 'charging', 'sensors', 'weapons', 'life'];
+/** The lines the player can use. There is nothing mounted on the hull for now, so the weapons line stays in the model but off the table. */
+export const LINES: BusId[] = BUSES.filter((b) => b !== 'weapons');
 export const BUS_NAME: Record<BusId, string> = { propulsion: 'propulsion', catapults: 'catapults', charging: 'charging', sensors: 'sensors', weapons: 'weapons', life: 'life support' };
 
 export const POWER = {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../../game/game.ts';
 import { q, type BusId, type Drone, type SimState } from '../../sim/index.ts';
-import { BUSES, POWER } from '../../sim/data/power.ts';
+import { BUSES, LINES, POWER } from '../../sim/data/power.ts';
 import type { Mesher } from '../models/mesher.ts';
 import { stripStatus } from '../table/ctx.ts';
 import { C, css } from '../table/theme.ts';
@@ -22,7 +22,7 @@ const SHORT: Record<BusId, string> = { propulsion: 'PROP', catapults: 'CATS', ch
 /** Six buses, asked for against supplied, then the capacitor bank and the reactor. */
 function engineering(g: G2, s: Readonly<SimState>): void {
   head(g, 'Engineering'); const p = s.power, used = BUSES.reduce((n, b) => n + p.got[b], 0); mono(g, 19, true); txt(g, `${used}/${p.available}`, W - 16, 25, used >= p.available ? C.caution : C.ink, 'right');
-  BUSES.forEach((b, i) => { const x = 22 + i * 72, n = POWER.max[b], h = 150 / n; for (let k = 0; k < n; k++) { const y = 206 - (k + 1) * h, got = k < p.got[b], want = k < p.want[b]; if (got) { g.fillStyle = css(C.ink, 0.9); g.fillRect(x, y + 2, 46, h - 4); } else { g.strokeStyle = css(want ? C.caution : C.deckLine, want ? 1 : 0.6); g.lineWidth = want ? 2 : 1; g.strokeRect(x + 1, y + 3, 44, h - 6); } } mono(g, 15); txt(g, SHORT[b], x + 23, 230, C.dim, 'center'); });
+  LINES.forEach((b, i) => { const x = 22 + i * 86, n = POWER.max[b], h = 150 / n; for (let k = 0; k < n; k++) { const y = 206 - (k + 1) * h, got = k < p.got[b], want = k < p.want[b]; if (got) { g.fillStyle = css(C.ink, 0.9); g.fillRect(x, y + 2, 46, h - 4); } else { g.strokeStyle = css(want ? C.caution : C.deckLine, want ? 1 : 0.6); g.lineWidth = want ? 2 : 1; g.strokeRect(x + 1, y + 3, 44, h - 6); } } mono(g, 15); txt(g, SHORT[b], x + 23, 230, C.dim, 'center'); });
   const bar = (x: number, v: number, name: string, col: number, mark?: number): void => { g.strokeStyle = css(C.deckLine); g.lineWidth = 1; g.strokeRect(x, 56, 40, 150); g.fillStyle = css(col, 0.9); g.fillRect(x + 3, 203 - 144 * v, 34, 144 * v); if (mark !== undefined) { g.fillStyle = css(C.caution); g.fillRect(x - 5, 203 - 144 * mark, 50, 2); } mono(g, 15); txt(g, name, x + 20, 230, C.dim, 'center'); };
   bar(478, p.capacitor, 'BANK', C.ink); bar(552, p.scram > 0 ? 1 : p.heat, 'HEAT', p.scram > 0 ? C.bad : p.heat > POWER.push.warnAt ? C.caution : C.ink, POWER.push.warnAt); if (p.scram > 0) { mono(g, 18, true); txt(g, `SCRAM ${Math.ceil(p.scram)} s`, W / 2, 25, C.bad, 'center'); }
 }

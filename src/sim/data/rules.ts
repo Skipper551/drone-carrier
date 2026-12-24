@@ -4,7 +4,7 @@
  * What the words do is in systems/rules/words.ts under the same names.
  */
 import type { BusId, RuleChip, RuleDef } from '../types.ts';
-import { BUS_NAME, BUSES } from './power.ts';
+import { BUS_NAME, LINES } from './power.ts';
 
 /** What a rule looks at: a drone, a compartment, a contact, a tasking or the ship herself. */
 export type SubjectKind = 'drone' | 'comp' | 'contact' | 'tasking' | 'ship';
@@ -45,7 +45,7 @@ const count = (def: 'above' | 'below', less = 'fewer than'): RuleArg => cmp(def,
 /** Groups of parking places a rule can ask for. */
 export const SPOT_GROUPS = opt(['charger', 'nearest free charger'], ['deckCharger', 'nearest free charger on deck'], ['ready', 'nearest ready spot'], ['aft', 'aft park'], ['bow', 'bow park'], ['deck', 'nearest free deck spot'], ['hangar', 'hangar']);
 const ROOM = pick('group', 'places', opt(['charger', 'chargers'], ['deckCharger', 'chargers on deck'], ['ready', 'ready spots'], ['aft', 'aft park spots'], ['bow', 'bow park spots'], ['deck', 'deck spots'], ['hangar', 'hangar bays']));
-const GROUP = pick('group', 'place', SPOT_GROUPS), BUS = pick('bus', 'power line', BUSES.map((b: BusId) => ({ id: b, label: BUS_NAME[b] })), 'charging');
+const GROUP = pick('group', 'place', SPOT_GROUPS), BUS = pick('bus', 'power line', LINES.map((b: BusId) => ({ id: b, label: BUS_NAME[b] })), 'charging');
 const TEAM_KINDS = opt('repair', 'deck', 'engineering', 'medical', 'operations'), LIFT = pick('lift', 'lift', opt(['L1', 'lift 1'], ['L2', 'lift 2'])), LEVEL = pick('level', 'level', opt(['0', 'the flight deck'], ['1', 'the hangar']));
 const ZONES = opt(['air', 'in the air'], ['stack', 'in the stack'], ['deck', 'on the flight deck'], ['hangar', 'in the hangar'], ['plug', 'at a plug'], ['cat', 'on a catapult or the pad'], ['parked', 'parked'], ['still', 'parked with nothing to do']);
 
