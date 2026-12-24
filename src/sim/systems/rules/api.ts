@@ -28,16 +28,20 @@ function taskNow(s: SimState, r: Rule, t: RuleTask, view: Subjects): RuleTaskNow
   if (t.why) return it(t.waiting ? 'waiting' : 'refused', `${name}: ${t.why.text}`); return it('open', `${name}: about to`);
 }
 const ORDER: [RuleTaskNow['mood'], RuleMood][] = [['asking', 'asking'], ['overridden', 'overridden'], ['refused', 'refused'], ['keeping', 'acting'], ['open', 'acting']];
+/** What a rule last did about one thing, and nobody else's deed. */
+const deed = (s: SimState, r: Rule, k: RuleTask, within = Infinity): string | null => s.ruleLog.findLast((a) => a.rule === r.id && a.on === k.key && a.t >= k.since - 0.5 && s.time - a.t < within)?.text ?? null;
 /** Every rule as it stands: what it does, what stops it, and who overrules it. In book order. */
 export function rulesNow(s: SimState): RuleNow[] {
   const view = new Subjects(s);
   return s.rules.map((r, place) => {
-    const tasks = r.enabled ? r.tasks.map((t) => taskNow(s, r, t, view)).filter((t): t is RuleTaskNow => !!t) : [], last = s.ruleLog.findLast((a) => a.rule === r.id), refs: Ref[] = [];
+    const pairs = r.enabled ? r.tasks.flatMap((k) => { const n = taskNow(s, r, k, view); return n ? [{ k, n }] : []; }) : [], tasks = pairs.map((p) => p.n), last = s.ruleLog.findLast((a) => a.rule === r.id), refs: Ref[] = [];
     for (const h of r.holds) { const [k, id] = h.key.split(':'); refs.push(k === 'bus' ? { kind: 'bus', id: id! } : k === 'door' ? { kind: 'door', id: id! } : k === 'spot' ? { kind: 'spot', id: id! } : k === 'team' ? { kind: 'team', id: Number(id) } : k === 'lift' ? { kind: 'lift', id: id! } : k === 'tasking' ? { kind: 'tasking', id: Number(id) } : id && id !== '0' ? { kind: 'drone', id: Number(id) } : { kind: 'ship', id: 0 }); }
+    // The newest thing in its hands. It may have had nothing to order there, if the drone was on its way already.
+    const work = (key: string): string => { const p = pairs.find((x) => x.k.key === key); return (p && (deed(s, r, p.k) ?? p.n.text.replace(/, done$/, ''))) ?? 'At work'; };
     // Waiting for its own conditions is what a rule does all day. Only being held up is worth a word.
     const held = tasks.find((t) => t.mood === 'waiting' && t.why?.code !== 'if'), main = !r.enabled ? null : ORDER.map(([m, as]) => ({ t: tasks.find((t) => t.mood === m), as })).find((v) => v.t);
     const mood: RuleMood = !r.enabled ? 'off' : r.restUntil > s.time ? 'resting' : main ? main.as : held ? 'waiting' : r.holds.length ? 'acting' : 'ready';
-    const line = mood === 'off' ? 'Off' : mood === 'resting' ? `Stands down for ${Math.ceil(r.restUntil - s.time)} seconds. ${r.restWhy?.text ?? ''}` : main ? main.t!.text : held ? held.text : mood === 'acting' ? last?.text ?? 'At work' : 'Nothing to do';
+    const line = mood === 'off' ? 'Off' : mood === 'resting' ? `Stands down for ${Math.ceil(r.restUntil - s.time)} seconds. ${r.restWhy?.text ?? ''}` : main ? (main.as === 'acting' ? deed(s, r, pairs.find((p) => p.n === main.t)!.k, 60) : null) ?? main.t!.text : held ? held.text : mood === 'acting' ? work(r.holds.at(-1)!.task) : 'Nothing to do';
     return { id: r.id, place, name: r.name, enabled: r.enabled, mood, line, sentence: ruleSentence(r), fired: r.fired, lastFired: r.lastFired, lastText: last?.text ?? null, overridden: r.overridden, holds: refs, tasks, why: r.restUntil > s.time ? r.restWhy : (main?.t ?? held)?.why ?? null };
   });
 }

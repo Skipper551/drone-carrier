@@ -49,6 +49,12 @@ describe('the book on the table', () => {
     expect(act.run(bus, 'ruleTake')).toBe(true); expect(actionsFor(s(), bus)).toHaveLength(0); game.skip(20); expect(s().power.want.charging).toBe(5); game.order({ type: 'power', bus: 'charging', notches: was }); game.skip(20); expect(s().power.want.charging).toBe(was);
     expect(act.run(bus, 'ruleTake')).toBe(false); expect(game.order({ type: 'ruleTake', ref: bus }).ok).toBe(false);
   });
+  it('a rule speaks of the drone in its hands, not of the last one', () => {
+    act.orders(starterOrders(s())); const at = (tail: string, x: number, phase: 'station' | 'return'): void => { const d = s().drones.find((y) => y.tail === tail)!; d.place = { kind: 'air' }; d.phase = phase; d.battery = 0.24; Object.assign(d.pose, { x, y: 0, z: 200 }); d.speed = 40; if (phase === 'station') d.mission = { kind: 'patrol', x, y: 0, r: 300 }; }, line = (): string => q.rulesNow(s())[1]!.line;
+    at('S-03', 900, 'station'); game.skip(1.5); expect(line()).toContain('S-03'); s().drones.find((y) => y.tail === 'S-03')!.battery = 1; game.skip(1.5);
+    // This one was on its way home before the rule looked, so the rule had nothing to order and nothing to log.
+    at('N-12', 2500, 'return'); game.skip(1.5); expect(s().rules[1]!.holds.at(-1)?.key).toContain(String(s().drones.find((y) => y.tail === 'N-12')!.id)); expect(line()).toBe('N-12: call it home');
+  });
   it('a drone taken over stays with the player until let go', () => {
     act.orders(starterOrders(s())); const d = s().drones.find((x) => x.tail === 'S-03')!, id = s().rules[0]!.id; d.cause = { by: 'rule', ruleId: id }; const ref = { kind: 'drone', id: d.id } as const; expect(actionsFor(s(), ref).some((a) => a.id === 'ruleTake')).toBe(true); act.run(ref, 'ruleTake'); game.skip(60); expect(d.manual).toBe(true); expect(ruleLine(s(), ref)).toBe(''); expect(act.run(ref, 'release')).toBe(true); expect(d.manual).toBe(false);
   });
