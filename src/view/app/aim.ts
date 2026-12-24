@@ -1,7 +1,7 @@
 import type { Game } from '../../game/game.ts';
 import { CATS, DECK, STRIP } from '../../sim/data/layout.ts';
 import { worldToShip } from '../../sim/core/math.ts';
-import { EYE, ROOM } from '../bridge/plan.ts';
+import { BOARD, EYE, ROOM } from '../bridge/plan.ts';
 import { clamp, lerp, poseNow, smooth01, type ShipNow } from './frames.ts';
 import type { Aim } from './rig.ts';
 
@@ -35,5 +35,7 @@ export function aimNow(g: Game, ship: ShipNow, alpha: number, eye: Eye = EYE): A
   }
   if (best >= 3 && out) return out; for (const c of s.deck.cats) if (c.phase === 'tension' || c.phase === 'firing') { const k = CATS[c.id]; return towards(eye, k.from.x + 24, k.from.y, 0); }
   const burning = s.comps.filter((c) => c.fire > 0.05 && c.id.startsWith('FD')).sort((a, b) => b.fire - a.fire)[0]; if (burning) return towards(eye, burning.seat.x, burning.seat.y, 4);
+  // Trouble below cannot be seen from here. While it is news, look at the damage control plot.
+  if (g.alarm.open && s.comps.some((c) => c.fire > 0.03 || c.breach > 0.0008)) { const dx = BOARD.x - eye.x, dz = BOARD.z - 0.25 - eye.z; return { yaw: Math.atan2(dx, -dz), pitch: Math.atan2(BOARD.y - eye.y, Math.hypot(dx, dz)) * 0.9, zoom: 0.62 }; }
   return out ?? { yaw: 24 * DEG, pitch: -8 * DEG, idle: true };
 }

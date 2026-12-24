@@ -5,7 +5,8 @@ import { BUSES, POWER } from '../../sim/data/power.ts';
 import type { Mesher } from '../models/mesher.ts';
 import { stripStatus } from '../table/ctx.ts';
 import { C, css } from '../table/theme.ts';
-import { ROOM } from './plan.ts';
+import { BOARD, ROOM, WARN } from './plan.ts';
+import { panel, PANEL, PLOT, plot } from './plot.ts';
 import { PAINT } from './room.ts';
 
 const TAU = Math.PI * 2, KN = 0.514444, W = 640, H = 256;
@@ -86,18 +87,20 @@ export function buildDesks(m: Mesher): void {
 
 /** Live displays: each its own small canvas, one upload a frame at most, and only while looked at. */
 export class Stations {
-  readonly group = new THREE.Group(); readonly helm: THREE.Mesh; private next = 0; private due: number[] = []; private list: { mesh: THREE.Mesh; g: G2; tex: THREE.CanvasTexture; draw(g: G2, s: Readonly<SimState>, now: number): void; hz: number }[] = [];
+  readonly group = new THREE.Group(); readonly helm: THREE.Mesh; readonly warn: THREE.Mesh; readonly board: THREE.Mesh; private next = 0; private due: number[] = []; private list: { mesh: THREE.Mesh; g: G2; tex: THREE.CanvasTexture; draw(g: G2, s: Readonly<SimState>, now: number): void; hz: number }[] = [];
   readonly level = { value: 1 }; private box = new THREE.Box3(); private v = new THREE.Vector3();
   constructor(readonly game: Game) {
     const add = (w: number, h: number, pw: number, ph: number, draw: Desk['draw'], hz: number): THREE.Mesh => { const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.anisotropy = 4; const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); this.list.push({ mesh, g: cv.getContext('2d')!, tex, draw, hz }); this.due.push(0); this.group.add(mesh); return mesh; };
     let helmMesh: THREE.Mesh | null = null;
     for (const d of DESKS) { const mesh = add(SW, SH, W, H, d.draw, d.id === 'sensors' ? 6 : 4), o = new THREE.Object3D(); o.rotation.y = d.turn; o.position.set(d.x, ROOM.pit, d.z); mesh.position.set(0, FACE.y, FACE.z); mesh.rotation.x = -FACE.tilt; mesh.name = d.id; o.add(mesh); this.group.add(o); if (d.id === 'helm') helmMesh = mesh; }
-    const strip = add(2.9, 0.204, 1024, 72, overhead, 2); strip.position.set(0, 2.219, -2.806); strip.rotation.x = 0.3; strip.name = 'overhead'; this.helm = helmMesh!; this.group.updateMatrixWorld(true); this.all();
+    const strip = add(2.9, 0.204, 1024, 72, overhead, 2); strip.position.set(0, 2.219, -2.806); strip.rotation.x = 0.3; strip.name = 'overhead'; this.helm = helmMesh!;
+    this.board = add(BOARD.w, BOARD.h, PLOT.w, PLOT.h, plot, 2); this.board.position.set(BOARD.x + 0.008, BOARD.y, BOARD.z); this.board.rotation.y = Math.PI / 2; this.board.name = 'damage';
+    this.warn = add(WARN.w, WARN.h, PANEL.w, PANEL.h, (g, _s, now) => panel(g, game.alarm, now), 8); this.warn.position.set(WARN.x, WARN.y - 0.011, WARN.z + 0.036); this.warn.rotation.x = WARN.tilt; this.warn.name = 'warnings'; this.group.updateMatrixWorld(true); this.all();
   }
   private all(): void { for (const l of this.list) { l.draw(l.g, this.game.state, 0); l.tex.needsUpdate = true; } }
   update(now: number, frustum: THREE.Frustum): void {
-    // Power short: displays dim with the lamps, but the last to go.
-    for (const l of this.list) { (l.mesh.material as THREE.MeshBasicMaterial).color.setScalar(this.level.value); }
+    // Power short: displays dim with the lamps, but the last to go. The damage plot has its own battery.
+    for (const l of this.list) { (l.mesh.material as THREE.MeshBasicMaterial).color.setScalar(l.mesh === this.board ? Math.max(0.5, this.level.value) : this.level.value); }
     for (let i = 0; i < this.list.length; i++) { const k = (this.next + i) % this.list.length, l = this.list[k]!; if (now < this.due[k]!) continue; l.mesh.getWorldPosition(this.v); this.box.setFromCenterAndSize(this.v, new THREE.Vector3(1.4, 0.8, 1.4)); if (!frustum.intersectsBox(this.box)) continue; l.draw(l.g, this.game.state, now); l.tex.needsUpdate = true; this.due[k] = now + 1 / l.hz; this.next = k + 1; return; }
   }
   /** Course and speed for a press on the helm dial, or null outside it. */

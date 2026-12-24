@@ -67,11 +67,11 @@ export class App {
 
   private tick = (): void => {
     requestAnimationFrame(this.tick); this.frames++; const now = performance.now() / 1000, dt = Math.min(now - this.last, 1); this.last = now; const g = this.game, f = this.frame, t0 = performance.now();
-    g.update(dt); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
+    g.update(dt); g.alarm.update(g.state, g.paused ? 0 : Math.min(dt, 0.25)); this.showBell(); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
     if (g.ui.view !== this.view) this.changeView(g.ui.view);
     this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha, this.rig.eye), f.dt);
     this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled; if (flat && !this.wasFlat) this.rehome(); this.wasFlat = flat;
-    this.table.update(f); this.bridge.update(f); this.bridge.showRoom(!flat); this.audio.update(f);
+    this.table.update(f); this.bridge.update(f, this.rig.eye); this.bridge.showRoom(!flat); this.audio.update(f);
     const k = flat ? this.rig.kickPx() : { x: 0, y: 0 }, css = k.x || k.y ? `translate(${k.x.toFixed(2)}px,${k.y.toFixed(2)}px)` : ''; if (this.stage.style.transform !== css) this.stage.style.transform = css;
     this.sheet.place(this.rig.camera, flat); const cur = flat ? this.table.cursor : this.handy ? 'pointer' : 'default'; if (this.stage.style.cursor !== cur) this.stage.style.cursor = cur; this.draw(f); this.frameMs = lerp(this.frameMs, performance.now() - t0, 0.1);
   };
@@ -107,6 +107,14 @@ export class App {
     const add = (id: string, f: () => void): HTMLButtonElement => { const b = document.createElement('button'); b.type = 'button'; b.dataset['look'] = id; b.style.cssText = 'pointer-events:auto;min-width:112px;min-height:48px;padding:0 18px;font:600 15px "B612",system-ui;color:#d5deda;background:rgba(18,27,31,.86);border:1px solid #5e6f73;border-radius:3px;touch-action:manipulation'; b.addEventListener('click', f); this.pads.append(b); return b; };
     add('table', () => this.setView('table')).textContent = 'Table'; add('glass', () => this.setView(this.view === 'window' ? 'bridge' : 'window')); this.stage.append(this.pads);
   }
+  /** While the bell rings: what for, and a way to stop it that works from every view and with a finger. */
+  private bell = document.createElement('button'); private bellText = document.createElement('span'); private bellOn = false;
+  private buildBell(): void {
+    const b = this.bell; b.type = 'button'; b.dataset['bell'] = ''; b.title = 'Silence the alarm'; b.style.cssText = 'position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);display:none;align-items:center;gap:14px;min-height:34px;max-width:94vw;padding:0 6px 0 14px;font:600 14px "B612",system-ui;color:#d5deda;background:#121b1f;border:1px solid #e4573d;border-left-width:5px;border-radius:2px;white-space:nowrap;cursor:pointer;touch-action:manipulation';
+    const stop = document.createElement('span'); stop.textContent = 'Silence'; stop.style.cssText = 'padding:4px 10px;background:#2a3538;border-radius:2px'; const k = document.createElement('kbd'); k.textContent = ' Q'; k.style.cssText = 'font:inherit;color:#8b9a9b'; if (!this.fingers) stop.append(k); b.append(this.bellText, stop);
+    b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', () => { this.game.alarm.hush(); b.blur(); }); this.stage.append(b);
+  }
+  private showBell(): void { const a = this.game.alarm, on = a.ringing && !this.orbit; if (on && this.bellText.textContent !== a.text) this.bellText.textContent = a.text; if (on === this.bellOn) return; this.bellOn = on; this.bell.style.display = on ? 'flex' : 'none'; this.bell.style.minHeight = this.touch ? '48px' : '34px'; }
   private showPads(): void { const on = this.touch && this.view !== 'table' && !this.orbit; this.pads.style.display = on ? 'flex' : 'none'; (this.pads.lastElementChild as HTMLElement).textContent = this.view === 'window' ? 'Step back' : 'To the glass'; }
   private touched(on: boolean): void { if (this.fingers) on = true; if (on === this.touch) return; this.touch = on; this.showPads(); if (on) this.hint.style.opacity = '0'; }
   private changeView(v: ViewMode): void {
@@ -127,7 +135,7 @@ export class App {
       if (kind !== 'down' && kind !== 'up' && kind !== 'move') return; this.ndc.set((x / this.W) * 2 - 1, 1 - (y / this.H) * 2); this.ray.setFromCamera(this.ndc, this.rig.camera);
       if (this.bridge.pointer(this.ray, kind, this.frame)) return; const glass = this.view === 'bridge' && this.rig.lookUp > 0.9 && this.sheet.at(x, y, this.rig.camera, false) !== null; if (kind === 'move') this.handy = glass || this.bridge.hot(this.ray); if (kind === 'down' && glass) this.setView('table');
     };
-    this.buildPads(); addEventListener('pointerdown', (e) => this.touched(e.pointerType === 'touch'), { capture: true });
+    this.buildPads(); this.buildBell(); addEventListener('pointerdown', (e) => this.touched(e.pointerType === 'touch'), { capture: true });
     addEventListener('pointermove', (e) => { const [x, y] = box(e); if (e.pointerType !== 'touch') { this.mouse = e; this.touched(false); } if (e.pointerType !== 'touch') this.rig.cursor(clamp((x / this.W) * 2 - 1, -1, 1), clamp((y / this.H) * 2 - 1, -1, 1)); });
     c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } c.focus({ preventScroll: true }); if (e.pointerType === 'touch' && this.view !== 'table') this.touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY }; send('down', e); });
     c.addEventListener('pointermove', (e) => { const t = this.touchLook; if (t && t.id === e.pointerId) { this.rig.drag.yaw -= ((e.clientX - t.x) / this.W) * 1.6; this.rig.drag.pitch += ((e.clientY - t.y) / this.H) * 0.9; t.x = e.clientX; t.y = e.clientY; } send('move', e); });
@@ -143,6 +151,7 @@ export class App {
     if (plain && e.code === 'KeyE') { if (e.repeat) return; e.preventDefault(); if (this.view === 'table') { this.eDown = e.timeStamp; this.eFrame = this.frames; this.eRaised = true; this.setView('bridge'); } else this.setView('table'); return; }
     if (plain && e.code === 'KeyV') { if (e.repeat) return; e.preventDefault(); this.setView(this.view === 'window' ? 'bridge' : 'window'); return; }
     if (e.key === 'Escape' && this.view !== 'table') { e.preventDefault(); this.setView('table'); return; }
+    if (plain && e.code === 'KeyQ' && this.game.alarm.open) { e.preventDefault(); this.game.alarm.hush(); return; }
     // The rest means the same in every view, the helm keys too.
     if (this.table.key(e, this.frame)) e.preventDefault();
   }

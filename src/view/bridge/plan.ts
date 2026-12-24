@@ -30,6 +30,11 @@ export const ROOM = {
 
 export const TABLE = { w: 2.4, d: 1.5, y: 0.88, rim: 0.085 };
 
+/** The damage control plot on the aft wall, between the window and the back wall. Centre and size, facing the bow. */
+export const BOARD = { x: -5.665, y: 1.0, z: 1.94, w: 1.06, h: 1.67 };
+/** The warning panel on the header, right of the overhead display, where the eye rests. */
+export const WARN = { x: 2.32, y: 2.225, z: -2.83, w: 1.32, h: 0.22, tilt: 0.3 };
+
 /** Where the eye is when looking up, and at the window. */
 export const EYE = { x: 0, y: 1.74, z: 1.12 };
 /**

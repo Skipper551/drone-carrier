@@ -1,4 +1,5 @@
 import { applyOrder, createState, DT, step, type Order, type OrderResult, type Reason, type Ref, type ScenarioDef, type SimState } from '../sim/index.ts';
+import { Alarm } from './alarm.ts';
 
 export type ViewMode = 'table' | 'bridge' | 'window';
 export type LayerId = 'deck' | 'hangar' | 'comps' | 'sea';
@@ -28,6 +29,8 @@ export class Game {
   ui: UiState = { view: 'table', layer: 'deck', selection: [], hover: null, helmGhost: null, refusal: null };
   settings: Settings = { quality: 'normal', volume: 0.7, muted: false, uiScale: 1, reducedMotion: false };
   log: LoggedOrder[] = [];
+  /** Bells and warning lamps. `alarm.hush()` silences it. */
+  readonly alarm = new Alarm();
   /** Milliseconds per simulation step, smoothed. */
   stepMs = 0;
   private acc = 0;
@@ -50,7 +53,7 @@ export class Game {
     const r = applyOrder(this.state, o, { by: 'player' });
     if (before && r.ok) { this.past.push({ state: before, log: logged, t: performance.now() }); if (this.past.length > 40) this.past.shift(); }
     this.log.push({ tick: this.state.tick, order: JSON.parse(JSON.stringify(o)) as Order, ok: r.ok, code: r.ok ? null : r.reason.code });
-    if (!r.ok) this.ui.refusal = { reason: r.reason, at: at ?? r.reason.refs[0] ?? null, t: performance.now() / 1000 };
+    if (r.ok) this.alarm.heard(o); else this.ui.refusal = { reason: r.reason, at: at ?? r.reason.refs[0] ?? null, t: performance.now() / 1000 };
     return r;
   }
 

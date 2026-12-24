@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Mesher, type Paint } from '../models/mesher.ts';
 import { surfaceMaterial, type SurfaceMaterial } from '../models/surface.ts';
-import { ROOM, TABLE } from './plan.ts';
+import { BOARD, ROOM, TABLE, WARN } from './plan.ts';
 
 type P2 = [number, number]; type V3 = [number, number, number];
 
@@ -96,6 +96,14 @@ function shell(m: Mesher): void {
   m.paint({ color: 0x8a4c22, rough: 0.9 }); for (let i = 0; i < 3; i++) m.at(3.15 + i * 0.34, 1.25, R.back - 0.1, () => m.box(0.28, 0.5, 0.16, 0.05));
 }
 
+/** The damage control plot stands against the aft wall, the warning panel hangs beside the overhead display. Live faces are in stations.ts. */
+function boards(m: Mesher): void {
+  const { x, y, z, w, h } = BOARD; m.paint(PAINT.console).at(x - 0.035, y, z, () => m.box(0.07, h + 0.1, w + 0.1, 0.015)); m.paint(PAINT.black).at(x + 0.001, y, z, () => m.box(0.006, h + 0.03, w + 0.03, 0.002));
+  m.paint(PAINT.edge).at(x + 0.05, y - h / 2 - 0.05, z, () => m.box(0.13, 0.018, w + 0.06, 0.005)); m.paint({ color: 0x8a3a30, rough: 0.7 }).bar([x + 0.05, y - h / 2 - 0.036, z - 0.3], [x + 0.05, y - h / 2 - 0.036, z - 0.18], 0.006, 5).paint({ color: 0x3f6f8a, rough: 0.7 }).bar([x + 0.06, y - h / 2 - 0.036, z - 0.12], [x + 0.045, y - h / 2 - 0.036, z], 0.006, 5);
+  m.paint(PAINT.black).at(x + 0.12, y + h / 2 + 0.1, z, () => m.box(0.05, 0.04, w * 0.7, 0.01)); m.bar([x, y + h / 2 + 0.08, z], [x + 0.12, y + h / 2 + 0.1, z], 0.012, 5);
+  m.paint(PAINT.console).at(WARN.x, WARN.y, WARN.z, () => m.box(WARN.w + 0.06, WARN.h + 0.05, 0.07, 0.012), WARN.tilt);
+}
+
 /** Handrails along the platform edge, aft of the steps so they never cross the view of the deck. */
 function rails(m: Mesher): void {
   const X = ROOM.platform.x - 0.05, h = 0.92;
@@ -164,13 +172,13 @@ export function glassPanes(): THREE.Mesh {
   const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 5; mesh.name = 'glass'; return mesh;
 }
 
-export interface Room { group: THREE.Group; material: SurfaceMaterial; glass: THREE.Mesh; lampLevel: THREE.IUniform<number>; stripLevel: THREE.IUniform<number>; mug: THREE.Mesh }
+export interface Room { group: THREE.Group; material: SurfaceMaterial; glass: THREE.Mesh; lampLevel: THREE.IUniform<number>; stripLevel: THREE.IUniform<number>; /** Battery lanterns. */ batteryLevel: THREE.IUniform<number> }
 export function buildRoom(extra?: (m: Mesher) => void): Room {
-  const group = new THREE.Group(), m = new Mesher(), lampLevel = { value: 1 }, stripLevel = { value: 0 };
-  shell(m); rails(m); table(m); lamps(m); extra?.(m);
+  const group = new THREE.Group(), m = new Mesher(), lampLevel = { value: 1 }, stripLevel = { value: 0 }, batteryLevel = { value: 0 };
+  shell(m); rails(m); table(m); boards(m); lamps(m); extra?.(m);
   // Lamps and floor strips are the same mesh as the walls; `tag` picks which level drives their glow.
   // A dead lamp is a dark lamp: its cover must not go on shining in the light it throws itself.
-  const material = surfaceMaterial({ wear: 0.55, scale: 0.42, streaks: 0.35, uniforms: { uLamp: lampLevel, uStrip: stripLevel }, vertexHead: 'uniform float uLamp; uniform float uStrip;', vertexBody: 'if (aMat.w > 0.5 && aMat.w < 1.5) { float on = clamp(uLamp, 0.05, 1.0); vColor.rgb *= on; vMat.z *= uLamp / on; } else if (aMat.w > 1.5 && aMat.w < 2.5) vMat.z *= uStrip;', side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(m.build(), material); mesh.name = 'room'; const glass = glassPanes(), cup = new THREE.Mesh(mug(), material); cup.position.set(0.86, TABLE.y + 0.0125, -(TABLE.d / 2 + TABLE.rim / 2)); cup.name = 'mug';
-  group.add(mesh, cup, glass); return { group, material, glass, lampLevel, stripLevel, mug: cup };
+  const material = surfaceMaterial({ wear: 0.55, scale: 0.42, streaks: 0.35, uniforms: { uLamp: lampLevel, uStrip: stripLevel, uBattery: batteryLevel }, vertexHead: 'uniform float uLamp; uniform float uStrip; uniform float uBattery;', vertexBody: 'if (aMat.w > 0.5 && aMat.w < 1.5) { float on = clamp(uLamp, 0.05, 1.0); vColor.rgb *= on; vMat.z *= uLamp / on; } else if (aMat.w > 1.5 && aMat.w < 2.5) vMat.z *= uStrip; else if (aMat.w > 2.5 && aMat.w < 3.5) vMat.z *= uBattery;', side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(m.build(), material); mesh.name = 'room'; const glass = glassPanes();
+  group.add(mesh, glass); return { group, material, glass, lampLevel, stripLevel, batteryLevel };
 }
