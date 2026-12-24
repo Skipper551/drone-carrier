@@ -28,7 +28,7 @@ export const keyed = (s: SimState, key: string): Actor | null => { const id = s.
 export const comp = (s: SimState, id: string): CompState | null => s.comps.find((c) => c.id === id) ?? null;
 export const beatTime = (s: SimState, id: string): number | null => { const v = s.scenario.vars[`beat:${id}`]; return typeof v === 'number' ? v : null; };
 
-export const DRONE_STATES = ['airborne', 'aboard', 'on catapult', 'moving', 'charging', 'gone', 'on final', 'in stack', 'on strip', 'parked', 'on a charger', 'returning', 'launching', 'cleared', 'charging fast'] as const;
+export const DRONE_STATES = ['airborne', 'aboard', 'on catapult', 'moving', 'charging', 'gone', 'on final', 'in stack', 'on strip', 'parked', 'on a charger', 'returning', 'launching', 'cleared', 'charging fast', 'on a mission', 'intercepting', 'in the air'] as const;
 export function droneIs(d: Drone, what: string): boolean {
   switch (what) {
     case 'airborne': return airborne(d) && d.phase !== 'launch';
@@ -45,6 +45,9 @@ export function droneIs(d: Drone, what: string): boolean {
     case 'on a charger': return d.charge > 0 || d.chargeRate > 0;
     case 'cleared': return airborne(d) && d.cleared;
     case 'charging fast': return d.charge === 2;
+    case 'on a mission': return d.mission !== null;
+    case 'intercepting': return d.mission?.kind === 'intercept' && d.place.kind !== 'gone';
+    case 'in the air': return airborne(d) || d.phase === 'launch';
     case 'returning': return airborne(d) && (d.phase === 'return' || d.phase === 'marshal' || d.phase === 'final');
     default: return false;
   }
@@ -118,7 +121,7 @@ export const ACTS: Record<string, ActDef> = {
     run: (s, a) => { offerTasking(s, a); },
   },
   spawn: {
-    label: 'a vessel or aircraft appears', args: [arg('key', 'text', 'key'), arg('kind', 'text', 'kind'), arg('side', 'choice', 'side', { options: ['neutral', 'friendly', 'hostile'] }), arg('name', 'text', 'name', { optional: true }), ...PLACE, arg('heading', 'number', 'course, degrees'), arg('speed', 'number', 'speed, knots'), arg('orders', 'text', 'orders', { optional: true }), arg('at', 'actor', 'towards', { optional: true })],
+    label: 'a vessel or aircraft appears', args: [arg('key', 'text', 'key'), arg('kind', 'text', 'kind'), arg('side', 'choice', 'side', { options: ['neutral', 'friendly', 'hostile'] }), arg('name', 'text', 'name', { optional: true }), ...PLACE, arg('heading', 'number', 'course, degrees'), arg('speed', 'number', 'speed, knots'), arg('orders', 'text', 'orders', { optional: true }), arg('at', 'actor', 'towards', { optional: true }), arg('silent', 'flag', 'does not answer the radio', { optional: true }), arg('people', 'number', 'people to rescue', { optional: true }), arg('bait', 'flag', 'without a warhead', { optional: true })],
     run: (s, a) => {
       const count = n(a, 'count', 1), b0 = n(a, 'bearing'), spread = n(a, 'spread', 0);
       for (let i = 0; i < count; i++) {
@@ -127,6 +130,7 @@ export const ACTS: Record<string, ActDef> = {
         const x = spawnActor(s, {
           kind: t(a, 'kind') as ActorKind, side: t(a, 'side', 'neutral') as Actor['side'], ...(a['name'] ? { name: t(a, 'name') } : {}), x: p.x, y: p.y, ...(a['z'] !== undefined ? { z: n(a, 'z') } : {}),
           heading: n(a, 'heading') * DEG, speed: n(a, 'speed') * KN,
+          ...(a['silent'] ? { silent: true } : {}), ...(a['bait'] ? { bait: true } : {}), ...(a['people'] !== undefined ? { stores: { people: n(a, 'people') } } : {}),
           ...(a['orders'] ? { orders: { kind: t(a, 'orders'), x: goal?.pose.x ?? n(a, 'toX', p.x), y: goal?.pose.y ?? n(a, 'toY', p.y), target: goal?.id ?? null } } : {}),
         });
         if (a['key']) s.scenario.vars[`actor:${t(a, 'key')}${i ? i + 1 : ''}`] = x.id;

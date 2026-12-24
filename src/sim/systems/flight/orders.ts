@@ -15,6 +15,7 @@ import { begin, sendHome } from './missions.ts';
 import { foulReason, landCheck, padTrouble } from './odds.ts';
 import { call, percent, refOf, takenBy } from './radio.ts';
 import { waveOff } from './recovery.ts';
+import { loadoutFor, sortie } from './sortie.ts';
 import { goRoundPad } from './vertical.ts';
 
 const PLAY = 25000;
@@ -46,7 +47,8 @@ function checkMission(s: SimState, d: Drone, m: Mission): Reason | null {
   } else {
     const id = 'target' in m ? m.target : m.contact; if (!s.contacts.some((c) => c.id === id)) return reason('noContact', 'That contact is gone', [refOf(d)]);
   }
-  if (m.kind === 'attack' && !d.armed) return reason('unarmed', `${d.tail} carries no weapons`, [refOf(d)]);
+  const need = loadoutFor(d, m); if (need && m.kind !== 'intercept') return reason(m.kind === 'attack' ? 'unarmed' : 'loadout', m.kind === 'attack' ? `${d.tail} carries no weapons` : `${d.tail} has no ${m.kind === 'rescue' ? 'winch' : 'cargo'} aboard`, [refOf(d)], onBoard(d) ? { fix: { type: 'loadout', drone: d.id, loadout: need } } : {});
+  if (m.kind === 'attack') { const c = s.contacts.find((x) => x.id === m.contact)!, side = c.playerId ?? c.guess; if (side === 'friendly' || side === 'neutral') return reason('notHostile', `${c.label} is thought ${side}. Mark it hostile first`, [{ kind: 'contact', id: c.id }], { fix: { type: 'identify', contact: c.id, as: 'hostile' } }); }
   return null;
 }
 /** Seconds this mission leaves on station. */
@@ -100,6 +102,7 @@ export const flightOrders: Handlers = {
     takenBy(d, src); if (d.phase === 'hover') { d.mission = o.mission; return OK; }
     giveMission(s, d, o.mission, src); return OK;
   },
+  sortie(s, o, src) { return sortie(s, o, src, (m) => flightOrders.mission!(s, m, src), () => flightOrders.launch!(s, { type: 'launch', drone: o.drone }, src)); },
   recall(s, o, src) {
     const d = findDrone(s, o.drone); if (!d) return none(); if (!airborne(d)) return notFlying(d);
     if (d.link === 'lost') { d.pendingMission = 'recall'; takenBy(d, src); report(s, 'info', 'Air', `No contact with ${d.tail}. It gets the recall when it answers.`, { cause: src, ref: refOf(d) }); return OK; }

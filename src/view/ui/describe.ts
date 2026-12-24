@@ -22,6 +22,13 @@ export const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(
 /** Plain words for an odds check: the chance and the one thing that spoils it most. */
 export function oddsLine(good: number, r: Reason | undefined): string { return good >= 0.95 || !r ? '' : lower(r.text); }
 
+const ROUND_NAME: Record<string, [string, string]> = { dart: ['air dart', 'air darts'], asm: ['anti-ship missile', 'anti-ship missiles'], torpedo: ['torpedo', 'torpedoes'], buoy: ['buoy', 'buoys'] };
+/** What it carries right now: used up rounds are missing, people picked up are counted. */
+export function loadText(d: Drone): string {
+  const l = frameOf(d).loadouts.find((x) => x.id === d.loadout); if (d.stores.people) return `${d.stores.people} ${d.stores.people === 1 ? 'person' : 'people'} aboard`; if (!l) return d.loadout;
+  const used = Object.keys(l.stores).some((k) => ROUND_NAME[k] && (d.stores[k] ?? 0) < l.stores[k]!); if (!used) return l.name;
+  return Object.keys(l.stores).filter((k) => ROUND_NAME[k]).map((k) => { const n = d.stores[k] ?? 0; return `${n || 'no'} ${ROUND_NAME[k]![n === 1 ? 0 : 1]} left`; }).join(', ').replace(/^no/, 'No');
+}
 export function droneState(s: SimState, d: Drone): string {
   const m = s.deck.moves.find((x) => x.drone === d.id), to = m ? spotDef(m.to).name : '';
   switch (d.place.kind) {

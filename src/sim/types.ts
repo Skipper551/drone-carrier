@@ -293,6 +293,8 @@ export interface Drone {
   /** Rule or default currently driving this drone. */
   cause: OrderSource | null;
   sorties: number; hours: number; kills: number;
+  /** Time from which it may fire again. */
+  nextShot: number;
   history: { t: number; text: string }[];
 }
 
@@ -414,10 +416,16 @@ export type ProjectileKind = 'round' | 'sam' | 'seeker' | 'slug' | 'torpedo' | '
 export interface Projectile {
   id: number; kind: ProjectileKind; side: 'own' | 'hostile';
   pose: Pose; vx: number; vy: number; vz: number;
-  /** Truth id this seeker is chasing: actor id, drone id, or 0 for the ship. */
-  target: number | null; targetKind: 'actor' | 'drone' | 'ship' | 'decoy' | 'none';
+  /** Truth id this seeker is chasing: actor, drone or projectile id, or 0 for the ship. */
+  target: number | null; targetKind: 'actor' | 'drone' | 'ship' | 'projectile' | 'decoy' | 'none';
   salvo: number; seed: number; age: number; life: number; damage: number;
   mount: MountId | null; shooter: Ref | null;
+  /** Row in data/projectiles.ts: speed, turn limit, seeker cone, fuse. */
+  round: string;
+  /** Seeker sees its target. Without a lock it flies on to `aim`, the last place it knew. */
+  lock: boolean; aim: { x: number; y: number; z: number };
+  /** Contact it was fired at, 0 when none: what the table draws it chasing. */
+  contact: number;
 }
 
 /** Decoy, jamming and smoke clouds, and listening buoys. World frame. */
@@ -437,8 +445,16 @@ export interface Actor {
   name: string;
   pose: Pose; speed: number; hull: number;
   orders: { kind: string; x: number; y: number; target: number | null };
+  /** Points still to visit under the 'route' order. */
+  route: Vec2[];
   stores: Record<string, number>; t: number; dead: boolean;
 }
+
+/** What a contact seems to be. `own` = one of our airframes, recognised. */
+export type Looks = ActorKind | 'missile' | 'seeker' | 'torpedo' | 'own';
+
+/** What the other side knows about the ship. Raids go where she was last seen, on her last course. */
+export interface EnemyPicture { seenAt: number | null; x: number; y: number; vx: number; vy: number; err: number; by: number | null }
 
 export interface Contact {
   id: number;
@@ -449,6 +465,12 @@ export interface Contact {
   label: string; playerId: 'friendly' | 'neutral' | 'hostile' | null;
   seenAt: number; firstSeen: number;
   jammed: boolean;
+  /** Best guess at the kind of thing, null until there is one. May be wrong while confidence is low. */
+  looks: Looks | null;
+  /** Who sees it best, or saw it last, and with what: the ship or one of our drones. Null when the fleet told us. */
+  by: Ref | null; how: 'radar' | 'eyes' | 'camera' | 'droneRadar' | 'sonar' | 'radio' | 'fleet';
+  /** What the crew has already said about it on the radio. */
+  told: { seen: boolean; as: Looks | null; lost: boolean };
 }
 
 // ---------------------------------------------------------------- taskings, rules, reports
@@ -530,6 +552,8 @@ export interface SimState {
   projectiles: Projectile[]; clouds: Cloud[]; buoys: Buoy[];
   /** Truth. Only the simulation, the window view and the tests may read it. */
   actors: Actor[];
+  /** What the hostile side knows about us. Truth: not for the table or the rules. */
+  enemy: EnemyPicture;
   /** The picture. Everything the player and the rules know. */
   contacts: Contact[];
   /** Which truth is behind each contact. Same readers as `actors`. */

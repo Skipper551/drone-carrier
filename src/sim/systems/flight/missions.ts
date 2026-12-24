@@ -2,16 +2,17 @@ import { AIR, FLIGHT } from '../../data/flight.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
 import { clamp, hypot } from '../../core/math.ts';
 import { DT } from '../../core/state.ts';
-import type { Contact, Drone, Mission, OrderSource, SimState, Vec2 } from '../../types.ts';
+import { WORK } from '../../data/missions.ts';
+import type { Drone, Mission, OrderSource, SimState, Vec2 } from '../../types.ts';
+import { contactById } from '../sensors/api.ts';
 import { shipPoint, shipVelocity } from './geometry.ts';
 import { flyTo, orbit, turnRadius } from './guidance.ts';
 import { call } from './radio.ts';
+import { fight, hoverWork, settleTask, targetId } from './tasks.ts';
 
 /** What a mission asks for right now: a place, how to hold there, and how fast it moves. */
 interface Goal { at: Vec2; r: number; how: 'circle' | 'search' | 'hover'; over: Vec2; z: number; speed: number }
 const STILL: Vec2 = { x: 0, y: 0 };
-
-const contact = (s: SimState, id: number): Contact | null => s.contacts.find((c) => c.id === id) ?? null;
 
 export function goalOf(s: SimState, d: Drone): Goal {
   const f = FLIGHT[d.type], m = d.mission, z = f.altitude, wide = turnRadius(d, f.cruise) * 1.15;
@@ -22,13 +23,12 @@ export function goalOf(s: SimState, d: Drone): Goal {
     case 'patrol': return circle(m, m.r);
     case 'relay': case 'jam': return circle(m, 300);
     case 'escort': case 'intercept': case 'attack': case 'rescue': case 'deliver': {
-      // Weapons and rescue work build on this: fly to where the picture says it is, and stay with it.
-      const id = m.kind === 'escort' || m.kind === 'deliver' ? m.target : m.contact, c = contact(s, id);
-      if (!c) return circle(d.waypoint ?? { x: d.pose.x, y: d.pose.y }, 500);
-      const v = { x: c.vx, y: c.vy }, far = hypot(c.x - d.pose.x, c.y - d.pose.y);
-      if (d.phase === 'transit') { const t = clamp(far / f.cruise, 0, 40); return { ...circle({ x: c.x + v.x * t, y: c.y + v.y * t }, 500, v), z: m.kind === 'intercept' ? Math.max(120, c.z + 60) : z }; }
-      if (AIRFRAMES[d.type].vertical) return { at: { x: c.x, y: c.y }, r: 0, how: 'hover', over: v, z: 28, speed: f.cruise };
-      return { ...circle({ x: c.x, y: c.y }, m.kind === 'escort' ? 700 : 450, v), z: m.kind === 'intercept' ? Math.max(120, c.z + 60) : z };
+      // Without a link it hears no more news of the target and goes to where it last was.
+      const c = d.link === 'lost' && d.waypoint ? null : contactById(s, targetId(d)!); if (!c) return circle(d.waypoint ?? { x: d.pose.x, y: d.pose.y }, 500);
+      const v = { x: c.vx, y: c.vy }, far = hypot(c.x - d.pose.x, c.y - d.pose.y), up = c.domain === 'air' || c.domain === 'missile';
+      if (d.phase === 'transit') { const t = clamp(far / f.cruise, 0, 40); return { ...circle({ x: c.x + v.x * t, y: c.y + v.y * t }, 500, v), z: up ? Math.max(120, c.z + 60) : z }; }
+      if (AIRFRAMES[d.type].vertical && m.kind !== 'escort') return { at: { x: c.x, y: c.y }, r: 0, how: 'hover', over: v, z: WORK.rescue.z, speed: f.cruise };
+      return { ...circle({ x: c.x, y: c.y }, m.kind === 'escort' ? WORK.shadow : WORK.shadowSlow, v), z: up ? Math.max(120, c.z + 60) : z };
     }
   }
 }
@@ -46,12 +46,14 @@ export function begin(s: SimState, d: Drone, m: Mission | null, src: OrderSource
 }
 
 export function stepTransit(s: SimState, d: Drone): void {
+  if (settleTask(s, d) || fight(s, d)) return;
   const g = goalOf(s, d), first = g.how === 'search' && d.mission && 'r' in d.mission ? searchPoint(d.mission, 0) : g.at; d.waypoint = { x: first.x, y: first.y };
   const left = flyTo(d, first, g.speed, g.z), near = g.how === 'search' ? Math.max(250, turnRadius(d, d.speed) * 0.6) : Math.max(g.r * 1.3, 250);
-  if (left < near) { d.phase = 'station'; d.phaseT = 0; d.leg = g.how === 'search' ? 1 : 0; call(s, d, 'info', `${d.tail} on station.`); }
+  if (left < near) { d.phase = 'station'; d.phaseT = 0; d.leg = g.how === 'search' ? 1 : 0; const c = contactById(s, targetId(d) ?? 0); call(s, d, 'info', c ? `${d.tail} is with ${c.label}.` : `${d.tail} on station.`); }
 }
 
 export function stepStation(s: SimState, d: Drone): void {
+  if (settleTask(s, d) || fight(s, d)) return;
   const f = FLIGHT[d.type], g = goalOf(s, d), slow = d.mission?.kind === 'intercept' || d.mission?.kind === 'attack' ? g.speed : Math.min(g.speed, 95);
   if (g.how === 'search' && d.mission && 'r' in d.mission) {
     const p = searchPoint(d.mission, d.leg); d.waypoint = { x: p.x, y: p.y };
@@ -63,7 +65,7 @@ export function stepStation(s: SimState, d: Drone): void {
     // Brake so as to stop over the spot, then keep pace with it.
     const dx = g.at.x - d.pose.x, dy = g.at.y - d.pose.y, far = hypot(dx, dy), v = Math.min(f.cruise, Math.sqrt(2 * 4 * far)); d.speed = v;
     d.pose.x += (far > 0.5 ? (dx / far) * Math.min(v, far / DT) : 0) * DT + g.over.x * DT; d.pose.y += (far > 0.5 ? (dy / far) * Math.min(v, far / DT) : 0) * DT + g.over.y * DT;
-    d.pose.z += clamp((g.z - d.pose.z) * 0.4, -f.climb, f.climb) * DT; return;
+    d.pose.z += clamp((g.z - d.pose.z) * 0.4, -f.climb, f.climb) * DT; hoverWork(s, d); return;
   }
   // A target that runs is chased, not circled.
   if (hypot(g.at.x - d.pose.x, g.at.y - d.pose.y) > g.r * 2.5) { flyTo(d, g.at, g.speed, g.z); return; }

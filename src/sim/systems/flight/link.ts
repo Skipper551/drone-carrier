@@ -2,6 +2,8 @@ import { AIR } from '../../data/flight.ts';
 import { clamp01, hypot } from '../../core/math.ts';
 import { emit, report } from '../../core/log.ts';
 import { airborne, systemHealth } from '../../core/state.ts';
+import { WORK } from '../../data/missions.ts';
+import { hostileJamAt } from '../sensors/api.ts';
 import type { Drone, SimState } from '../../types.ts';
 import { call, refOf } from './radio.ts';
 
@@ -13,8 +15,10 @@ export function linkRange(s: SimState): number { return AIR.link.ship * (s.power
  * the ship through relays, each hop only as good as its weakest part.
  */
 export function updateLinks(s: SimState, deliver: (d: Drone) => void): void {
-  const S = s.ship, k = AIR.link, best: Record<number, { q: number; via: number | null }> = {}, reach = linkRange(s);
-  for (const d of s.drones) if (airborne(d)) best[d.id] = { q: 1 - hypot(d.pose.x - S.x, d.pose.y - S.y) / reach, via: null };
+  const S = s.ship, k = AIR.link, best: Record<number, { q: number; via: number | null }> = {}, reach = linkRange(s), jammed: Record<number, number> = {}, loud = s.actors.some((a) => a.kind === 'jamDrone' && !a.dead) || s.clouds.some((c) => c.kind === 'jam' && c.side === 'hostile'), home = loud ? hostileJamAt(s, S.x, S.y) : 0;
+  // Jamming at either end shortens a link.
+  const cut = (id: number, other: number): number => 1 - WORK.jam * Math.max(jammed[id] ?? 0, other);
+  for (const d of s.drones) if (airborne(d)) { jammed[d.id] = loud ? hostileJamAt(s, d.pose.x, d.pose.y) : 0; best[d.id] = { q: 1 - hypot(d.pose.x - S.x, d.pose.y - S.y) / (reach * cut(d.id, home)), via: null }; }
   const relays = s.drones.filter((d) => airborne(d) && d.type === 'relay');
   // At most as many hops as there are relays.
   for (let hop = 0; hop < relays.length; hop++) {
@@ -22,7 +26,7 @@ export function updateLinks(s: SimState, deliver: (d: Drone) => void): void {
     for (const r of relays) {
       const from = best[r.id]!; if (from.q <= 0) continue;
       for (const d of s.drones) {
-        if (d.id === r.id || !airborne(d)) continue; const b = best[d.id]!, q = Math.min(from.q, 1 - hypot(d.pose.x - r.pose.x, d.pose.y - r.pose.y) / k.relay);
+        if (d.id === r.id || !airborne(d)) continue; const b = best[d.id]!, q = Math.min(from.q, 1 - hypot(d.pose.x - r.pose.x, d.pose.y - r.pose.y) / (k.relay * cut(d.id, jammed[r.id] ?? 0)));
         // A direct link that is good stays direct, so the tie does not flip about.
         if (q > b.q + 0.02 && !(b.via === null && b.q > 1 - k.weak)) { best[d.id] = { q, via: r.id }; changed = true; }
       }

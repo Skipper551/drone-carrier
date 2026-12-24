@@ -11,6 +11,7 @@ import { sendHome, stepReturn, stepStation, stepTransit } from './missions.ts';
 import { deliverOrders } from './orders.ts';
 import { call, lastAbout, percent } from './radio.ts';
 import { sendNextIn, stepFinal, stepGoAround, stepInbound, stepRollout, stepStack } from './recovery.ts';
+import { unload } from './tasks.ts';
 import { stepHover, stepPadApproach } from './vertical.ts';
 
 export { flightOrders } from './orders.ts';
@@ -26,7 +27,7 @@ export function flightSystem(s: SimState): void {
   for (const d of s.drones) {
     const p = d.pose;
     // A wreck and a drone waiting for its tow lie still. Views must not keep replaying the last slide.
-    if (d.phase === 'none') { if (d.place.kind === 'strip' || d.place.kind === 'wreck') keepPrev(p); continue; }
+    if (d.phase === 'none') { if (d.stores.people) unload(s, d); if (d.place.kind === 'strip' || d.place.kind === 'wreck') keepPrev(p); continue; }
     const vel: Vec2 = { x: (p.x - p.px) / DT, y: (p.y - p.py) / DT };
     if (d.phase !== 'launch' || airborne(d)) keepPrev(p);
     if (d.hours === 0 && airborne(d) && d.phase !== 'launch' && d.speed === 0) joinInFlight(s, d, vel);

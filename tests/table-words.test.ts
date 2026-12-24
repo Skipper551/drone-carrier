@@ -7,7 +7,7 @@ import { actionsFor } from '../src/view/table/actions.ts';
 import { placeDrones } from '../src/view/table/draw/drones.ts';
 import { Interact } from '../src/view/table/interact.ts';
 import { computeLayout, levelViews, toSheet } from '../src/view/table/layout.ts';
-import { chargeTimes, droneState } from '../src/view/ui/describe.ts';
+import { chargeTimes, droneState, loadText } from '../src/view/ui/describe.ts';
 import { plainReason, tallies } from '../src/view/ui/end.ts';
 import { buildPatch, zoneLabels } from '../src/view/ui/polar-draw.ts';
 
@@ -65,4 +65,8 @@ it('words on the dial sit where they are true', () => {
   const both = labels.find((l) => l.lines.length === 2 && !l.quiet); if (both) for (const p of [launch, land]) expect(p.best).not.toBeNull();
   for (const l of labels.filter((x) => x.quiet)) expect(Math.abs(Math.atan2(Math.sin(l.heading - e.windFrom), Math.cos(l.heading - e.windFrom)))).toBeGreaterThan(Math.PI / 2);
   expect(q.launchLimits('interceptor')).toBeTruthy(); vi.unstubAllGlobals();
+});
+it('the card counts darts that are left, and an interceptor that used some can be reloaded', () => {
+  const d = named('N-09'), labels = (): string[] => actionsFor(s(), { kind: 'drone', id: d.id }).map((a) => a.label);
+  expect(loadText(d)).toBe('4 air darts'); expect(labels()).not.toContain('Reload 4 air darts'); d.stores.dart = 1; expect(loadText(d)).toBe('1 air dart left'); expect(labels()).toContain('Reload 4 air darts'); d.stores.dart = 0; expect(loadText(d)).toBe('No air darts left');
 });

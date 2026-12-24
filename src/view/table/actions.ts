@@ -1,4 +1,5 @@
 import type { CrewTask, Drone, FireMode, Order, Ref, SimState, SpotId } from '../../sim/index.ts';
+import { loaded } from '../../sim/systems/deck/work.ts';
 import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/index.ts';
 import { LIFTS, SPOTS } from '../../sim/data/layout.ts';
 
@@ -75,7 +76,7 @@ function droneActions(s: SimState, d: Drone): Action[] {
   else if (d.battery < 0.6 && sp && !cat) out.push({ id: 'charge', label: 'Charge', orders: [], off: 'No plug at this spot' });
   if (d.job) out.push({ id: 'cancelJob', label: 'Stop the work on it', orders: [{ type: 'cancelJob', drone: id }] });
   else {
-    for (const l of a.loadouts) if (l.id !== d.loadout) out.push({ id: 'load' + l.id, label: `Load ${l.name.toLowerCase()}`, orders: [{ type: 'loadout', drone: id, loadout: l.id }], ...(sp?.workshop ? {} : { off: 'Only in a hangar bay' }) });
+    for (const l of a.loadouts) if (!loaded(d, l)) out.push({ id: 'load' + l.id, label: `${l.id === d.loadout ? 'Reload' : 'Load'} ${l.name.toLowerCase()}`, orders: [{ type: 'loadout', drone: id, loadout: l.id }], ...(sp?.workshop ? {} : { off: 'Only in a hangar bay' }) });
     if (d.hull < 0.995) out.push({ id: 'repair', label: 'Repair', orders: [{ type: 'repair', drone: id }], ...(sp?.workshop ? {} : { off: 'Only in a hangar bay' }) });
   }
   if (a.folds) out.push({ id: 'fold', label: d.foldTarget ? 'Spread wings' : 'Fold wings', orders: [{ type: 'fold', drone: id, folded: !d.foldTarget }] });

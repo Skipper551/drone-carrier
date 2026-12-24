@@ -2,6 +2,9 @@
  * Impossible states. Returns a sentence per problem, empty when the world makes sense.
  * Tests and bots call this every step. Add a check by adding a function to CHECKS.
  */
+import { hypot } from './core/math.ts';
+import { ACTORS } from './data/actors.ts';
+import { ROUNDS } from './data/projectiles.ts';
 import { convexOverlap, pointInPoly } from './core/geom.ts';
 import { findDrone, hasSpot, onBoard, spotDef } from './core/state.ts';
 import { BULKHEADS, HANGAR_DROP, LIFTS } from './data/layout.ts';
@@ -111,6 +114,27 @@ const ranges: Check = (s, bad) => {
   for (const d of s.drones) for (const k of ['battery', 'hull', 'wear', 'fold'] as const) if (d[k] < -1e-9 || d[k] > 1 + 1e-9) bad(`${d.tail} has ${k} ${d[k]}`);
 };
 
+/** Other vessels, shots and the picture of them. */
+const sky: Check = (s, bad) => {
+  const ids: Record<number, string> = {}, labels: Record<string, boolean> = {}, once = (id: number, what: string): void => { if (ids[id]) bad(`${what} and ${ids[id]} share id ${id}`); ids[id] = what; };
+  for (const d of s.drones) once(d.id, d.tail);
+  for (const a of s.actors) {
+    once(a.id, a.name); if (a.hull < 0 || a.hull > 1) bad(`${a.name} has hull ${a.hull}`); if (a.speed < 0 || a.speed > Math.max(ACTORS[a.kind].top, 85) + 0.01) bad(`${a.name} does ${a.speed.toFixed(1)} m/s`);
+    if (!a.dead && hypot(a.pose.x - a.pose.px, a.pose.y - a.pose.py) > 26) bad(`${a.name} jumps`); if (!a.dead && ACTORS[a.kind].domain === 'air' && a.pose.z < 0) bad(`${a.name} flies under water`);
+    for (const k of ['missile', 'salvo', 'torpedo', 'bursts', 'people']) if ((a.stores[k] ?? 0) < 0) bad(`${a.name} has ${a.stores[k]} ${k}`);
+  }
+  for (const p of s.projectiles) {
+    const R = ROUNDS[p.round]; once(p.id, `a ${p.round}`); if (!R) { bad(`There is no round ${p.round}`); continue; }
+    if (hypot(p.vx, p.vy, p.vz) > Math.max(R.start, R.speed) * 1.001 || p.age > p.life + 0.2) bad(`A ${R.name} breaks its limits`); if (p.targetKind === 'ship' && p.side === 'own') bad('We shoot at ourselves');
+  }
+  for (const c of s.contacts) {
+    if (labels[c.label]) bad(`Two contacts are called ${c.label}`); labels[c.label] = true; if (!s.contactTruth[c.id]) bad(`${c.label} has nothing behind it, not even an echo`);
+    if (c.confidence < 0 || c.confidence > 1 || !(c.err > 0)) bad(`${c.label} has confidence ${c.confidence}, error ${c.err}`); if (c.guess !== 'unknown' && !c.looks && !(c.guess === 'hostile' && c.domain === 'air')) bad(`${c.label} is ${c.guess} for no reason`); if (c.seenAt > s.time) bad(`${c.label} was seen in the future`);
+  }
+  if (Object.keys(s.contactTruth).length !== s.contacts.length) bad('Truth is kept for contacts that are gone');
+  for (const d of s.drones) for (const k of Object.keys(d.stores)) if (d.stores[k]! < 0) bad(`${d.tail} has ${d.stores[k]} ${k}`);
+};
+
 /** NaN and Infinity do not survive a save. `undefined` vanishes. */
 const finite: Check = (s, bad) => {
   let found = 0;
@@ -125,7 +149,7 @@ const finite: Check = (s, bad) => {
   walk(s, 'state');
 };
 
-export const CHECKS: Record<string, Check> = { overlaps, places, bounds, bulkheads, claims, rings, power, ranges, finite };
+export const CHECKS: Record<string, Check> = { overlaps, places, bounds, bulkheads, claims, rings, power, ranges, sky, finite };
 
 export function checkInvariants(s: SimState, skip: string[] = []): string[] {
   const out: string[] = []; for (const k of Object.keys(CHECKS)) if (!skip.includes(k)) CHECKS[k]!(s, (t) => { if (out.length < 40) out.push(`${k}: ${t}`); }); return out;

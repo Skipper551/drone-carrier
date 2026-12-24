@@ -8,7 +8,7 @@ export function drainFactor(d: Drone): number {
   const k = AIR.drain;
   switch (d.phase) {
     case 'launch': return d.place.kind === 'air' ? k.climb : 0;
-    case 'station': return d.type === 'lifter' && d.mission?.kind === 'rescue' ? k.hover : k.station;
+    case 'station': return d.type === 'lifter' && (d.mission?.kind === 'rescue' || d.mission?.kind === 'deliver') ? k.hover : k.station;
     case 'transit': return d.mission?.kind === 'intercept' || d.mission?.kind === 'attack' ? k.dash : k.cruise;
     case 'marshal': return d.leg === 0 ? k.marshal : k.cruise;
     case 'hover': return k.hover;

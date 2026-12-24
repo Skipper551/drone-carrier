@@ -30,7 +30,7 @@ export function makeDrone(id: number, e: AirgroupEntry): Drone {
     waypoint: null, bolters: 0, link: 'good', linkLostAt: null, linkVia: null,
     lastKnown: { x: p.x, y: p.y, z: p.z, h: p.h, t: 0, battery: e.battery ?? 1 },
     units: e.type === 'swarm' ? 12 : 1, unitsHome: 0, cause: null,
-    sorties: 0, hours: 0, kills: 0, history: [],
+    sorties: 0, hours: 0, kills: 0, history: [], nextShot: 0,
   };
 }
 
@@ -70,7 +70,7 @@ export function createState(def: ScenarioDef, seed: number): SimState {
     damage: { ballast: { port: 0, starboard: 0, fill: 'none' }, pumps: 1, sunk: 0, hits: 0, doom: null }, crewAuto: true,
     mounts: MOUNTS.map((m) => ({ id: m.id, kind: m.kind, mode: 'hold', health: 1, ready: 0, reload: 0, heat: 0, aim: m.arc, paim: m.arc, elev: 0, targets: [], burst: null, request: null, firing: false, reloadTeam: null, why: null, cause: null })),
     magazines: [{ id: 'magFwd', stores: {}, flooding: 0, danger: 0 }, { id: 'magAft', stores: {}, flooding: 0, danger: 0 }],
-    projectiles: [], clouds: [], buoys: [], actors: [], contacts: [], contactTruth: {}, taskings: [],
+    projectiles: [], clouds: [], buoys: [], actors: [], enemy: { seenAt: null, x: 0, y: 0, vx: 0, vy: 0, err: 0, by: null }, contacts: [], contactTruth: {}, taskings: [],
     rules: [], clashes: [], ruleLoad: { capacity: 12, delay: 0 }, reports: [], events: [], eventSeq: 0,
   };
   for (const h of BOT_HOMES) s.deck.bots.push({ id: s.nextId++, pose: pose(h.x, h.y, h.level === 1 ? -HANGAR_DROP : 0, h.h), level: h.level, moveId: null, health: 1, path: [], dist: 0 });

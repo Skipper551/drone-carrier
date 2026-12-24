@@ -2,7 +2,9 @@ import { confidence, emit, report } from '../../core/log.ts';
 import { DEG, cos, hypot, sin } from '../../core/math.ts';
 import { airborne } from '../../core/state.ts';
 import { DIRECTOR } from '../../data/director.ts';
-import { bestTrackFor } from '../sensors/api.ts';
+import { bestTrackFor, cueContact, looksName, seer } from '../sensors/api.ts';
+import { secondsToCollision } from '../hostiles/api.ts';
+import { TRACK } from '../../data/sensors.ts';
 import type { Actor, Drone, SimState, Tasking } from '../../types.ts';
 
 type Args = Record<string, unknown>;
@@ -25,9 +27,19 @@ export function offerTasking(s: SimState, a: Args): Tasking {
     progress: 0, need: num(a, 'need', defaultNeed(kind)), reward: num(a, 'reward', 8), penalty: num(a, 'penalty', 15),
     data: { key: String(a['key'] ?? `t${s.nextId}`), ...(kind === 'search' ? { cells: '0'.repeat(DIRECTOR.searchCells * DIRECTOR.searchCells) } : {}) },
   };
+  if (actor) guide(s, k, actor);
+  // Something on its way to hit something sets its own deadline, so the clock on the table is the real one.
+  const due = actor ? secondsToCollision(s, actor) : null; if (due !== null) k.deadline = s.time + due + 2;
   s.taskings.push(k); emit(s, 'tasking', { kind: 'tasking', id: k.id });
   report(s, 'info', 'Fleet', `${titled(k)} ${k.brief}`, { ref: { kind: 'tasking', id: k.id } });
   return k;
+}
+/** Kinds where the other side of the radio keeps telling us where to go. */
+const CUED = ['intercept', 'escort', 'rescue', 'deliver'];
+/** Tie a tasking to the track the player can click. A place to send a drone to comes with the order, unless finding it is the job. */
+function guide(s: SimState, k: Tasking, a: Actor): void {
+  const c = CUED.includes(k.kind) && k.data['cue'] !== false ? cueContact(s, a, true) : bestTrackFor(s, { kind: 'actor', id: a.id });
+  if (c) { k.data['contact'] = c.id; if (k.kind !== 'escort') k.area = { x: c.x, y: c.y, r: Math.max(800, c.err) }; } else delete k.data['contact'];
 }
 function defaultNeed(kind: string): number { return DIRECTOR.need[kind] ?? 1; }
 
@@ -56,11 +68,9 @@ export function runTaskings(s: SimState, dt: number): void {
     switch (k.kind) {
       case 'identify': {
         if (!a || a.dead) { settle(s, k, false, 'the contact is gone.'); break; }
-        const track = bestTrackFor(s, { kind: 'actor', id: a.id });
-        const near = s.drones.some((d) => linked(d) && hypot(d.pose.x - a.pose.x, d.pose.y - a.pose.y) < DIRECTOR.identifyRange);
-        if (near) k.progress += dt;
-        if (track) { k.data['contact'] = track.id; k.area = { x: track.x, y: track.y, r: Math.max(800, track.err) }; }
-        if (k.progress >= k.need) { settle(s, k, true, `it is the ${a.name}.`); if (track) { track.confidence = 1; track.guess = a.side; } }
+        // Settled by somebody recognising it, whoever that is, and the report says who.
+        const c = bestTrackFor(s, { kind: 'actor', id: a.id }); guide(s, k, a);
+        if (c) { k.progress = Math.max(k.progress, k.need * Math.min(1, c.confidence / TRACK.sure)); if (c.confidence >= TRACK.sure && c.looks === a.kind) settle(s, k, true, `${seer(s, c)} ${c.how === 'eyes' ? 'have' : 'has'} seen it: ${looksName(a.kind, true)}, the ${a.name}.`); }
         break;
       }
       case 'search': {
@@ -78,7 +88,7 @@ export function runTaskings(s: SimState, dt: number): void {
       case 'escort': {
         if (!a || a.dead) { settle(s, k, false, 'she was lost.'); break; }
         k.area = { x: a.pose.x, y: a.pose.y, r: k.need };
-        const covered = hypot(a.pose.x - s.ship.x, a.pose.y - s.ship.y) < k.need || s.drones.some((d) => linked(d) && d.mission?.kind === 'escort' && hypot(d.pose.x - a.pose.x, d.pose.y - a.pose.y) < 2500);
+        guide(s, k, a); const covered = hypot(a.pose.x - s.ship.x, a.pose.y - s.ship.y) < k.need || s.drones.some((d) => linked(d) && d.mission?.kind === 'escort' && hypot(d.pose.x - a.pose.x, d.pose.y - a.pose.y) < 2500);
         const away = covered ? 0 : Number(k.data['away'] ?? 0) + dt; k.data['away'] = away; k.data['covered'] = covered;
         k.progress = k.deadline !== null ? 1 - (k.deadline - s.time) / Math.max(1, k.deadline - k.issuedAt) : 0;
         if (away > DIRECTOR.escortAlone) settle(s, k, false, 'she was left alone too long.');
@@ -86,9 +96,10 @@ export function runTaskings(s: SimState, dt: number): void {
         break;
       }
       case 'intercept': case 'strike': case 'hunt': {
+        // Gone because it got through is not the same as gone because we stopped it.
+        if (a?.stores.struck) { settle(s, k, false, 'it got through.'); break; }
         if (!a || a.dead) { settle(s, k, true, k.kind === 'intercept' ? 'threat down.' : 'target destroyed.'); break; }
-        const track = bestTrackFor(s, { kind: 'actor', id: a.id });
-        if (track) { k.data['contact'] = track.id; k.area = { x: track.x, y: track.y, r: 900 }; }
+        guide(s, k, a);
         break;
       }
       case 'relay': {
@@ -98,6 +109,7 @@ export function runTaskings(s: SimState, dt: number): void {
       }
       // Rescue and delivery count what the lifters bring home, see systems/flight.
       case 'rescue': case 'deliver': {
+        if (a && !a.dead) guide(s, k, a);
         k.progress = Number(s.scenario.vars[`${k.kind}:${String(k.data['key'])}`] ?? 0);
         if (k.progress >= k.need) settle(s, k, true, k.kind === 'rescue' ? `${k.progress} people aboard.` : 'delivered.');
         break;

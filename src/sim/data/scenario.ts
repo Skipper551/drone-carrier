@@ -16,7 +16,8 @@ export interface AirgroupEntry {
 export interface Cond { is: string; [arg: string]: unknown }
 export interface Act { do: string; [arg: string]: unknown }
 export interface Beat { id: string; when: Cond[]; do: Act[]; repeat?: number }
-export interface CoachStep { id: string; line: string; anchor: Ref | null; to?: Ref; gesture: CoachLine['gesture']; when?: Cond[]; done: Cond[] }
+/** `urgent` lines cut in as soon as their `when` holds, whatever else the coach was teaching. */
+export interface CoachStep { id: string; urgent?: boolean; line: string; anchor: Ref | null; to?: Ref; gesture: CoachLine['gesture']; when?: Cond[]; done: Cond[] }
 
 export interface ScenarioDef {
   id: string; name: string; blurb: string;

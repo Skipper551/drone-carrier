@@ -54,6 +54,7 @@ describe('coach', () => {
     const s = createState(SCENARIOS['firstWatch']!, 1), by = { by: 'player' } as const, d = (tail: string) => s.drones.find((x) => x.tail === tail), heard: string[] = []; let asked = '', late = 0, slow = 0, best = 0;
     const answer: Record<string, () => void> = {
       turn: () => { applyOrder(s, { type: 'helm', heading: 35 * DEG }, by); }, launch: () => { applyOrder(s, { type: 'launch', drone: d('S-03')!.id }, by); }, look: () => { applyOrder(s, { type: 'note', what: 'lookUp' }, by); },
+      send: () => { const c = s.scenario.coach!.to; expect(c?.kind).toBe('contact'); expect(applyOrder(s, { type: 'mission', drone: d('S-03')!.id, mission: { kind: 'intercept', contact: Number(c!.id) } }, by).ok).toBe(true); },
       second: () => { applyOrder(s, { type: 'move', drone: d('N-09')!.id, to: 'C2' }, by); }, land: () => { applyOrder(s, { type: 'land', drone: d('S-01')!.id }, by); }, fast: () => { slow = d('S-01')!.chargeRate; applyOrder(s, { type: 'charge', drone: d('S-01')!.id, rate: 2 }, by); }, power: () => { applyOrder(s, { type: 'power', bus: 'charging', notches: 2 }, by); },
     };
     for (let i = 0; i < 3600; i++) {
@@ -63,7 +64,7 @@ describe('coach', () => {
       late = stale ? late + 1 : 0; expect(late, `"${c.line}" at ${s.time.toFixed(1)} s`).toBeLessThanOrEqual(Math.ceil(DIRECTOR.every * 10));
       if (c.id !== asked) { asked = c.id; heard.push(c.id); answer[c.id]?.(); }
     }
-    expect(heard.slice(0, 4)).toEqual(['turn', 'launch', 'look', 'second']); expect(heard).toContain('land'); expect(heard[heard.length - 1]).toBe('power'); expect(heard).toContain('fast');
+    expect(heard.slice(0, 5)).toEqual(['turn', 'launch', 'look', 'send', 'second']); expect(heard).toContain('land'); expect(heard[heard.length - 1]).toBe('power'); expect(heard).toContain('fast');
     // What it told the player to do has to make a difference they can see.
     expect(slow).toBeGreaterThan(0); expect(best).toBeGreaterThan(slow * 1.8);
   });

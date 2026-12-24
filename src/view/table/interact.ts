@@ -417,7 +417,9 @@ export function missionFor(s: SimState, d: Drone, t: { x: number; y: number; con
     if (c.domain === 'air' || c.domain === 'missile') { if (d.type === 'interceptor' || d.type === 'swarm') return { kind: 'intercept', contact: c.id }; }
     else if ((d.type === 'strike' || d.type === 'swarm' || (d.type === 'subhunter' && c.domain === 'sub')) && hostile) return { kind: 'attack', contact: c.id };
     if (d.type === 'lifter') return { kind: 'rescue', contact: c.id };
-    return { kind: d.type === 'scout' ? 'scout' : 'patrol', x: c.x, y: c.y, r: 800 };
+    // Go and look at it, and stay with it if it moves.
+    if (d.type === 'scout' || d.type === 'interceptor' || d.type === 'swarm') return { kind: 'intercept', contact: c.id };
+    return { kind: 'patrol', x: c.x, y: c.y, r: 800 };
   }
   switch (d.type) { case 'scout': return { kind: 'scout', x, y, r: 2000 }; case 'relay': return { kind: 'relay', x, y }; case 'jammer': return { kind: 'jam', x, y }; case 'subhunter': return { kind: 'listen', x, y, r: 1500 }; default: return { kind: 'patrol', x, y, r: 1500 }; }
 }
@@ -425,7 +427,7 @@ export function missionText(s: SimState, m: Mission): string {
   const far = (x: number, y: number): string => `${(Math.hypot(x - s.ship.x, y - s.ship.y) / 1000).toFixed(1)} km`, name = (id: number): string => s.contacts.find((c) => c.id === id)?.label ?? 'contact';
   switch (m.kind) {
     case 'scout': return `Search ${far(m.x, m.y)} out`; case 'patrol': return `Patrol ${far(m.x, m.y)} out`; case 'relay': return `Hold as relay ${far(m.x, m.y)} out`; case 'jam': return `Jam from ${far(m.x, m.y)} out`; case 'listen': return `Listen ${far(m.x, m.y)} out`;
-    case 'intercept': return `Intercept ${name(m.contact)}`; case 'attack': return `Attack ${name(m.contact)}`; case 'rescue': return `Go to ${name(m.contact)}`; case 'escort': return 'Escort'; case 'deliver': return 'Deliver cargo';
+    case 'intercept': { const c = s.contacts.find((k) => k.id === m.contact); return `${c && (c.playerId ?? c.guess) === 'hostile' ? 'Intercept' : 'Look at'} ${name(m.contact)}`; } case 'attack': return `Attack ${name(m.contact)}`; case 'rescue': return `Go to ${name(m.contact)}`; case 'escort': return 'Escort'; case 'deliver': return 'Deliver cargo';
   }
 }
 export const worldAt = (s: SimState, sx: number, sy: number): Vec2 => shipToWorld(sx, sy, s.ship.x, s.ship.y, s.ship.heading);
