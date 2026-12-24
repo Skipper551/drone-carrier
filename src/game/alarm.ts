@@ -34,6 +34,8 @@ export class Alarm {
   readonly lamps: Record<LampId, LampState> = { fire: 0, flood: 0, magazine: 0, list: 0, power: 0, raid: 0 };
   /** What it is ringing for, null when quiet. Shown beside the button. */
   text: string | null = null; ref: Ref | null = null;
+  /** The kind that can lose the ship. Rings faster. */
+  grave = false;
   private left = 0; private quiet = 99; private time = -1; private fresh = new Map<string, number>(); private known = new Map<string, number>();
 
   get ringing(): boolean { return this.left > 0; }
@@ -53,7 +55,7 @@ export class Alarm {
     // After a jump in time, or when opening on a ship already in trouble, there is nothing to announce.
     for (const t of now) if (!this.known.has(t.key) && !this.fresh.has(t.key)) {
       if ((first && s.time > 5) || far) { this.known.set(t.key, 0); continue; } this.fresh.set(t.key, 0);
-      if (t.grave || this.quiet > BELL.gap || this.left > 0) { const n = t.grave ? BELL.grave : BELL.rings; if (this.left <= 0 || t.grave) { this.text = t.text; this.ref = t.ref; } this.left = Math.max(this.left, n); this.quiet = 0; }
+      if (t.grave || this.quiet > BELL.gap || this.left > 0) { const n = t.grave ? BELL.grave : BELL.rings; if (this.left <= 0 || t.grave) { this.text = t.text; this.ref = t.ref; this.grave = t.grave; } this.left = Math.max(this.left, n); this.quiet = 0; }
     }
     if (this.left <= 0) { this.text = null; this.ref = null; } for (const l of LAMPS) this.lamps[l] = 0;
     for (const t of now) this.lamps[t.lamp] = Math.max(this.lamps[t.lamp], this.fresh.has(t.key) ? 2 : 1) as LampState;

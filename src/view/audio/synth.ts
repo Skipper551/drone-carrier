@@ -16,6 +16,12 @@ export class Synth {
   /** An endless noise source for wind, sea and machinery. */
   loop(brown: boolean): AudioBufferSourceNode { const s = this.ctx.createBufferSource(); s.buffer = brown ? this.brown : this.white; s.loop = true; s.loopEnd = 2.95; s.start(); return s; }
 
+  /** Burning: sparse sharp pops, each dying in a few thousandths of a second. */
+  crackle(): AudioBufferSourceNode {
+    const sr = this.ctx.sampleRate, n = sr * 3, b = this.ctx.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < 170; i++) { const at = Math.floor(Math.random() * (n - 900)), k = Math.pow(Math.random(), 3) * 0.95 + 0.05, len = 60 + Math.random() * 700; for (let j = 0; j < len; j++) d[at + j] = d[at + j]! + (Math.random() * 2 - 1) * k * Math.exp((-5 * j) / len); }
+    const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.start(); return s;
+  }
+
   private envelope(out: AudioNode, t: number, dur: number, gain: number, attack: number, pan: number, hold = 0): GainNode {
     const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), t + attack); if (hold > 0) g.gain.setValueAtTime(Math.max(gain, 0.0002), t + attack + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     if (pan) { const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); g.connect(p).connect(out); } else g.connect(out); return g;
@@ -32,7 +38,7 @@ export class Synth {
 }
 
 /** Every one-shot, by name. `m` is strength, `p` is left to right. Start times are seconds on the context clock. */
-export type VoiceName = 'latch' | 'tap' | 'tick' | 'press' | 'slide' | 'undo' | 'pick' | 'drop' | 'snap' | 'squelch' | 'thump' | 'boom' | 'knock' | 'ratchet' | 'bark' | 'groan' | 'twang' | 'surge' | 'scrape' | 'crash' | 'couple' | 'uncouple' | 'clunk' | 'servo' | 'contactor' | 'relay' | 'bell' | 'alarm' | 'gun' | 'whoosh' | 'crack' | 'blast' | 'hull' | 'rush' | 'horn';
+export type VoiceName = 'latch' | 'tap' | 'tick' | 'press' | 'slide' | 'undo' | 'pick' | 'drop' | 'snap' | 'squelch' | 'thump' | 'boom' | 'knock' | 'ratchet' | 'bark' | 'groan' | 'twang' | 'surge' | 'scrape' | 'crash' | 'couple' | 'uncouple' | 'clunk' | 'servo' | 'contactor' | 'relay' | 'bell' | 'alarm' | 'gun' | 'whoosh' | 'crack' | 'blast' | 'hull' | 'rush' | 'horn' | 'trill' | 'strain' | 'below' | 'clatter' | 'ears';
 type Voice = (s: Synth, o: AudioNode, t: number, m: number, p: number) => void;
 
 export const VOICES: Record<VoiceName, Voice> = {
@@ -77,4 +83,10 @@ export const VOICES: Record<VoiceName, Voice> = {
   blast(s, o, t, m, p) { s.tone(o, t, 1.2, { f0: 62, f1: 26, gain: 0.8 * m, attack: 0.008, pan: p }); s.noise(o, t, 1.6, { type: 'lowpass', f0: 700, f1: 90, gain: 0.7 * m, brown: true, pan: p }); },
   hull(s, o, t, m, p) { VOICES.blast(s, o, t, 1.15 * m, p * 0.5); s.metal(o, t + 0.02, 2.2, 88, 0.22 * m, p * 0.5); s.noise(o, t + 0.25, 1.4, { f0: 2600, f1: 900, q: 1.2, gain: 0.08 * m, attack: 0.1 }); },
   rush(s, o, t, m, p) { s.noise(o, t, 2.6, { f0: 480, f1: 760, q: 0.6, gain: 0.26 * m, attack: 0.5, pan: p }); },
+  // Trouble on board. An electric bell on the bulkhead, the hull working, a blast felt through the feet, a mug on the floor.
+  trill(s, o, t, m) { for (let i = 0; i < 13; i++) { const k = m * (0.85 + 0.15 * Math.sin(i * 2.1)); s.tone(o, t + i * 0.058, i === 12 ? 0.7 : 0.13, { f0: 1130, gain: 0.075 * k }); s.tone(o, t + i * 0.058, i === 12 ? 0.45 : 0.09, { f0: 2710, gain: 0.032 * k }); s.noise(o, t + i * 0.058, 0.01, { f0: 3300, q: 1.2, gain: 0.05 * k }); } },
+  strain(s, o, t, m, p) { const d = 2.2 + Math.random() * 1.6, f = 58 + Math.random() * 34; for (const [k, a] of [[1, 1], [1.49, 0.5], [2.02, 0.6], [3.07, 0.22]] as const) s.tone(o, t, d, { wave: 'triangle', f0: f * k, f1: f * k * (0.78 + Math.random() * 0.1), gain: 0.13 * m * a, attack: d * 0.4, pan: p }); s.noise(o, t + d * 0.2, d * 0.7, { f0: 260, f1: 170, q: 6, gain: 0.3 * m, attack: d * 0.3, pan: p }); for (let i = 0; i < 4; i++) s.noise(o, t + d * (0.3 + Math.random() * 0.6), 0.04, { f0: 420 + Math.random() * 300, q: 4, gain: 0.16 * m, pan: p }); },
+  below(s, o, t, m, p) { s.tone(o, t, 1.5, { f0: 48, f1: 23, gain: 1.05 * m, attack: 0.02, pan: p * 0.4 }); s.noise(o, t, 1.1, { type: 'lowpass', f0: 210, f1: 60, gain: 0.95 * m, attack: 0.015, brown: true, pan: p * 0.4 }); for (let i = 0; i < 9; i++) s.noise(o, t + 0.09 + i * 0.05, 0.035, { f0: 300 + (i % 3) * 90, q: 5, gain: 0.2 * m / (1 + i * 0.35) }); s.metal(o, t + 0.05, 2.4, 71, 0.13 * m, p * 0.4); },
+  clatter(s, o, t, m, p) { for (const [d, k] of [[0, 1], [0.11, 0.5], [0.19, 0.3], [0.25, 0.16]] as const) { s.metal(o, t + d, 0.12, 1450 + d * 900, 0.07 * m * k, p); s.noise(o, t + d, 0.03, { f0: 1500, q: 1, gain: 0.3 * m * k, pan: p }); } },
+  ears(s, o, t, m) { s.tone(o, t, 3, { f0: 3150, gain: 0.011 * m, attack: 0.25 }); s.tone(o, t, 2.6, { f0: 3171, gain: 0.008 * m, attack: 0.3 }); },
 };

@@ -4,8 +4,10 @@ import { worldToShip } from '../../sim/core/math.ts';
 import { AIR } from '../../sim/data/flight.ts';
 import { CATS, STRIP } from '../../sim/data/layout.ts';
 import type { AudioView, Frame } from '../contracts.ts';
+import { onClatter } from '../bridge/loose.ts';
 import { ROOM } from '../bridge/plan.ts';
 import { onCue } from '../ui/cue.ts';
+import { DamageSound } from './damage.ts';
 import { lineup, notesFor, TOUCH, whine, type Bus } from './score.ts';
 import { Synth, VOICES, type VoiceName } from './synth.ts';
 
@@ -17,9 +19,9 @@ interface Bed { gain: GainNode; pan?: StereoPannerNode; osc: OscillatorNode[]; f
 /** The mix. Everything is driven by the state and its events; it never changes them. */
 class Audio implements AudioView {
   private ctx: AudioContext | null = null; private s!: Synth; private master!: GainNode; private bus!: Record<Bus | 'touch', GainNode>; private muffle!: BiquadFilterNode; private hush!: GainNode; private duck!: GainNode; private bed!: Record<'engine' | 'sea' | 'wind' | 'rain' | 'vent' | 'whine' | 'tones' | 'lift' | 'motor', Bed>;
-  private seen = -1; private reports = -1; private last = new Map<string, number>(); private resetting = new Set<string>(); private view = 0; private life = 1; private paused = false; private squelchAt = 0;
+  private seen = -1; private reports = -1; private last = new Map<string, number>(); private resetting = new Set<string>(); private view = 0; private life = 1; private paused = false; private squelchAt = 0; private harm!: DamageSound;
 
-  constructor(private game: Game) { onCue((c, k) => { const [v, g] = TOUCH[c]; this.play(v, 'touch', g * clamp(k, 0.3, 1.4), 0, 0); }); document.addEventListener('visibilitychange', () => { if (this.ctx) void (document.hidden ? this.ctx.suspend() : this.ctx.resume()); }); }
+  constructor(private game: Game) { onCue((c, k) => { const [v, g] = TOUCH[c]; this.play(v, 'touch', g * clamp(k, 0.3, 1.4), 0, 0); }); onClatter((k, x) => this.play('clatter', 'room', 0.25 + 0.75 * k, clamp(x / 5, -0.7, 0.7), 0)); document.addEventListener('visibilitychange', () => { if (this.ctx) void (document.hidden ? this.ctx.suspend() : this.ctx.resume()); }); }
 
   /** Browsers only allow sound after the first press. */
   unlock(): void { if (!this.ctx) { try { this.build(new AudioContext({ latencyHint: 'interactive' })); } catch { return; } } if (this.ctx!.state === 'suspended' && !document.hidden) void this.ctx!.resume(); }
@@ -33,6 +35,7 @@ class Audio implements AudioView {
     const hum = (freqs: [OscillatorType, number][], out: AudioNode, cut?: number): Bed => { const g = gain(0, out), pan = c.createStereoPanner(); pan.connect(g); let to: AudioNode = pan, filter: BiquadFilterNode | undefined; if (cut) { filter = c.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = cut; filter.connect(pan); to = filter; } const osc = freqs.map(([w, f]) => { const o = c.createOscillator(); o.type = w; o.frequency.value = f; o.connect(to); o.start(); return o; }); return { gain: g, pan, osc, ...(filter ? { filter } : {}) }; };
     const air = (brown: boolean, type: BiquadFilterType, f: number, Q: number, out: AudioNode): Bed => { const g = gain(0, out), filter = c.createBiquadFilter(); filter.type = type; filter.frequency.value = f; filter.Q.value = Q; synth.loop(brown).connect(filter).connect(g); return { gain: g, osc: [], filter }; };
     this.bed = { engine: hum([['triangle', 41], ['sine', 61.7], ['sawtooth', 27.4]], this.hush, 150), sea: air(true, 'lowpass', 420, 0.3, this.duck), wind: air(false, 'bandpass', 420, 0.9, this.duck), rain: air(false, 'highpass', 2600, 0.3, this.hush), vent: air(false, 'bandpass', 240, 0.5, this.hush), whine: hum([['triangle', 180], ['triangle', 181]], this.bus.deck), tones: hum([['sine', 392], ['sine', 392]], this.bus.radio), lift: hum([['sawtooth', 73], ['triangle', 147.5]], this.duck, 420), motor: hum([['sawtooth', 88], ['sawtooth', 89.4]], this.bus.deck, 900) };
+    this.harm = new DamageSound(c, synth, this.duck, this.hush, this.master, (v, out, k, pan, after) => { if (c.state === 'running' && !this.game.settings.muted) VOICES[v](synth, out, c.currentTime + 0.004 + after, k, pan); });
   }
 
   private play(v: VoiceName, bus: Bus | 'touch', gain: number, pan: number, after: number): void { const c = this.ctx; if (!c || c.state !== 'running' || this.game.settings.muted) return; VOICES[v](this.s, this.bus[bus], c.currentTime + 0.004 + after, gain, pan); }
@@ -43,7 +46,7 @@ class Audio implements AudioView {
     const s = f.game.state; if (this.seen < 0 || this.seen > s.eventSeq) { this.seen = s.eventSeq; this.reports = s.reports.length ? s.reports[s.reports.length - 1]!.id : 0; }
     const c = this.ctx; if (!c || c.state !== 'running') { this.seen = s.eventSeq; return; }
     const g = f.game, look = f.lookUp, atGlass = g.ui.view === 'window' ? 1 : 0; this.view += (atGlass - this.view) * (1 - Math.exp(-f.dt / 0.3)); this.paused = g.paused; this.to(this.master.gain, g.settings.muted ? 0 : Math.pow(g.settings.volume, 1.5) * 1.1, 0.03); this.to(this.muffle.frequency, lerp(lerp(1150, 1900, look), 6200, this.view), 0.12); this.to(this.bus.deck.gain, lerp(lerp(0.85, 1, look), 1.15, this.view), 0.12); this.to(this.bus.touch.gain, lerp(0.75, 0.4, look), 0.1);
-    this.events(s, f); this.beds(s, f);
+    this.events(s, f); this.beds(s, f); this.harm.update(s, g.alarm, f.dt, g.paused, lerp(lerp(0.7, 1, look), 1.7, this.view));
   }
 
   private panOf(s: Readonly<SimState>, x: number, y: number, frame: 'ship' | 'world'): { pan: number; far: number } { const p = frame === 'world' ? worldToShip(x, y, s.ship.x, s.ship.y, s.ship.heading) : { x, y }, dx = p.x - ROOM.at.x, far = Math.hypot(dx, p.y - ROOM.at.z); return { pan: clamp(dx / Math.max(60, far), -1, 1) * 0.75, far }; }
@@ -52,7 +55,8 @@ class Audio implements AudioView {
     for (const e of s.events) {
       if (e.n <= this.seen) continue; this.seen = e.n; if (s.tick - e.tick > fresh) continue; const { pan, far } = this.panOf(s, e.x, e.y, e.frame);
       if (e.kind === 'catFire') this.breathe(false); if (e.kind === 'crash') { this.hush.gain.cancelScheduledValues(now); this.hush.gain.setValueAtTime(0, now); this.hush.gain.setValueAtTime(1, now + 0.15); }
-      for (const n of notesFor(e.kind, f.game.speed)) { const key = e.kind + n.voice; if (n.gap && now - (this.last.get(key) ?? -99) < n.gap) continue; this.last.set(key, now); const away = e.frame === 'world' ? clamp(1 / (1 + far / 900), 0.12, 1) : 1, late = e.frame === 'world' ? Math.min(6, far / 340) / f.game.speed : 0; this.play(n.voice, n.bus, n.gain * away * (e.mag > 1 ? 1.2 : 1), n.bus === 'deck' ? pan : 0, (n.after ?? 0) + (n.voice === 'surge' ? 0 : late)); }
+      if (e.frame === 'ship' && (e.kind === 'explosion' || e.kind === 'shipHit' || e.kind === 'crash')) this.stun(this.harm.blow((e.mag * (e.kind === 'crash' ? 0.7 : 0.8)) / (1 + far / 260)));
+      for (const n of notesFor(e.kind, f.game.speed, e.frame === 'ship' && e.z < -2)) { const key = e.kind + n.voice; if (n.gap && now - (this.last.get(key) ?? -99) < n.gap) continue; this.last.set(key, now); const away = e.frame === 'world' ? clamp(1 / (1 + far / 900), 0.12, 1) : 1, late = e.frame === 'world' ? Math.min(6, far / 340) / f.game.speed : 0; this.play(n.voice, n.bus, n.gain * away * (e.mag > 1 ? 1.2 : 1), n.bus === 'deck' ? pan : 0, (n.after ?? 0) + (n.voice === 'surge' ? 0 : late)); }
     }
     // The shuttle being winched back.
     for (const k of s.deck.cats) { const on = k.phase === 'reset'; if (on && !this.resetting.has(k.id)) { this.resetting.add(k.id); if (f.game.speed === 1) this.play('ratchet', 'deck', 0.42, this.panOf(s, CATS[k.id].from.x + 20, CATS[k.id].from.y, 'ship').pan, 0.8); } else if (!on) this.resetting.delete(k.id); }
@@ -74,6 +78,8 @@ class Audio implements AudioView {
     let lift = 0; for (const l of s.deck.lifts) lift = Math.max(lift, Math.abs(l.pos - l.ppos) > 1e-5 ? 1 : 0); this.to(b.lift.gain.gain, lift * run * (f.game.speed > 1 ? 0.4 : 1) * 0.07, lift ? 0.18 : 0.09); this.to(b.lift.osc[0]!.frequency, 58 + 16 * lift, 0.25); this.to(b.lift.osc[1]!.frequency, 118 + 30 * lift, 0.25);
   }
   private held = false;
+  /** The blow is heard whole, then the room goes away for a moment and comes back slowly. */
+  private stun(d: number): void { if (d <= 0) return; const g = this.hush.gain, t = this.ctx!.currentTime; g.setValueAtTime(1, t + 0.55); g.setTargetAtTime(0.1, t + 0.55, 0.16); g.setTargetAtTime(1, t + d, 0.5); }
   private breathe(on: boolean): void { if (on === this.held) return; this.held = on; const g = this.hush.gain, t = this.ctx!.currentTime; g.cancelScheduledValues(t); if (on) g.setTargetAtTime(0.12, t, 0.02); else g.setValueAtTime(1, t); }
   /** Two soft tones that meet when the lander is on the centreline. The rest of the deck gives way for the last seconds. */
   private approach(s: Readonly<SimState>, d: Drone | undefined, on: boolean): void {
