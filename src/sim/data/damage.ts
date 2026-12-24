@@ -123,6 +123,8 @@ export const MAGAZINE = {
   flood: 20, water: 0.7,
   /** Seconds from the explosion to the end of the watch. */
   end: 6,
+  /** Share of the people in and around it who die. */
+  killed: 0.7,
   warn: [0.05, 0.35, 0.7],
 };
 
@@ -132,3 +134,5 @@ export const COOKOFF = { seconds: 45, start: 0.3, stop: 0.2, energy: 0.8 };
 export const CHARGER_HEAT = { from: 3, rate: 0.0022, warn: 0.3 };
 /** Shut and sealed doors keep heat in: a room full of running machinery warms up. */
 export const MACHINES = { rooms: ['RCT', 'ENP', 'ENS', 'CHG'], rate: 0.0011, top: 0.42 };
+/** Energy of a crash on deck: the airframe itself, a full battery, live weapons. */
+export const CRASH = { empty: 0.35, battery: 0.5, armed: 0.5 };

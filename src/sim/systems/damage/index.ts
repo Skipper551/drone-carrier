@@ -2,6 +2,7 @@
 import { emit, reason, report } from '../../core/log.ts';
 import { approach, clamp01, DEG, hypot } from '../../core/math.ts';
 import { no, OK, type Handlers } from '../../core/orders.ts';
+import { roll } from '../../core/rng.ts';
 import { compDef, DT, onBoard } from '../../core/state.ts';
 import { CHARGER_HEAT, COOKOFF, FIRE, HEAT, LIST, MAGAZINE } from '../../data/damage.ts';
 import { BULKHEADS, COMPS, DOORS } from '../../data/layout.ts';
@@ -99,7 +100,7 @@ function blow(s: SimState, i: number, m: SimState['magazines'][number]): void {
   const why = c.because ?? (from[i]! >= 0 ? s.comps[from[i]!]!.because : null), id = report(s, 'bad', 'Damage control', `The ${d.name.toLowerCase()} has gone up.`, { ref: { kind: 'magazine', id: m.id }, because: why });
   emit(s, 'explosion', { kind: 'comp', id: d.id }, { x, y, z: -16, mag: 5 }); m.danger = 0; m.flooding = 0; for (const k of Object.keys(m.stores)) m.stores[k] = 0;
   s.ship.hull = Math.max(0, s.ship.hull - 0.85);
-  for (const r of s.comps) { const q = compDef(r.id), far = hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.y0 - y, 0, y - q.y1)); if (far > 24) continue; r.health = 0; r.worst = 0; r.fire = Math.max(r.fire, 0.8); r.smoke = 1; r.heat = 1; if (q.level === 2) r.breach = 0.04; r.because = id; for (const t of s.teams) if (t.comp === r.id) t.members.forEach((p, k) => { if (p.state !== 'dead' && (n + k * 7 + t.id * 3) % 10 < 7) kill(s, t, p, 'The explosion', id); }); }
+  for (const r of s.comps) { const q = compDef(r.id), far = hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.y0 - y, 0, y - q.y1)); if (far > 24) continue; r.health = 0; r.worst = 0; r.fire = Math.max(r.fire, 0.8); r.smoke = 1; r.heat = 1; if (q.level === 2) r.breach = 0.04; r.because = id; for (const t of s.teams) if (t.comp === r.id) { const gone = t.members.filter((p, k) => p.state !== 'dead' && roll(s.seed, 'damage', n * 64 + k, t.id) < MAGAZINE.killed); for (const p of gone) kill(s, t, p, 'The explosion', id, true); if (gone.length) report(s, 'bad', t.callsign, `${gone.length} dead in ${lowerName(r.id)}: ${gone.map((p) => p.name).join(', ')}.`, { ref: { kind: 'team', id: t.id }, because: id }); } }
   doom(s, `The ${d.name.toLowerCase()} blew up`, id, MAGAZINE.end);
 }
 function doom(s: SimState, title: string, because: number | null, seconds: number): void { if (!s.damage.doom) s.damage.doom = { at: s.time + seconds, title, because }; }

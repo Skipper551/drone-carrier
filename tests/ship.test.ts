@@ -63,7 +63,9 @@ describe('sea', () => {
   });
   test('slower is steadier, beam seas roll', () => { expect(peak(5, 0).pitch).toBeLessThan(peak(15, 0).pitch); expect(peak(10, 90).roll).toBeGreaterThan(3 * peak(10, 0).roll); });
   test('swell comes in sets with quiet spells between', () => { const a = peak(15, 0); expect(a.low).toBeLessThan(a.motion * 0.35); });
-  test('list and trim are where she rests', () => { const s = sea(); s.ship.list = 3 * DEG; s.ship.trim = -1 * DEG; run(s, 90); expect(s.ship.roll / DEG).toBeCloseTo(3, 1); expect(s.ship.pitch / DEG).toBeCloseTo(-1, 1); expect(s.ship.deckMotion).toBeLessThan(0.02); });
+  test('list and trim are where she rests', () => { const s = sea(); for (let i = 0; i < 900; i++) { s.ship.list = 3 * DEG; s.ship.trim = -1 * DEG; run(s, 0.1); } expect(s.ship.roll / DEG).toBeCloseTo(3, 1); expect(s.ship.pitch / DEG).toBeCloseTo(-1, 1); expect(s.ship.deckMotion).toBeLessThan(0.02);
+    // Without water inside to hold her there she comes upright again.
+    run(s, 90); expect(Math.abs(s.ship.roll / DEG)).toBeLessThan(0.1); });
 });
 
 describe('wind over the deck', () => {

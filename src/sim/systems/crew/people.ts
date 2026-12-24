@@ -43,11 +43,11 @@ export function wound(s: SimState, t: Team, m: CrewMember, how: string, because:
   if (!quiet) report(s, 'warn', t.callsign, `${m.name} is hurt. ${how}, ${lower(t.comp)}.`, { ref: { kind: 'team', id: t.id }, because });
   relead(t);
 }
-export function kill(s: SimState, t: Team, m: CrewMember, how: string, because: number | null): void {
+export function kill(s: SimState, t: Team, m: CrewMember, how: string, because: number | null, quiet = false): void {
   if (m.state === 'dead') return; const at = whereIs(s, t, m);
   m.state = 'dead'; m.left = null; m.care = 'team'; if (m.hurtAt === null) m.hurtAt = s.time; bump(s, 'dead');
   emit(s, 'death', { kind: 'team', id: t.id }, t.pose);
-  report(s, 'bad', t.callsign, `${m.name} is dead. ${how}, ${lower(at)}.`, { ref: { kind: 'team', id: t.id }, because });
+  if (!quiet) report(s, 'bad', t.callsign, `${m.name} is dead. ${how}, ${lower(at)}.`, { ref: { kind: 'team', id: t.id }, because });
   relead(t);
 }
 /** Somebody takes over when the lead is down. A stand-in is not as good. */

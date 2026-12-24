@@ -7,7 +7,8 @@ import { ACTORS } from './data/actors.ts';
 import { ROUNDS } from './data/projectiles.ts';
 import { convexOverlap, pointInPoly } from './core/geom.ts';
 import { findDrone, hasSpot, onBoard, spotDef } from './core/state.ts';
-import { BULKHEADS, HANGAR_DROP, LIFTS } from './data/layout.ts';
+import { TEAMS } from './data/crew.ts';
+import { BULKHEADS, COMPS, HANGAR_DROP, LIFTS } from './data/layout.ts';
 import { footprint, nearestFree } from './systems/deck/api.ts';
 import { DECK_POLY, HANGAR_POLY, ISLAND_POLY, liftPoly, nearestEdge } from './systems/deck/grid.ts';
 import { granted } from './systems/deck/obstacles.ts';
@@ -135,6 +136,20 @@ const sky: Check = (s, bad) => {
   for (const d of s.drones) for (const k of Object.keys(d.stores)) if (d.stores[k]! < 0) bad(`${d.tail} has ${d.stores[k]} ${k}`);
 };
 
+/** Fire, water and people. Nobody appears or vanishes: the living, the wounded and the dead always add up. */
+const crew: Check = (s, bad) => {
+  for (const c of s.comps) for (const k of ['fire', 'smoke', 'water', 'heat', 'health', 'air', 'worst'] as const) if (!(c[k] >= 0 && c[k] <= 1)) bad(`${c.id} has ${k} ${c[k]}`);
+  for (const c of s.comps) if (c.breach < 0) bad(`${c.id} has a hole of ${c.breach}`);
+  for (const m of s.magazines) if (!(m.danger >= 0 && m.danger <= 1 && m.flooding >= 0 && m.flooding <= 1)) bad(`${m.id} is at ${m.danger}, flooded ${m.flooding}`);
+  if (s.teams.length && s.teams.length !== TEAMS.length) bad(`There are ${s.teams.length} teams`);
+  for (const t of s.teams) {
+    const size = TEAMS.find((x) => x.id === t.id)?.size; if (t.members.length !== size) bad(`${t.callsign} has ${t.members.length} people, not ${size}`);
+    const c = COMPS.find((x) => x.id === t.comp); if (!c) { bad(`${t.callsign} is nowhere, in ${t.comp}`); continue; }
+    if (t.pose.x < c.x0 - 1 || t.pose.x > c.x1 + 1 || t.pose.y < c.y0 - 1 || t.pose.y > c.y1 + 1) bad(`${t.callsign} is in ${t.comp} but stands at ${t.pose.x.toFixed(1)}, ${t.pose.y.toFixed(1)}`);
+    for (const m of t.members) { if ((m.state === 'hurt') !== (m.left !== null)) bad(`${m.name} is ${m.state} with ${m.left} seconds left`); if (m.state !== 'hurt' && m.care !== 'team') bad(`${m.name} is ${m.state} and still in care`); }
+  }
+};
+
 /** NaN and Infinity do not survive a save. `undefined` vanishes. */
 const finite: Check = (s, bad) => {
   let found = 0;
@@ -149,7 +164,7 @@ const finite: Check = (s, bad) => {
   walk(s, 'state');
 };
 
-export const CHECKS: Record<string, Check> = { overlaps, places, bounds, bulkheads, claims, rings, power, ranges, sky, finite };
+export const CHECKS: Record<string, Check> = { overlaps, places, bounds, bulkheads, claims, rings, power, ranges, sky, crew, finite };
 
 export function checkInvariants(s: SimState, skip: string[] = []): string[] {
   const out: string[] = []; for (const k of Object.keys(CHECKS)) if (!skip.includes(k)) CHECKS[k]!(s, (t) => { if (out.length < 40) out.push(`${k}: ${t}`); }); return out;

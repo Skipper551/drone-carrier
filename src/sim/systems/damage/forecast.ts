@@ -56,7 +56,11 @@ export interface Forecast {
   /** List and trim in degrees at the end of it. */
   list: number;
 }
-export interface WhatIf { doors?: Record<string, 'open' | 'shut' | 'sealed'>; /** Hoses in this room as if this many full teams were at work. */ teams?: Record<string, number> }
+export interface WhatIf {
+  doors?: Record<string, 'open' | 'shut' | 'sealed'>;
+  /** Hoses in this room as if this many full teams were at work. */
+  teams?: Record<string, number>;
+}
 
 export function forecast(s: SimState, seconds = 480, what: WhatIf = {}): Forecast {
   const r: Room[] = s.comps.map((c) => ({ fire: c.fire, smoke: c.smoke, water: c.water, heat: c.heat, breach: c.breach, health: c.health, worst: c.worst, air: c.air, flooding: c.flooding })), k = conditions(s);

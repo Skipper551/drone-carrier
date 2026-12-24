@@ -76,7 +76,8 @@ function resolve(s: SimState, r: Ref | null): Ref | null {
 }
 
 function judge(s: SimState, def: ScenarioDef): void {
-  if (s.outcome) return;
+  // A ship that is going down ends the watch in her own way, a few seconds later.
+  if (s.outcome || s.damage.doom) return;
   for (const l of def.lose) if (allHold(s, l.when)) { finish(s, false, l.title); return; }
   if (s.confidence <= 0) { finish(s, false, 'The fleet has lost confidence in you'); return; }
   if (def.win.when.length && allHold(s, def.win.when)) finish(s, true, def.win.title);
