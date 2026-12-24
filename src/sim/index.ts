@@ -7,4 +7,5 @@ export { hashState } from './core/hash.ts';
 export { DT, airborne, compAt, compDef, doorDef, findDrone, frameOf, getDrone, hasSpot, mountDef, onBoard, spotDef } from './core/state.ts';
 export { SCENARIOS } from './data/scenarios/index.ts';
 export type { ScenarioDef } from './data/scenario.ts';
+export { checkInvariants } from './invariants.ts';
 export * as q from './queries.ts';

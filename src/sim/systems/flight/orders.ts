@@ -118,7 +118,7 @@ export const flightOrders: Handlers = {
     else {
       if (strip.closed && !o.force) return no(strip.closed); if (strip.health <= 0.2) return no(c.blocked.find((b) => b.code === 'stripBroken')!);
       // Something being towed clear will be gone in time. Something parked will not.
-      const parked = stripFoul(s, STRIP.width - 2, d.id).filter((r) => { const x = findDrone(s, Number(r.id))!; return x.place.kind === 'spot' || x.place.kind === 'loose' || x.place.kind === 'wreck'; });
+      const parked = stripFoul(s, STRIP.width - 2, d.id).filter((r) => { const x = r.kind === 'drone' ? findDrone(s, Number(r.id)) : null; return !!x && (x.place.kind === 'spot' || x.place.kind === 'loose' || x.place.kind === 'wreck'); });
       if (parked.length) return no(foulReason(s, parked));
     }
     if (!o.force && c.odds.crash > ODDS.refuse) return tooRisky(d, 'landing', c, { ...o, force: true });

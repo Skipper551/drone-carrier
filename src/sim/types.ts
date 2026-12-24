@@ -138,6 +138,8 @@ export interface TowBot {
   id: number; pose: Pose; level: 0 | 1;
   moveId: number | null;
   health: number;
+  /** Where it is driving, and how far along. Empty when standing or coupled. */
+  path: Vec2[]; dist: number;
 }
 
 /** One leg of a trip, on one level. */
@@ -158,6 +160,10 @@ export interface Move {
   radius: number;
   blockers: Ref[]; why: Reason | null;
   priority: number; createdAt: number; waited: number;
+  /** Deck revision at the last look for a way through, so it only looks again when something changed. */
+  tried: number;
+  /** Goes on to here afterwards: an order given mid-tow, or the real destination after stepping aside for a swap. */
+  onward: SpotId | null;
 }
 
 export interface StripState {
@@ -175,6 +181,8 @@ export interface Hazard { id: number; kind: 'exhaust' | 'downwash' | 'debris' | 
 export interface DeckState {
   /** Goes up whenever occupancy changes, so waiting moves know when to look again. */
   rev: number;
+  /** Doors, hazards and launches as last seen, to notice changes made by other systems. */
+  seen: string;
   lifts: LiftState[]; cats: CatState[]; strip: StripState;
   bots: TowBot[]; moves: Move[]; hazards: Hazard[];
   /** Spots out of action. */
@@ -224,7 +232,7 @@ export type PlanStep =
 
 export interface DroneJob {
   /** Hands-on work at a spot that needs people or a charger. */
-  kind: 'loadout' | 'repair' | 'reload';
+  kind: 'loadout' | 'repair' | 'reload' | 'lash';
   progress: number; need: number;
   loadout: LoadoutId | null;
 }
@@ -245,6 +253,8 @@ export interface Drone {
   job: DroneJob | null;
   /** Charging request: 0 off, 1 slow, 2 fast. `chargeRate` is what it really gets, battery per second. */
   charge: 0 | 1 | 2; chargeRate: number;
+  /** When charging was asked for. Earlier requests are served first. */
+  chargeAt: number;
   phase: FlightPhase; phaseT: number;
   /** Stage within the phase, see systems/flight/index.ts. `phaseT` counts seconds in the stage. */
   leg: number;

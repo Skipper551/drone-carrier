@@ -1,5 +1,5 @@
 import { AIRFRAMES } from './data/airframes.ts';
-import { COMPS, DOORS, LIFTS, MOUNTS } from './data/layout.ts';
+import { BOT_HOMES, COMPS, DOORS, HANGAR_DROP, LIFTS, MOUNTS } from './data/layout.ts';
 import type { AirgroupEntry, ScenarioDef } from './data/scenario.ts';
 import { DEG, KN } from './core/math.ts';
 import { seedStreams } from './core/rng.ts';
@@ -9,12 +9,11 @@ import { steadyWind } from './systems/ship/api.ts';
 import type { BusId, Drone, LiftId, SimState } from './types.ts';
 
 export const STATE_VERSION = 1;
-const TOW_BOTS = 4;
 
 export function makeDrone(id: number, e: AirgroupEntry): Drone {
   const a = AIRFRAMES[e.type], load = a.loadouts.find((l) => l.id === e.loadout) ?? a.loadouts[0]!;
   const spot = e.spot ? spotDef(e.spot) : null, air = e.air;
-  const p = spot ? pose(spot.x, spot.y, 0, spot.h) : pose(air?.x ?? 0, air?.y ?? 0, air?.z ?? 300, 0);
+  const p = spot ? pose(spot.x, spot.y, spot.level === 1 ? -HANGAR_DROP : 0, spot.h) : pose(air?.x ?? 0, air?.y ?? 0, air?.z ?? 300, 0);
   const fold = a.folds && spot && !e.spread ? 1 : 0;
   return {
     id, type: e.type, tail: `${a.letter}-${String(e.num).padStart(2, '0')}`,
@@ -23,7 +22,7 @@ export function makeDrone(id: number, e: AirgroupEntry): Drone {
     battery: e.battery ?? 1, hull: e.hull ?? 1, wear: e.wear ?? 0,
     fold, foldTarget: fold === 1 ? 1 : 0,
     loadout: load.id, stores: { ...load.stores }, armed: load.armed,
-    job: null, charge: 0, chargeRate: 0,
+    job: null, charge: 0, chargeRate: 0, chargeAt: 0,
     phase: spot ? 'none' : air?.phase ?? 'station', phaseT: 0, leg: 0, cleared: false, calls: 0,
     mission: e.mission ?? null, pendingMission: null, plan: [], recoverTo: null,
     manual: false, manualUntil: 0, lashed: false, cookoff: null, hotUntil: 0, landing: null,
@@ -59,7 +58,7 @@ export function createState(def: ScenarioDef, seed: number): SimState {
     },
     sensors: { radar: 'on', jam: false, signature: 1 },
     deck: {
-      rev: 1, moves: [], hazards: [], closedSpots: {}, stack: [],
+      rev: 1, seen: '', moves: [], hazards: [], closedSpots: {}, stack: [],
       lifts: (Object.keys(LIFTS) as LiftId[]).map((id) => ({ id, pos: 0, ppos: 0, target: 0, health: 1, claim: null, cause: null })),
       cats: (['C1', 'C2'] as const).map((id) => ({ id, health: 1, phase: 'idle', t: 0 })),
       strip: { health: 1, claim: null, foul: [], closed: null },
@@ -72,11 +71,7 @@ export function createState(def: ScenarioDef, seed: number): SimState {
     projectiles: [], clouds: [], buoys: [], actors: [], contacts: [], contactTruth: {}, taskings: [],
     rules: [], clashes: [], ruleLoad: { capacity: 12, delay: 0 }, reports: [], events: [], eventSeq: 0,
   };
-  // Tow robots idle beside the island and along the hangar's centre line, two per level.
-  for (let i = 0; i < TOW_BOTS; i++) {
-    const level = i < TOW_BOTS / 2 ? 0 : 1;
-    s.deck.bots.push({ id: s.nextId++, pose: level === 0 ? pose(-2 + i * 32, 24.5) : pose(-6 + (i - 2) * 28, 24), level: level as 0 | 1, moveId: null, health: 1 });
-  }
+  for (const h of BOT_HOMES) s.deck.bots.push({ id: s.nextId++, pose: pose(h.x, h.y, h.level === 1 ? -HANGAR_DROP : 0, h.h), level: h.level, moveId: null, health: 1, path: [], dist: 0 });
   for (const e of def.airgroup) s.drones.push(makeDrone(s.nextId++, e));
   for (const r of def.rules ?? []) s.rules.push({ ...JSON.parse(JSON.stringify(r)), id: s.nextId++, fired: 0, lastFired: null, overridden: 0, latched: [] });
   // Views may look before the first step, so power and wind must already be right.

@@ -7,7 +7,7 @@ import { KN, PI, approach, clamp, cos, hypot, lerp, sin } from '../../core/math.
 import { roll } from '../../core/rng.ts';
 import { DT, keepPrev, onBoard, spotDef } from '../../core/state.ts';
 import type { CatState, Drone, Reason, SimState } from '../../types.ts';
-import { footprint, launchZone, setPlace, toWorldFrame } from '../deck/api.ts';
+import { footprint, launchLane, launchZone, setPlace, toWorldFrame } from '../deck/api.ts';
 import { capacitorRate, spendCapacitor } from '../power/api.ts';
 import { steadyWind } from '../ship/api.ts';
 import { shipVelocity } from './geometry.ts';
@@ -39,6 +39,8 @@ export function launchBlocks(s: SimState, d: Drone, from: From): Reason[] {
   if (cat.health <= 0.2) out.push(reason('catBroken', `${name} is broken`, [{ kind: 'cat', id: from }]));
   const zone = launchZone(from, AIRFRAMES[d.type].span);
   for (const o of s.drones) if (o.id !== d.id && onBoard(o) && o.level === 0 && convexOverlap(footprint(o), zone)) out.push(reason('lane', `${o.tail} is in the way of ${name.toLowerCase()}`, [refOf(o)]));
+  // A tow that holds a corridor across the lane keeps going, so the launch has to wait for it.
+  out.push(...launchLane(s, d, from).filter((r) => r.code === 'laneTow' || r.code === 'towed'));
   const need = launchCost(s, d), rate = capacitorRate(s);
   if (s.power.capacitor < need && rate <= 0) out.push(reason('noPower', `Capacitors at ${Math.floor(s.power.capacitor * 100)} percent, ${d.tail} needs ${Math.ceil(need * 100)}, and the catapults have no power`, [{ kind: 'bus', id: 'catapults' }], { actual: s.power.capacitor * 100, limit: need * 100, fix: { type: 'power', bus: 'catapults', notches: 2 } }));
   return out;

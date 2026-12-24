@@ -12,6 +12,9 @@ export const DECK = {
   height: 16,
 };
 
+/** The hangar floor is this far below the flight deck. Heights aboard are measured from the flight deck. */
+export const HANGAR_DROP = 8;
+
 export const ISLAND = { x0: 2, x1: 26, y0: 18.5, y1: 27, height: 20 };
 
 /** Landing strip centre line, stern to angled bow end. */
@@ -28,7 +31,7 @@ export const CATS = {
 };
 
 export const LIFTS: Record<LiftId, { x: number; y: number; l: number; w: number; big: boolean; name: string }> = {
-  L1: { x: 36, y: 20, l: 13, w: 12, big: false, name: 'Lift 1' },
+  L1: { x: 36, y: 19.6, l: 13, w: 12, big: false, name: 'Lift 1' },
   L2: { x: -12, y: 17, l: 18, w: 18, big: true, name: 'Lift 2' },
 };
 
@@ -58,23 +61,35 @@ export const SPOTS: SpotDef[] = [
   // Port bow. Reached across catapult 1 or the strip end, and under the path of a bolter.
   park('P1', 47, -20, P, false, 'Under the bolter path'), park('P2', 58.5, -20, P, false, 'Under the bolter path'),
   // In the junction. Handy, and pushes other traffic over the strip.
-  park('J1', 8, 11.5, 0, false, 'Pushes traffic over the strip'), park('J2', 20, 11.5, 0, false, 'Pushes traffic over the strip'),
+  park('J1', 8, 11.5, 0, false, 'Pushes traffic over the strip'), park('J2', 20.2, 11.5, 0, false, 'Pushes traffic over the strip'),
   { id: 'C1', level: 0, kind: 'cat', x: 38, y: -10, h: 0, charger: false, workshop: false, name: 'Catapult 1' },
   { id: 'C2', level: 0, kind: 'cat', x: 38, y: 5, h: 0, charger: false, workshop: false, name: 'Catapult 2' },
   { id: 'PAD', level: 0, kind: 'pad', x: 58, y: 5, h: 0, charger: false, workshop: false, name: 'Pad', note: 'Covers catapult 2' },
-  { id: 'L1', level: 0, kind: 'lift', x: 36, y: 20, h: 0, charger: false, workshop: false, name: 'Lift 1' },
+  { id: 'L1', level: 0, kind: 'lift', x: 36, y: 19.6, h: 0, charger: false, workshop: false, name: 'Lift 1' },
   { id: 'L2', level: 0, kind: 'lift', x: -12, y: 17, h: 0, charger: false, workshop: false, name: 'Lift 2' },
-  // Hangar, port row.
-  bay('H1', -62, -15.25, P, true, true), bay('H2', -50, -15.25, P, true, true), bay('H3', -38, -15.25, P, false, true),
-  bay('H4', -26, -15.25, P, false, true), bay('H5', -14, -15.25, P, true, true), bay('H6', -2, -15.25, P, true, true),
-  bay('H7', 10, -15.25, P, false, true), bay('H8', 22, -15.25, P, false, true), bay('H9', 34, -15.25, P, false, false),
+  // Hangar, port row. Each bay keeps clear of the bulkheads at -32 and 16, so a section still works
+  // on its own with its doors shut.
+  bay('H1', -62.6, -15.25, P, true, true), bay('H2', -50.6, -15.25, P, true, true), bay('H3', -38.6, -15.25, P, false, true),
+  bay('H4', -25.4, -15.25, P, false, true), bay('H5', -13.8, -15.25, P, true, true), bay('H6', -2.2, -15.25, P, true, true),
+  bay('H7', 9.4, -15.25, P, false, true), bay('H8', 22.6, -15.25, P, false, true), bay('H9', 34.6, -15.25, P, false, false),
   // Hangar, starboard row, around the lifts.
-  bay('H10', 8, 17, S, false, false), bay('H11', 20, 17, S, false, false),
+  bay('H10', 8, 17, S, false, false), bay('H11', 22.8, 17, S, false, false),
   { id: 'HV1', level: 1, kind: 'heavy', x: -41.5, y: 17, h: S, charger: true, workshop: true, name: 'Heavy bay 1' },
   { id: 'HV2', level: 1, kind: 'heavy', x: -60.5, y: 17, h: S, charger: true, workshop: true, name: 'Heavy bay 2' },
 ];
 
 export const HANGAR = { x0: -70, x1: 50, y0: -22, y1: 26 };
+
+/** Hangar bulkheads that shut across the whole width, by door id. */
+export const BULKHEADS: { door: string; x: number; name: string }[] = [
+  { door: 'HG1-HG2', x: -32, name: 'aft hangar door' }, { door: 'HG2-HG3', x: 16, name: 'forward hangar door' },
+];
+
+/** Where idle tow robots wait, two per level. */
+export const BOT_HOMES: { level: 0 | 1; x: number; y: number; h: number }[] = [
+  { level: 0, x: -0.6, y: 23, h: S }, { level: 0, x: 27.8, y: 22, h: S },
+  { level: 1, x: 0, y: 21, h: S }, { level: 1, x: 28, y: 24, h: S },
+];
 
 // ---------------------------------------------------------------- compartments
 
