@@ -71,7 +71,7 @@ export function comps(c: Ctx): void {
     const size = r.w < 48 ? 8.5 : r.w < 90 ? 10 : 11, name = b.textWidth(d.name, size) < r.w - 8 - aside ? d.name : SHORT[d.id] ?? d.name, room = Math.max(2, Math.floor((r.h - (crew ? 22 : 0) - 2) / (size + 3)));
     const all = [{ t: name, col: C.ink, bold: false }, ...bad].slice(0, room), x = d.level < 2 && st.fire > 0 ? clamp(v.x + st.seat.x * v.s, r.x + 50, r.x + r.w - 50) : r.x + (r.w - aside) / 2; 
     // Keep words off the ladders.
-    let y = r.y + (r.h - (crew ? 22 : 0)) / 2; const high = (all.length * (size + 3)) / 2; for (const l of DOORS) if (l.ladder && (l.a === d.id || l.b === d.id) && d.level === 2) { const ly = v.y + l.y * v.s, lx = v.x + l.x * v.s; if (Math.abs(lx - x) < 34 && Math.abs(ly - y) < high + 7) { const up = ly - 8 - high, down = ly + 8 + high; y = up - high > r.y ? up : down + high < r.y + r.h ? down : y; } } lines(c, all, x, y, size);
+    let y = r.y + (r.h - (crew ? 22 : 0)) / 2; const high = (all.length * (size + 3)) / 2, wide = Math.max(...all.map((l) => b.textWidth(l.t, size, l.bold ? 'bold' : 'sans'))) / 2 + 12; for (const l of DOORS) if (l.ladder && (l.a === d.id || l.b === d.id) && d.level === 2) { const ly = v.y + l.y * v.s, lx = v.x + l.x * v.s; if (Math.abs(lx - x) < wide && Math.abs(ly - y) < high + 7) { const up = ly - 8 - high, down = ly + 8 + high; y = up - high > r.y ? up : down + high < r.y + r.h ? down : y; } } lines(c, all, x, y, size);
   });
   for (const [id, x] of w.catches) if (x.t < 420) spread(c, id, x);
   doors(c, w);

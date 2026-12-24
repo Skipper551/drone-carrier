@@ -65,6 +65,7 @@
 @keyframes dcblink { 50% { background: #5a2720; } }
 .dc .crisis .clock { font: 700 18px/1.1 "DC Colon", "B612 Mono", monospace; color: #f07a64; }
 .dc .task { cursor: default; } .dc .task.offered { border-style: dashed; } .dc .task.drop { outline: 2px solid var(--select); outline-offset: -2px; }
+.dc .task .now { font-size: 12px; } .dc .task.sel { border-color: var(--select); }
 .dc .task .bar { height: 3px; background: #26343a; margin-top: 6px; } .dc .task .bar i { display: block; height: 100%; background: var(--ink); }
 .dc .reports { flex: 1 1 60px !important; min-height: 60px; padding: 6px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 .dc .rep { font-size: 12px; line-height: 1.3; display: grid; grid-template-columns: 38px 1fr; gap: 6px; } .dc .rep .t { color: var(--dim); font-size: 11px; padding-top: 1px; } .dc .rep .who { color: var(--dim); }

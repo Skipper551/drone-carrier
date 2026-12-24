@@ -2,6 +2,8 @@ import type { Contact, Drone } from '../../../sim/index.ts';
 import { airborne, findDrone } from '../../../sim/index.ts';
 import { shipToWorld } from '../../../sim/core/math.ts';
 import { linkRange } from '../../../sim/systems/flight/api.ts';
+import { contactName, rangeText, rangeTo } from '../../../sim/systems/sensors/api.ts';
+import { contactState, taskingOf } from '../contacts.ts';
 import type { HoloBatch } from '../batch.ts';
 import { clamp, fromShip, lerp, mmss, sameRef, shipHeading, type Ctx } from '../ctx.ts';
 import type { Chart } from '../interact.ts';
@@ -23,16 +25,16 @@ function makeChart(c: Ctx, rect: Rect, half: number, cx: number, cy: number): Ch
 
 /** Both charts: the small one in the dock, and the large one on the sea layer. */
 export function sea(c: Ctx): void {
-  const { act, L } = c, z = act.sea; z.half += (z.halfTo - z.half) * (1 - Math.exp(-c.dt * 12));
-  if (L.sea.w > 0) { const r = { x: L.sea.x + 1, y: L.sea.y + 1, w: L.sea.w - 2, h: L.sea.h - 2 }; act.inset = makeChart(c, r, fitHalf(c), 0, 0); paint(c, act.inset, true); } else act.inset = null;
+  const { act, L } = c, z = act.sea, far = known(c); fitted += (Math.min(12000, far) - fitted) * (1 - Math.exp(-c.dt * 2)); if (!z.mine && act.drag?.kind !== 'drone') z.halfTo = clamp(far * 1.12, 3000, 20000); z.half += (z.halfTo - z.half) * (1 - Math.exp(-c.dt * 12));
+  if (L.sea.w > 0) { const r = { x: L.sea.x + 1, y: L.sea.y + 1, w: L.sea.w - 2, h: L.sea.h - 2 }; act.inset = makeChart(c, r, fitted, 0, 0); paint(c, act.inset, true); } else act.inset = null;
   if (c.game.ui.layer === 'sea') { const m = L.main; act.chart = makeChart(c, m, z.half, z.cx, z.cy); paint(c, act.chart, false); const i = insetRect(L), b = c.b; b.rect(i.x, i.y, i.w, i.h, C.ground); b.frame(i.x, i.y, i.w, i.h, 1, C.deckLine); } else act.chart = null;
 }
 let fitted = 3000;
-/** The small chart zooms by itself so that everything known stays on it. */
-function fitHalf(c: Ctx): number {
+/** How far out anything we know of is. The small chart zooms by itself so that all of it stays on. */
+function known(c: Ctx): number {
   let far = 2200; const S = c.s.ship, see = (x: number, y: number): void => { far = Math.max(far, Math.hypot(x - S.x, y - S.y) * 1.15); };
   for (const d of c.s.drones) if (airborne(d)) { see(d.pose.x, d.pose.y); if (d.mission && 'x' in d.mission) see(d.mission.x, d.mission.y); } for (const k of c.s.contacts) see(k.x, k.y); for (const t of c.s.taskings) if (t.area && t.status === 'active') see(t.area.x, t.area.y);
-  const goal = Math.min(12000, far); fitted += (goal - fitted) * (1 - Math.exp(-c.dt * 2)); return fitted;
+  return far;
 }
 
 function paint(c: Ctx, ch: Chart, small: boolean): void {
@@ -40,11 +42,11 @@ function paint(c: Ctx, ch: Chart, small: boolean): void {
   // Range rings, with the ship's data link reach as a dashed one.
   const half = r.h / 2 / ch.scale, step = spacing(Math.max(r.w, r.h) / 2 / ch.scale);
   for (let i = 1; i <= 6; i++) { const rr = i * step * ch.scale; if (rr > Math.hypot(r.w, r.h)) break; b.ring(me.x, me.y, rr, 1, C.deckLine, 0.45); if (!small || i === 1) b.text(`${(i * step) / 1000} km`, me.x + 3, me.y - rr + (small ? 9 : 10), C.dim, { size: small ? 9 : 10, face: 'mono', a: 0.8 }); }
-  const reach = linkRange(s) * ch.scale; if (reach < Math.hypot(r.w, r.h)) { b.dashedRing(me.x, me.y, reach, 1, C.dim, 0.7, 3, 7); if (!small) b.text('LINK', me.x + reach * 0.707 + 4, me.y - reach * 0.707, C.dim, { size: 10 }); }
+  const reach = linkRange(s) * ch.scale; if (reach < Math.hypot(r.w, r.h)) { b.dashedRing(me.x, me.y, reach, 1, C.dim, 0.7, 3, 7); if (!small && me.x + reach * 0.707 < r.x + r.w - 32 && me.y - reach * 0.707 > r.y + 8) b.text('LINK', me.x + reach * 0.707 + 4, me.y - reach * 0.707, C.dim, { size: 10 }); }
   north(b, r.x + r.w - (small ? 16 : 26), r.y + (small ? 18 : 28), -h - Math.PI / 2 + Math.PI / 2, small ? 9 : 14);
 
   for (const t of s.taskings) if (t.area && (t.status === 'active' || t.status === 'offered')) {
-    const p = ch.toSheet(t.area.x, t.area.y), rr = Math.max(6, t.area.r * ch.scale), hot = sameRef(c.game.ui.hover, { kind: 'tasking', id: t.id }) || act(c, 'tasking', t.id); b.dashedRing(p.x, p.y, rr, hot ? 2 : 1.25, hot ? C.select : C.ink, hot ? 1 : 0.75, 7, 5); if (!small) b.text(t.title, p.x, p.y + rr + 9, C.ink, { size: 11, align: 'c' });
+    const p = ch.toSheet(t.area.x, t.area.y), rr = Math.max(6, t.area.r * ch.scale), hot = sameRef(c.game.ui.hover, { kind: 'tasking', id: t.id }) || act(c, 'tasking', t.id); b.dashedRing(p.x, p.y, rr, hot ? 2 : 1.25, hot ? C.select : C.ink, hot ? 1 : 0.75, 7, 5); if (!small && p.x + rr > r.x && p.x - rr < r.x + r.w && p.y + rr > r.y && p.y - rr < r.y + r.h) { const half = b.textWidth(t.title, 11) / 2 + 4, below = p.y + rr + 9; b.text(t.title, clamp(p.x, r.x + half, r.x + r.w - half), clamp(below < r.y + r.h - 8 ? below : p.y - rr - 9, r.y + 9, r.y + r.h - 9), C.ink, { size: 11, align: 'c' }); }
   }
   // Where the helm order takes her, a tick every 30 seconds.
   const track = c.act.track ?? null; if (track && track.length > 1) { const pts = track.map((q) => ch.toSheet(q.x, q.y)); if (Math.hypot(pts[pts.length - 1]!.x - me.x, pts[pts.length - 1]!.y - me.y) > 4) { b.dashed(pts, 1.5, C.ink, c.act.helm ? 1 : 0.6, 5, 4); track.forEach((q, i) => { if (q.t > 0 && Math.abs(q.t % 30) < 0.01) b.disc(pts[i]!.x, pts[i]!.y, small ? 2 : 3, C.ink); }); } }
@@ -67,15 +69,24 @@ function north(b: HoloBatch, x: number, y: number, dir: number, size: number): v
 }
 
 function contact(c: Ctx, ch: Chart, k: Contact, small: boolean): void {
-  const b = c.b, p = ch.toSheet(lerp(k.px, k.x, c.alpha), lerp(k.py, k.y, c.alpha)), g = guess(k), on = act(c, 'contact', k.id) || sameRef(c.game.ui.hover, { kind: 'contact', id: k.id }), col = on ? C.select : g === 'hostile' ? C.bad : g === 'unknown' ? C.caution : C.ink, r = small ? 4.5 : 7, age = c.s.time - k.seenAt, a = age > 10 ? 0.55 : 1;
+  const b = c.b, p = ch.toSheet(lerp(k.px, k.x, c.alpha), lerp(k.py, k.y, c.alpha)), g = guess(k), job = taskingOf(c.s, k), on = act(c, 'contact', k.id) || sameRef(c.game.ui.hover, { kind: 'contact', id: k.id }) || (!!job && (act(c, 'tasking', job.id) || sameRef(c.game.ui.hover, { kind: 'tasking', id: job.id }))), col = on ? C.select : g === 'hostile' ? C.bad : g === 'unknown' ? C.caution : C.ink, r = small ? 4.5 : 7, age = c.s.time - k.seenAt, a = age > 10 ? 0.55 : 1;
   const er = k.err * ch.scale; if (er > r + 2) b.dashedRing(p.x, p.y, er, 1, col, 0.5 * a, 3, 4);
+  // Beyond the edge: an arrow on the frame, so that nothing known is ever simply missing.
+  const R = ch.rect; if (!small && (p.x < R.x || p.x > R.x + R.w || p.y < R.y || p.y > R.y + R.h)) {
+    const mx = R.x + R.w / 2, my = R.y + R.h / 2, dir = Math.atan2(p.y - my, p.x - mx), f = Math.min((R.w / 2 - 14) / Math.max(1e-6, Math.abs(Math.cos(dir))), (R.h / 2 - 14) / Math.max(1e-6, Math.abs(Math.sin(dir)))), ex = mx + Math.cos(dir) * f, ey = my + Math.sin(dir) * f, t = `${k.label} ${rangeText(rangeTo(c.s, k))}`, w = b.textWidth(t, 11, 'bold');
+    b.arrow(ex + Math.cos(dir) * 7, ey + Math.sin(dir) * 7, dir, 13, col, a); b.text(t, clamp(ex - Math.cos(dir) * 14, R.x + 6 + w / 2, R.x + R.w - 6 - w / 2), clamp(ey - Math.sin(dir) * 16, R.y + 9, R.y + R.h - 9), col, { size: 11, face: 'bold', align: 'c', a }); return;
+  }
   // Where it will be in a minute.
   const q = ch.toSheet(k.x + k.vx * 60, k.y + k.vy * 60), d = Math.hypot(q.x - p.x, q.y - p.y); if (d > r + 2) b.line(p.x, p.y, q.x, q.y, 1.25, col, 0.8 * a);
   // Shape carries the judgement, so it reads without colour: circle friend, square neutral, diamond hostile, open diamond with a query unknown.
   if (k.domain === 'missile') { const dir = Math.atan2(q.y - p.y, q.x - p.x); b.arrow(p.x + Math.cos(dir) * r, p.y + Math.sin(dir) * r, dir, r * 2.2, col, a); } else if (g === 'friendly') b.ring(p.x, p.y, r, 1.75, col, a); else if (g === 'neutral') b.frame(p.x - r, p.y - r, r * 2, r * 2, 1.75, col, a);
   else { const pts = [{ x: p.x + r * 1.3, y: p.y }, { x: p.x, y: p.y + r * 1.3 }, { x: p.x - r * 1.3, y: p.y }, { x: p.x, y: p.y - r * 1.3 }]; if (g === 'hostile') b.poly(pts, col, a, 'solid', DIAMOND); else { b.poly(pts, C.sea, 1, 'solid', DIAMOND); b.polyline(pts, 1.75, col, a, true); if (!small) b.text('?', p.x, p.y, col, { size: 11, face: 'bold', align: 'c' }); } }
   if (k.domain === 'surface') b.line(p.x - r, p.y + r * 1.7, p.x + r, p.y + r * 1.7, 1.5, col, a); else if (k.domain === 'sub') b.arc(p.x, p.y + r * 1.4, r * 0.8, 0, Math.PI, 1.5, col, a);
-  if (!small || on) { b.text(k.label, p.x + r + 7, p.y - 6, col, { size: small ? 10 : 12, face: 'bold', a }); if (!small) b.text(k.jammed ? 'jammed' : age > 10 ? `seen ${mmss(age)} ago` : `${Math.round(k.confidence * 100)}%`, p.x + r + 7, p.y + 7, C.dim, { size: 10, a }); }
+  if (!small || on) {
+    const head = small ? k.label : `${k.label} ${contactName(k).toLowerCase()}`, more = small ? '' : contactState(c.s, k), size = small ? 10 : 12, w = Math.max(b.textWidth(head, size, 'bold'), more ? b.textWidth(more, 10) : 0);
+    // Written on the other side when the edge of the chart would cut it, and never above or below the glass.
+    const left = p.x + r + 11 + w > R.x + R.w, x = left ? Math.max(R.x + 4 + w, p.x - r - 7) : Math.max(R.x + 4, p.x + r + 7), y = clamp(p.y, R.y + 14, R.y + R.h - 16), o = { a, align: left ? 'r' as const : 'l' as const }; b.text(head, x, y - 6, col, { size, face: 'bold', ...o }); if (more) b.text(more, x, y + 7, age > 10 || k.jammed ? C.caution : C.dim, { size: 10, ...o });
+  }
 }
 const DIAMOND = {};
 
@@ -88,6 +99,6 @@ function drone(c: Ctx, ch: Chart, d: Drone, small: boolean): void {
   const b = c.b, lost = d.link === 'lost', k = lost ? { x: d.lastKnown.x, y: d.lastKnown.y } : { x: lerp(d.pose.px, d.pose.x, c.alpha), y: lerp(d.pose.py, d.pose.y, c.alpha) }, p = ch.toSheet(k.x, k.y), on = act(c, 'drone', d.id) || sameRef(c.game.ui.hover, { kind: 'drone', id: d.id }), col = on ? C.select : C.ink, dir = d.pose.h - shipHeading(c);
   if (small) { b.arrow(p.x + Math.cos(dir) * 5, p.y + Math.sin(dir) * 5, dir, 9, col, lost ? 0.4 : 1); if (on) { const left = p.x > ch.rect.x + ch.rect.w - 44; b.text(d.tail, p.x + (left ? -8 : 8), Math.max(ch.rect.y + 9, p.y - 6), col, { size: 10, face: 'bold', align: left ? 'r' : 'l' }); } return; }
   drawAirframe(b, { type: d.type, x: p.x, y: p.y, h: dir, s: 1.3, style: lost ? 'dots' : 'solid', fold: 0, units: d.units, color: col, a: lost ? 0.5 : 1 });
-  b.text(d.tail, clamp(p.x, ch.rect.x + 18, ch.rect.x + ch.rect.w - 18), p.y + 17, col, { size: 11, face: 'bold', align: 'c' }); if (lost) b.text(`no link ${mmss(c.s.time - (d.linkLostAt ?? c.s.time))}`, p.x, p.y + 30, C.caution, { size: 10, align: 'c' });
+  const R = ch.rect, under = p.y + (lost ? 36 : 24) < R.y + R.h, ty = under ? p.y + 17 : p.y - 17; b.text(d.tail, clamp(p.x, R.x + 18, R.x + R.w - 18), Math.max(R.y + 9, ty), col, { size: 11, face: 'bold', align: 'c' }); if (lost) b.text(`no link ${mmss(c.s.time - (d.linkLostAt ?? c.s.time))}`, clamp(p.x, R.x + 36, R.x + R.w - 36), under ? p.y + 30 : p.y - 30, C.caution, { size: 10, align: 'c' });
 }
 export { TAU };

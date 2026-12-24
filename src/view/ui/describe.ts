@@ -2,6 +2,7 @@ import type { CrewTask, Drone, Order, Reason, Ref, SimState, Team } from '../../
 import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/index.ts';
 import { BUS_NAME, POWER } from '../../sim/data/power.ts';
 import { CHARGE } from '../../sim/data/deck.ts';
+import { systemHealth } from '../../sim/core/state.ts';
 import { chargeSpeed, shareCharge } from '../../sim/systems/deck/work.ts';
 import { CATS, LIFTS } from '../../sim/data/layout.ts';
 import { nameOf } from '../table/actions.ts';
@@ -9,12 +10,13 @@ import { deg3, kn, mmss, stripStatus } from '../table/ctx.ts';
 import { roomLines } from '../table/draw/comps.ts';
 import { roomName, watch } from '../table/damage.ts';
 import { missionText } from '../table/interact.ts';
+import { after, contactState, taskingOf } from '../table/contacts.ts';
 
 /** Seconds to full on a slow and on a fast charge, with the power there is now. */
 export function chargeTimes(s: SimState, d: Drone): { slow: number | null; fast: number | null } {
   const others = s.drones.filter((x) => x.id !== d.id && x.charge > 0), at = d.charge > 0 ? d.chargeAt : Infinity;
   const t = (rate: 1 | 2): number | null => {
-    const on = [...others, { ...d, charge: rate, chargeAt: at }].sort((a, b) => a.chargeAt - b.chargeAt || a.id - b.id), n = shareCharge(on, s.power.got.charging)[on.findIndex((x) => x.id === d.id)]!, r = n > 0 ? chargeSpeed(d, n) : 0;
+    const on = [...others, { ...d, charge: rate, chargeAt: at }].sort((a, b) => a.chargeAt - b.chargeAt || a.id - b.id), n = shareCharge(on, s.power.got.charging)[on.findIndex((x) => x.id === d.id)]!, r = n > 0 ? chargeSpeed(d, n) * systemHealth(s, 'chargers') : 0;
     return r > 0 && (rate === 1 || n > CHARGE[d.type].slow) ? (1 - d.battery) / r : null;
   };
   return { slow: t(1), fast: t(2) };
@@ -43,7 +45,7 @@ export function droneState(s: SimState, d: Drone): string {
       const at = spotDef(d.place.spot), where = at.kind === 'cat' || at.kind === 'pad' || at.kind === 'lift' ? `On ${at.name.toLowerCase()}` : at.level ? `In ${at.kind === 'heavy' ? at.name.toLowerCase() : 'bay ' + at.name}` : `Parked on ${at.name}`;
       if (m) return m.why ? `${where}. ${m.why.text}` : `${where}, waiting to go to ${to}`;
       if (d.job) return `${where}, ${d.job.kind === 'loadout' ? 'loading' : d.job.kind === 'repair' ? 'under repair' : 'reloading'} ${pct(d.job.progress / Math.max(0.01, d.job.need))}`;
-      if (d.charge) return `${where}, ${d.chargeRate > 0 ? `charging, full in ${mmss((1 - d.battery) / d.chargeRate)}` : 'plugged in, no power'}`; return where;
+      if (d.charge) return `${where}, ${d.chargeRate > 0 ? `charging, full in ${mmss((1 - d.battery) / d.chargeRate)}${systemHealth(s, 'chargers') < 0.985 ? `, charger room at ${pct(systemHealth(s, 'chargers'))}` : ''}` : 'plugged in, no power'}`; return where;
     }
     case 'air': {
       const phase: Partial<Record<Drone['phase'], string>> = { launch: 'Climbing away', return: 'Coming home',  final: 'On final', bolter: 'Missed the wires, going round', waveOff: 'Waved off, going round', rollout: 'Stopping', hover: 'Hovering over the pad' };
@@ -85,10 +87,10 @@ export function tipLines(s: SimState, r: Ref): string[] {
   switch (r.kind) {
     case 'drone': { const d = findDrone(s, Number(r.id)); if (!d) return []; const air = d.place.kind === 'air'; return [`${d.tail}  ${frameOf(d).name}`, droneState(s, d), `Battery ${pct(d.battery)}${air ? `, ${marginText(q.marginSeconds(s, d))}` : ''}${d.hull < 0.98 ? `, hull ${pct(d.hull)}` : ''}`]; }
     case 'spot': { const sp = spotDef(String(r.id)), closed = s.deck.closedSpots[sp.id]; return [nameOf(s, r), closed ? closed.text : [sp.charger ? 'Has a charger' : 'No charger', sp.workshop ? 'loadouts and repairs' : ''].filter(Boolean).join(', '), sp.note ?? '']; }
-    case 'cat': { const c = s.deck.cats.find((x) => x.id === r.id), w = s.ship.wod.cat; return [nameOf(s, r), c && c.health <= 0 ? 'Out of action' : q.occupantOf(s, String(r.id)) ? 'Loaded' : 'Empty. Drag an airframe here', `Head ${Math.round(kn(w.head))} kn, cross ${Math.round(kn(Math.abs(w.cross)))} kn`]; }
+    case 'cat': { const c = s.deck.cats.find((x) => x.id === r.id), w = s.ship.wod.cat; return [nameOf(s, r), c && c.health <= 0 ? 'Out of action, a repair team can mend it' : c && c.health < 0.985 ? `Damaged, at ${pct(c.health)}` : q.occupantOf(s, String(r.id)) ? 'Loaded' : 'Empty. Drag an airframe here', `Head ${Math.round(kn(w.head))} kn, cross ${Math.round(kn(Math.abs(w.cross)))} kn`]; }
     case 'strip': { const st = stripStatus(s), w = s.ship.wod.strip; return ['Landing strip', st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : st.status === 'foul' ? `Fouled by ${st.culprits.map((c) => nameOf(s, c)).join(', ')}` : s.deck.strip.closed?.text ?? 'Closed', `Head ${Math.round(kn(w.head))} kn, cross ${Math.round(kn(Math.abs(w.cross)))} kn`]; }
-    case 'lift': { const l = s.deck.lifts.find((x) => x.id === r.id)!; return [nameOf(s, r), l.pos !== l.target ? (l.target ? 'Going down' : 'Coming up') : l.pos < 0.5 ? 'Up, level with the flight deck' : 'Down in the hangar', LIFTS[l.id].big ? 'Carries every type' : 'Too small for a heavy lifter']; }
-    case 'contact': { const c = s.contacts.find((x) => x.id === r.id); if (!c) return []; const g = c.playerId ?? c.guess; return [c.label, `${g === 'unknown' ? 'Unknown' : g.charAt(0).toUpperCase() + g.slice(1)}${c.playerId ? ', your mark' : `, ${pct(c.confidence)} sure`}`, `${(Math.hypot(c.x - s.ship.x, c.y - s.ship.y) / 1000).toFixed(1)} km, ${Math.round(kn(Math.hypot(c.vx, c.vy)))} kn`]; }
+    case 'lift': { const l = s.deck.lifts.find((x) => x.id === r.id)!; return [nameOf(s, r), l.pos !== l.target ? (l.target ? 'Going down' : 'Coming up') : l.pos < 0.5 ? 'Up, level with the flight deck' : 'Down in the hangar', l.health < 0.985 ? `Damaged, at ${pct(l.health)}` : LIFTS[l.id].big ? 'Carries every type' : 'Too small for a heavy lifter']; }
+    case 'contact': { const c = s.contacts.find((x) => x.id === r.id); if (!c) return []; const g = c.playerId ?? c.guess; const k = taskingOf(s, c), on = after(s, c), here = q.secondsToShip(s, c), side = g === 'unknown' ? 'side unknown' : g; return [`${c.label} ${q.contactName(c).toLowerCase()}`, `${side.charAt(0).toUpperCase() + side.slice(1)}, ${contactState(s, c)}`, `${q.rangeText(q.rangeTo(s, c))}, ${Math.round(kn(Math.hypot(c.vx, c.vy)))} kn${here < 600 && g !== 'friendly' ? `, here in ${mmss(here)}` : ''}`, [k ? `For "${k.title}"` : '', on.length ? `${on.map((d) => d.tail).join(', ')} on it` : ''].filter(Boolean).join('. ')].filter(Boolean); }
     case 'comp': {
       const id = String(r.id), c = s.comps.find((x) => x.id === id)!, w = watch(s), x = w.by.get(id), mag = w.mags[id], n = q.peopleIn(s, id), bits = roomLines(w, c).filter((l) => l.bold || /WORKS|DESTROYED|SMOKE/.test(l.t)).map((l) => l.t.charAt(0) + l.t.slice(1).toLowerCase()), next = w.catches.get(id);
       const people = n ? `${n} ${n === 1 ? 'person' : 'people'} in there` : 'Nobody in there', air = c.air < 0.6 ? `, air ${pct(c.air)}` : '';

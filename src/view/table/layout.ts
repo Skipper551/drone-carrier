@@ -71,10 +71,11 @@ function compactLayout(W: number, H: number, portrait: boolean): Layout {
 export function levelViews(L: Layout, layer: LayerId): Record<Level, LevelView> {
   const m = L.main;
   if (layer === 'comps') {
-    const gap = L.compact ? 8 : 14, s = Math.min((m.h - 2 * gap) / (DECK_H + HANGAR_H + ENG_H), m.w / LEN), x = m.x + m.w / 2;
+    // The rooms below are what this layer is about, so they get the full width. The decks above shrink to what is left.
+    const gap = L.compact ? 8 : 14, big = Math.min(m.w / LEN, (m.h * 0.5) / ENG_H), s = Math.min(big, (m.h - 2 * gap - ENG_H * big) / (DECK_H + HANGAR_H)), x = m.x + m.w / 2;
     return {
       0: { x, y: m.y + (DECK_H / 2) * s, s, lum: 1, a: 1 }, 1: { x, y: m.y + DECK_H * s + gap + HANGAR_TOP * s, s, lum: 1, a: 1 },
-      2: { x, y: m.y + (DECK_H + HANGAR_H + ENG_TOP) * s + 2 * gap, s, lum: 1, a: 1 },
+      2: { x, y: m.y + (DECK_H + HANGAR_H) * s + 2 * gap + ENG_TOP * big, s: big, lum: 1, a: 1 },
     };
   }
   if (layer === 'sea') {

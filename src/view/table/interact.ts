@@ -7,6 +7,7 @@ import type { HelmSample, MovePreview } from '../../sim/queries.ts';
 import type { SheetPointer } from '../contracts.ts';
 import { cue } from '../ui/cue.ts';
 import type { TeamPreview } from '../../sim/systems/crew/api.ts';
+import { contactIs, flyTime, taskingOf } from './contacts.ts';
 import { roomName, watch } from './damage.ts';
 import { actionsFor, freeSpots, mainAction, nameOf } from './actions.ts';
 import { clamp, kn, mmss, onStrip, sameRef, STRIP_LEN, STRIP_N, STRIP_U } from './ctx.ts';
@@ -62,7 +63,8 @@ export class Interact {
   x = -1; y = -1; touch = false;
   cursor = 'default';
   /** Set by the sea chart: metres per pixel and where it is centred, relative to the ship. */
-  sea = { half: 6000, halfTo: 6000, cx: 0, cy: 0 };
+  /** The large chart. It keeps everything known in view until the player zooms or moves it. */
+  sea = { half: 6000, halfTo: 6000, cx: 0, cy: 0, mine: false };
   openMenu: () => void = () => {};
   layout!: Layout; V!: Record<0 | 1 | 2, LevelView>;
   now = 0;
@@ -220,7 +222,7 @@ export class Interact {
       case 'double': { const r = this.pick(e.x, e.y); if (r?.kind === 'lift') { this.obvious(r); return true; } if (r) { this.select(r); ui.selection = [r]; this.game.ui.hover = r; cue('open'); this.onOpen(r); } return true; }
       case 'wheel': {
         const ch = this.overChart(e.x, e.y); if (!ch && this.game.ui.layer !== 'sea') return false;
-        const k = Math.exp(clamp(e.delta, -240, 240) * 0.0016), next = clamp(this.sea.halfTo * k, 900, 36000); this.sea.halfTo = next; return true;
+        const k = Math.exp(clamp(e.delta, -240, 240) * 0.0016), next = clamp(this.sea.halfTo * k, 900, 36000); this.sea.halfTo = next; this.sea.mine = true; return true;
       }
       case 'context': return true;
       case 'cancel': this.cancelDrag(); this.press = null; this.menu = this.tip = null; ui.hover = null; this.hoverRef = null; this.x = this.y = -1; return true;
@@ -289,7 +291,7 @@ export class Interact {
     return no('No parking spot here');
   }
   private retarget(): void {
-    const d = this.drag!; if (d.kind === 'pan') { if (this.chart) { this.sea.cx = d.gx - (d.x - d.x0) / this.chart.scale; this.sea.cy = d.gy - (d.y - d.y0) / this.chart.scale; } return; }
+    const d = this.drag!; if (d.kind === 'pan') { if (this.chart) { this.sea.mine = true; this.sea.cx = d.gx - (d.x - d.x0) / this.chart.scale; this.sea.cy = d.gy - (d.y - d.y0) / this.chart.scale; } return; }
     const x = d.x + d.gx, y = d.y + d.gy, t = this.targetAt(d.x, d.y) ?? (d.gx || d.gy ? this.targetAt(x, y) : null), was = JSON.stringify(d.target);
     // Passing slowly over a lift pins it for the trip.
     const over = t?.kind === 'lift' ? t.lift : null; if (over) { if (this.pinAt?.lift !== over) this.pinAt = { lift: over, t: this.now }; } else this.pinAt = null;
@@ -305,8 +307,8 @@ export class Interact {
   }
   private droneChip(a: Drone, t: DropTarget, d: Drag): Chip | null {
     const s = this.s, up = airborne(a);
-    if (t.kind === 'sea') { const m = missionFor(s, a, t); return typeof m === 'string' ? { text: m, tone: 'no', refs: [] } : { text: missionText(s, m) + (up ? '' : ', by catapult'), tone: 'ok', refs: [] }; }
-    if (t.kind === 'tasking') { const k = s.taskings.find((x) => x.id === t.id); return { text: `${a.tail} for "${k?.title ?? 'tasking'}"${up ? '' : ', stops ready on a catapult'}`, tone: 'ok', refs: [] }; }
+    if (t.kind === 'sea') { const m = missionFor(s, a, t); if (typeof m === 'string') return { text: m, tone: 'no', refs: [] }; const k = t.contact === null ? null : s.contacts.find((c) => c.id === t.contact) ?? null, job = k && taskingOf(s, k); return { text: [k ? `${missionText(s, m)}, ${contactIs(s, k)}` : missionText(s, m), k ? `${mmss(flyTime(s, a, k))} away${up ? '' : ' after launch'}` : up ? '' : 'By catapult', job ? `For "${job.title}"` : ''].filter(Boolean).join('. '), tone: 'ok', refs: [] }; }
+    if (t.kind === 'tasking') { const k = s.taskings.find((x) => x.id === t.id), m = k ? q.missionForTasking(s, a, k) : null; if (m && 'text' in m) return { text: m.text, tone: 'no', refs: m.refs }; return { text: `${a.tail} for "${k?.title ?? 'tasking'}"${up ? '' : ', stops ready on a catapult'}`, tone: 'ok', refs: [] }; }
     if (t.kind === 'stack') return up ? { text: t.index === 0 ? 'Next to land' : `Number ${t.index + 1} to land`, tone: 'ok', refs: [] } : null;
     if (t.kind === 'strip') { if (!up) return null; const k = q.landCheck(s, a.id), f = k.blocked[0] ?? k.factors[0]; return { text: k.blocked[0] ? k.blocked[0].text : `Land now ${Math.round(k.odds.good * 100)}%${f && k.odds.good < 0.95 ? ', ' + short(f) : ''}`, tone: k.blocked[0] ? 'no' : k.odds.good < 0.9 ? 'risk' : 'ok', refs: f?.refs ?? [] }; }
     if (t.kind === 'lift' && !up && this.tooSmall(a, t.lift)) return { text: this.tooSmall(a, t.lift)!, tone: 'no', refs: [] };
