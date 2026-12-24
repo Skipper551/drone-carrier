@@ -71,7 +71,7 @@ function touchPad(s: SimState, d: Drone): void {
   emit(s, 'stopped', refOf(d), { x: P.x, y: P.y }); bump(s, 'landings');
   call(s, d, hard ? 'warn' : 'good', hard ? `${d.tail} on the pad, heavy. Hull ${Math.round(d.hull * 100)} percent.${why ? ` ${why.text}.` : ''}` : `${d.tail} on the pad.`, 'Deck'); remember(s, d, hard ? 'Heavy landing on the pad' : 'Landed on the pad');
   // One more still step so that views do not keep sliding it in.
-  d.phase = 'rollout'; d.leg = 2; d.phaseT = 0; d.mission = null; d.cleared = false; d.waypoint = null; d.recoverTo = null;
+  d.phase = 'rollout'; d.leg = 2; d.phaseT = 0; d.mission = null; d.cleared = false; d.approach = null; d.waypoint = null; d.recoverTo = null;
 }
 
 /** Cleared lifter: round to the gate off the starboard bow, over to the pad, down. Phases 'marshal' leg 1, 'final', 'hover' leg 1. */
@@ -94,6 +94,6 @@ export function stepPadApproach(s: SimState, d: Drone, vel: Vec2): void {
 const reasonOf = (r: ReturnType<typeof reserveRecovery>): { code: string; text: string } | null => ('spot' in r || r.code === 'unbuilt' ? null : r);
 
 export function goRoundPad(s: SimState, d: Drone, why: string): void {
-  d.phase = 'return'; d.leg = 0; d.phaseT = 0; d.cleared = false; d.waypoint = null; d.landing = null; d.recoverTo = null; if (!s.deck.stack.includes(d.id)) s.deck.stack.unshift(d.id);
+  d.phase = 'return'; d.leg = 0; d.phaseT = 0; d.cleared = false; d.approach = null; d.waypoint = null; d.landing = null; d.recoverTo = null; if (!s.deck.stack.includes(d.id)) s.deck.stack.unshift(d.id);
   emit(s, 'waveOff', refOf(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, frame: 'world' }); call(s, d, 'warn', `${d.tail} waved off. ${why}.`, 'Deck');
 }

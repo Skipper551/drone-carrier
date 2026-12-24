@@ -68,8 +68,12 @@ export const AIR = {
 
   final: {
     seconds: 25,
-    /** A second lander follows at least this far behind the first: roll out, hook up, tow clear. */
-    spacing: 36,
+    /** Seconds from the wire until the strip is clear again: roll out, hook up, tow off. Never less than `clearLeast` while something stands there. */
+    clear: 34, clearLeast: 8,
+    /** A second lander touches at least this far behind the first: `clear`, in time to be promised the strip (`claimBy`), and a few seconds because no estimate is perfect. */
+    spacing: 49,
+    /** One that would come too early flies up to this many metres further out before it turns in, at this rate, or slows down to this share of its speed. */
+    outMost: 2600, outRate: 90, slowMost: 0.62,
     /** Height gained per metre from the wire. */
     slope: 0.055,
     slowest: 24, fastest: 58,

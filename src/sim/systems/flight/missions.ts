@@ -41,7 +41,7 @@ export function searchPoint(m: { x: number; y: number; r: number }, leg: number)
 }
 
 export function begin(s: SimState, d: Drone, m: Mission | null, src: OrderSource | null): void {
-  d.mission = m; d.phase = m ? 'transit' : 'station'; d.phaseT = 0; d.leg = 0; d.cleared = false; d.waypoint = null; if (src) d.cause = src.by === 'player' ? null : src;
+  d.mission = m; d.phase = m ? 'transit' : 'station'; d.phaseT = 0; d.leg = 0; d.cleared = false; d.approach = null; d.waiting = null; d.waypoint = null; if (src) d.cause = src.by === 'player' ? null : src;
   const i = s.deck.stack.indexOf(d.id); if (i >= 0) s.deck.stack.splice(i, 1);
 }
 
@@ -81,7 +81,7 @@ export function stepReturn(s: SimState, d: Drone): void {
   // Asked in time, a clearance brings it straight in without a lap in the stack.
   if (d.leg === 0) { const near = left < f.cruise * AIR.askToLand; if (d.phaseT > 12 && near && !d.cleared) call(s, d, 'info', `${d.tail} is ${Math.round(AIR.askToLand)} seconds out, asking to land.`); if (near) d.leg = 1; }
   if (left < Math.max(m.catch, turnRadius(d, f.cruise))) {
-    d.phase = 'marshal'; d.phaseT = 0; d.leg = 0; if (!s.deck.stack.includes(d.id)) s.deck.stack.push(d.id);
+    d.phase = 'marshal'; d.phaseT = 0; d.leg = 0; d.waiting ??= s.time; if (!s.deck.stack.includes(d.id)) s.deck.stack.push(d.id);
     call(s, d, 'info', `${d.tail} in the stack, number ${s.deck.stack.indexOf(d.id) + 1}, battery ${Math.round(d.battery * 100)} percent.`);
   }
 }

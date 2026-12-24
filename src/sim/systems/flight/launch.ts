@@ -109,7 +109,7 @@ function stroke(s: SimState, d: Drone): void {
   cat.phase = 'reset'; cat.t = 0; emit(s, 'catEnd', { kind: 'cat', id: from }, { x: end, y: d.pose.y });
   toWorldFrame(s, d); setPlace(s, d, { kind: 'air' });
   const v = shipVelocity(s); d.speed += hypot(v.x, v.y);
-  d.leg = 2; d.phaseT = 0; d.sorties++; d.calls = 0; d.bolters = 0; d.recoverTo = null; d.landing = null; d.cleared = false; bump(s, 'launches');
+  d.leg = 2; d.phaseT = 0; d.sorties++; d.calls = 0; d.bolters = 0; d.recoverTo = null; d.landing = null; d.cleared = false; d.approach = null; bump(s, 'launches');
   d.waypoint = null;
   emit(s, 'airborne', refOf(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, frame: 'world' });
   if (r < check.odds.crash) { d.leg = 3; remember(s, d, `Lost on launch. ${why?.text ?? 'Bad luck'}.`); return; }
@@ -142,6 +142,6 @@ function spool(s: SimState, d: Drone): void {
   const check = checkLaunch(s, d, 'PAD'), r = roll(s.seed, 'flight', d.id, d.sorties * 1000), why = check.factors.find((f) => f.code !== 'downwash');
   if (r < check.odds.crash) { crashOnDeck(s, d, `${d.tail} rolled over on the pad.${why ? ` ${why.text}.` : ''}`, 'pad'); return; }
   if (r < check.odds.crash + check.odds.hard) { d.hull = Math.max(0.05, d.hull - ODDS.hardDamage[0]); call(s, d, 'warn', `${d.tail} scraped the deck lifting off. Hull ${Math.round(d.hull * 100)} percent.`, 'Deck'); }
-  d.sorties++; d.calls = 0; d.recoverTo = null; d.landing = null; d.cleared = false; bump(s, 'launches');
+  d.sorties++; d.calls = 0; d.recoverTo = null; d.landing = null; d.cleared = false; d.approach = null; bump(s, 'launches');
   hoverAway(s, d);
 }

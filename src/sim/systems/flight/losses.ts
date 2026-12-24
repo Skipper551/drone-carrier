@@ -6,7 +6,7 @@ import { refOf, remember } from './radio.ts';
 /** Take a drone out of every list that still counts on it. */
 export function forget(s: SimState, d: Drone): void {
   const i = s.deck.stack.indexOf(d.id); if (i >= 0) s.deck.stack.splice(i, 1);
-  releaseStrip(s, d.id); d.cleared = false; d.recoverTo = null; d.pendingMission = null; d.mission = null; d.plan = []; d.waypoint = null; d.speed = 0; d.phase = 'none'; d.leg = 0; d.phaseT = 0;
+  releaseStrip(s, d.id); d.cleared = false; d.approach = null; d.recoverTo = null; d.pendingMission = null; d.mission = null; d.plan = []; d.waypoint = null; d.speed = 0; d.phase = 'none'; d.leg = 0; d.phaseT = 0; d.waiting = null;
 }
 /** Gone for good. The director counts the loss against the fleet's confidence. */
 export function lose(s: SimState, d: Drone, how: string, text: string, event: 'crash' | 'ditch', because: number | null): void {

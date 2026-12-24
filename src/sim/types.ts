@@ -172,6 +172,8 @@ export interface StripState {
   claim: { by: 'land' | 'tow'; id: number } | null;
   /** Things fouling the strip right now. */
   foul: Ref[];
+  /** When something last came down on it. */
+  touchedAt: number;
   closed: Reason | null;
 }
 
@@ -260,6 +262,10 @@ export interface Drone {
   leg: number;
   /** Cleared to land: leaves the stack by itself as soon as there is room behind the one ahead. */
   cleared: boolean;
+  /** On its way from the stack to the wires: its place in the line, lower lands first, and how many metres further out it flies to keep its distance. */
+  approach: { turn: number; out: number } | null;
+  /** Since when it has been waiting near the ship to land, whatever it did in between. Null once it is down or sent off again. */
+  waiting: number | null;
   /** Low battery calls made on this flight: 0 none, 1 low, 2 heading home, 3 last call. */
   calls: number;
   mission: Mission | null;

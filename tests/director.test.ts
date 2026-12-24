@@ -51,18 +51,25 @@ describe('coach', () => {
   test('says click LAND when the strip is free', () => { expect(waiting(false).scenario.coach?.line).toMatch(/Click LAND/); });
   test('does not say click LAND while somebody stands on the strip', () => { const s = waiting(true); expect(q.landCheck(s, s.drones.find((d) => d.tail === 'S-01')!.id).blocked.length).toBeGreaterThan(0); expect(s.scenario.coach?.line ?? '').not.toMatch(/Click LAND/); });
   test('all the way through First watch it never asks for something that is already happening', () => {
-    const s = createState(SCENARIOS['firstWatch']!, 1), by = { by: 'player' } as const, d = (tail: string) => s.drones.find((x) => x.tail === tail), heard: string[] = []; let asked = '', late = 0;
+    const s = createState(SCENARIOS['firstWatch']!, 1), by = { by: 'player' } as const, d = (tail: string) => s.drones.find((x) => x.tail === tail), heard: string[] = []; let asked = '', late = 0, slow = 0, best = 0;
     const answer: Record<string, () => void> = {
       turn: () => { applyOrder(s, { type: 'helm', heading: 35 * DEG }, by); }, launch: () => { applyOrder(s, { type: 'launch', drone: d('S-03')!.id }, by); }, look: () => { applyOrder(s, { type: 'note', what: 'lookUp' }, by); },
-      second: () => { applyOrder(s, { type: 'move', drone: d('N-09')!.id, to: 'C2' }, by); }, land: () => { applyOrder(s, { type: 'land', drone: d('S-01')!.id }, by); }, power: () => { applyOrder(s, { type: 'power', bus: 'charging', notches: 3 }, by); },
+      second: () => { applyOrder(s, { type: 'move', drone: d('N-09')!.id, to: 'C2' }, by); }, land: () => { applyOrder(s, { type: 'land', drone: d('S-01')!.id }, by); }, fast: () => { slow = d('S-01')!.chargeRate; applyOrder(s, { type: 'charge', drone: d('S-01')!.id, rate: 2 }, by); }, power: () => { applyOrder(s, { type: 'power', bus: 'charging', notches: 2 }, by); },
     };
     for (let i = 0; i < 3600; i++) {
-      step(s); const c = s.scenario.coach; if (!c) { asked = ''; continue; }
+      step(s); best = Math.max(best, d('S-01')?.chargeRate ?? 0); const c = s.scenario.coach; if (!c) { asked = ''; continue; }
       // The director looks a few times a second, so one look of delay is fine and no more.
-      const stale = (c.id === 'launch' && d('S-03')!.phase !== 'none') || ((c.id === 'plug' || c.id === 'power') && d('S-01')!.place.kind !== 'spot') || (c.id === 'land' && d('S-01')!.phase === 'final');
+      const stale = (c.id === 'launch' && d('S-03')!.phase !== 'none') || ((c.id === 'plug' || c.id === 'fast' || c.id === 'power') && d('S-01')!.place.kind !== 'spot') || (c.id === 'land' && d('S-01')!.cleared);
       late = stale ? late + 1 : 0; expect(late, `"${c.line}" at ${s.time.toFixed(1)} s`).toBeLessThanOrEqual(Math.ceil(DIRECTOR.every * 10));
       if (c.id !== asked) { asked = c.id; heard.push(c.id); answer[c.id]?.(); }
     }
-    expect(heard.slice(0, 4)).toEqual(['turn', 'launch', 'look', 'second']); expect(heard).toContain('land'); expect(heard[heard.length - 1]).toBe('power'); expect(d('S-01')!.chargeRate).toBeGreaterThan(0);
+    expect(heard.slice(0, 4)).toEqual(['turn', 'launch', 'look', 'second']); expect(heard).toContain('land'); expect(heard[heard.length - 1]).toBe('power'); expect(heard).toContain('fast');
+    // What it told the player to do has to make a difference they can see.
+    expect(slow).toBeGreaterThan(0); expect(best).toBeGreaterThan(slow * 1.8);
+  });
+  test('the watch does not end under a drone that is still rolling out', () => {
+    const s = createState(SCENARIOS['firstWatch']!, 1), d = s.drones.find((x) => x.tail === 'S-03')!;
+    const home = CONDS.allAboard.test(s, {} as never); expect(home).toBe(true);
+    d.place = { kind: 'strip' }; d.phase = 'rollout'; expect(CONDS.allAboard.test(s, {} as never)).toBe(false); d.phase = 'none'; expect(CONDS.allAboard.test(s, {} as never)).toBe(true);
   });
 });

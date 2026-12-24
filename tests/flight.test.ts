@@ -190,6 +190,26 @@ describe('recovery', () => {
     run(s, 260, () => { for (const d of s.drones) if (d.phase === 'none' && d.place.kind === 'strip') { down.push(s.time); const c = s.deck.strip.claim; if (c?.id === d.id) s.deck.strip.claim = null; setPlace(s, d, { kind: 'gone', how: 'cleared by the test', at: s.time }); } return down.length === 3; });
     expect(down).toHaveLength(3); expect(down[1]! - down[0]!).toBeGreaterThan(28); expect(down[2]! - down[1]!).toBeGreaterThan(28); expect(down[2]! - down[0]!).toBeLessThan(130);
   });
+  test('two or three cleared together all get down and parked with nobody helping and nobody waved off', () => {
+    for (const types of [['scout', 'scout'], ['scout', 'interceptor'], ['interceptor', 'interceptor', 'relay']] as const) for (const seed of [1, 2]) {
+      const s = world({ seed, group: types.map((type, i) => ({ type, num: i + 1, air: { x: -2600 - i * 200, y: 1500, phase: 'return' as const }, battery: 0.7 })) });
+      for (const d of s.drones) order(s, { type: 'land', drone: d.id }); run(s, 330, () => s.drones.every((d) => d.place.kind === 'spot'));
+      const told = `${types.join(', ')} seed ${seed}: ${s.reports.slice(-5).map((r) => r.text).join(' ')}`;
+      expect(s.drones.map((d) => d.place.kind), told).toEqual(types.map(() => 'spot')); expect(s.stats['waveOffs'] ?? 0, told).toBe(0);
+    }
+  });
+  test('a tow that waits for a lander goes as soon as that lander no longer needs the strip', () => {
+    const s = world({ group: [{ type: 'relay', num: 1, spot: 'A5' }, { ...back('interceptor'), num: 2 }] }), [relay, lander] = s.drones as [Drone, Drone];
+    run(s, 60); order(s, { type: 'land', drone: lander.id }); run(s, 60, () => q.nextFinalIn(s) < 12); expect(q.nextFinalIn(s)).toBeLessThan(12);
+    order(s, { type: 'move', drone: relay.id, to: 'C1' }); run(s, 1); const m = s.deck.moves.find((x) => x.drone === relay.id)!; expect(m.phase).toBe('waiting');
+    // Nothing on the deck changes when it is called off, so nothing on the deck can be what wakes the tow.
+    lander.cleared = false; lander.phase = 'marshal'; lander.leg = 0; expect(q.nextFinalIn(s)).toBe(Infinity); run(s, 1); expect(s.deck.moves.find((x) => x.drone === relay.id)!.phase).not.toBe('waiting');
+  });
+  test('a drone that runs dry in the stack is said to have waited as long as it did, cleared or not', () => {
+    const s = world({ group: [{ ...back('scout'), battery: 0.5 }] }), d = only(s); run(s, 60, () => d.phase === 'marshal'); const since = s.time;
+    run(s, 100); order(s, { type: 'land', drone: d.id }); run(s, 3); d.battery = 0; run(s, 40, () => d.place.kind === 'gone'); const text = s.reports.map((r) => r.text).find((t) => /had been in the stack for/.test(t)) ?? '';
+    const [, min, sec] = /stack for (\d+):(\d\d)/.exec(text) ?? []; expect(Math.abs(Number(min) * 60 + Number(sec) - (s.time - since)), text).toBeLessThan(6);
+  });
   test('stack order can be changed, and nextFinalIn counts down to the next lander', () => {
     const s = world({ group: [back('relay'), { ...back('scout'), num: 2 }, { ...back('interceptor'), num: 3 }] }); run(s, 60); expect(s.deck.stack).toHaveLength(3); expect(q.nextFinalIn(s)).toBe(Infinity);
     const third = s.deck.stack[2]!; order(s, { type: 'stack', drone: third, index: 0 }); expect(s.deck.stack[0]).toBe(third); order(s, { type: 'land', drone: third });

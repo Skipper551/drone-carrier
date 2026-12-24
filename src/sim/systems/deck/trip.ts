@@ -74,6 +74,8 @@ function blockedLeg(q: Look, from: Vec2, to: SpotId, obs: Obstacle[]): { leg: Mo
 /** Why the strip cannot be crossed for the next `seconds`, or null. */
 export function stripBusy(s: SimState, d: Drone, move: Move | null, seconds: number): Reason | null {
   const strip: Ref = { kind: 'strip', id: 'strip' }, c = s.deck.strip.claim;
+  // Whatever stands on the strip is what the next lander is waiting for. Waiting for that lander in turn would hold up both for good.
+  if (d.place.kind === 'strip') { const o = s.drones.find((x) => x.id !== d.id && (x.place.kind === 'strip' || (x.place.kind === 'air' && x.phase === 'bolter' && x.leg === 0))); return o ? reason('strip', `${o.tail} is on the strip as well`, [strip, droneRef(o.id)]) : null; }
   for (const o of s.drones) if (o.id !== d.id && (o.place.kind === 'strip' || (o.place.kind === 'air' && (o.phase === 'final' || o.phase === 'rollout' || o.phase === 'bolter' || o.phase === 'waveOff')))) {
     return reason('strip', o.place.kind === 'strip' ? `${o.tail} is still on the strip` : `${o.tail} is landing, the strip must stay clear`, [strip, droneRef(o.id)]);
   }
@@ -317,7 +319,9 @@ export function outsideKey(s: SimState): string {
   for (const h of s.deck.hazards) k += `h${h.id}`;
   for (const l of s.deck.lifts) k += l.health <= 0 ? 'x' : 'o';
   for (const b of s.deck.bots) k += b.health <= 0 ? 'x' : b.moveId === null ? '.' : 'm';
-  for (const d of s.drones) if (d.phase === 'launch') k += `l${d.id}`;
+  // Who is coming in, and roughly when: a tow across the strip waits for that, and must look again when it changes.
+  for (const d of s.drones) if (d.phase === 'launch') k += `l${d.id}`; else if (d.place.kind === 'air' && (d.cleared || d.phase === 'waveOff' || d.phase === 'bolter' || d.phase === 'final')) k += `c${d.id}${d.phase === 'marshal' ? '' : d.phase[0]}`;
+  const next = nextFinalIn(s); if (next < 120) k += `n${Math.floor(next / 2)}`;
   return k + (Math.abs(s.ship.list) >= LIFT_LIST ? 'L' : '') + Object.keys(s.deck.closedSpots).length;
 }
 const doorState = (s: SimState, id: string): string => { for (const d of s.doors) if (d.id === id) return d.state === 'open' ? 'o' : 's'; return '?'; };

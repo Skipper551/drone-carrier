@@ -28,7 +28,7 @@ export const keyed = (s: SimState, key: string): Actor | null => { const id = s.
 export const comp = (s: SimState, id: string): CompState | null => s.comps.find((c) => c.id === id) ?? null;
 export const beatTime = (s: SimState, id: string): number | null => { const v = s.scenario.vars[`beat:${id}`]; return typeof v === 'number' ? v : null; };
 
-export const DRONE_STATES = ['airborne', 'aboard', 'on catapult', 'moving', 'charging', 'gone', 'on final', 'in stack', 'on strip', 'parked', 'on a charger', 'returning', 'launching'] as const;
+export const DRONE_STATES = ['airborne', 'aboard', 'on catapult', 'moving', 'charging', 'gone', 'on final', 'in stack', 'on strip', 'parked', 'on a charger', 'returning', 'launching', 'cleared', 'charging fast'] as const;
 export function droneIs(d: Drone, what: string): boolean {
   switch (what) {
     case 'airborne': return airborne(d) && d.phase !== 'launch';
@@ -43,6 +43,8 @@ export function droneIs(d: Drone, what: string): boolean {
     case 'on strip': return d.place.kind === 'strip';
     case 'parked': return d.place.kind === 'spot' && !['C1', 'C2', 'PAD', 'L1', 'L2'].includes(d.place.spot);
     case 'on a charger': return d.charge > 0 || d.chargeRate > 0;
+    case 'cleared': return airborne(d) && d.cleared;
+    case 'charging fast': return d.charge === 2;
     case 'returning': return airborne(d) && (d.phase === 'return' || d.phase === 'marshal' || d.phase === 'final');
     default: return false;
   }
@@ -62,7 +64,7 @@ export const CONDS: Record<string, CondDef> = {
   },
   sorties: { label: 'a drone has flown', args: [arg('tail', 'tail', 'tail'), arg('count', 'number', 'sorties')], test: (s, a) => (byTail(s, t(a, 'tail'))?.sorties ?? 0) >= n(a, 'count', 1) },
   battery: { label: 'battery of a drone', args: [arg('tail', 'tail', 'tail'), arg('below', 'number', 'below', { optional: true }), arg('above', 'number', 'above', { optional: true })], test: (s, a) => { const d = byTail(s, t(a, 'tail')); return !!d && d.battery < n(a, 'below', 9) && d.battery > n(a, 'above', -1); } },
-  allAboard: { label: 'every drone is aboard', args: [], test: (s) => s.drones.every((d) => !airborne(d)) },
+  allAboard: { label: 'every drone is aboard and has stopped', args: [], test: (s) => s.drones.every((d) => !airborne(d) && d.phase === 'none') },
   lost: { label: 'drones lost', args: [arg('count', 'number', 'at least')], test: (s, a) => (s.stats['dronesLost'] ?? 0) >= n(a, 'count', 1) },
   stat: { label: 'a tally reaches', args: [arg('name', 'text', 'tally'), arg('value', 'number', 'value')], test: (s, a) => (s.stats[t(a, 'name')] ?? 0) >= n(a, 'value', 1) },
   odds: {

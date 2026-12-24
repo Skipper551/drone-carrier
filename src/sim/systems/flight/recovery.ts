@@ -8,7 +8,7 @@ import { DT, airborne, findDrone } from '../../core/state.ts';
 import type { Drone, OrderSource, Reason, SimState, Vec2 } from '../../types.ts';
 import { claimStrip, clearFromStrip, releaseStrip, reserveRecovery, setPlace, stripFoul, stripPoint, toShipFrame } from '../deck/api.ts';
 import { STRIP_ANGLE } from '../ship/api.ts';
-import { joinPoint, patternSpeed, secondsToTouch } from './eta.ts';
+import { canTurnIn, joinPoint, patternSpeed, secondsToTouch, slotFor } from './eta.ts';
 import { closure, fromStrip, gateDistance, shipPoint, shipVelocity, STRIP_END, stripCourse, toStrip } from './geometry.ts';
 import { angleOn, fly, flyTo, orbit, turnRadius } from './guidance.ts';
 import { crashOnDeck } from './losses.ts';
@@ -40,22 +40,21 @@ export function stepStack(s: SimState, d: Drone): void {
 
 /** Drones cleared to land leave when there is room behind the one ahead. */
 export function sendNextIn(s: SimState): void {
-  let last = -Infinity, padBusy = false;
+  let padBusy = false;
   for (const d of s.drones) {
     const up = AIRFRAMES[d.type].vertical, coming = (d.phase === 'marshal' && d.leg > 0) || d.phase === 'final' || (d.phase === 'hover' && d.leg === 1);
-    if (up) padBusy ||= coming; else if (coming) last = Math.max(last, secondsToTouch(s, d)); else if (d.phase === 'rollout' || (d.phase === 'bolter' && d.leg === 0)) last = Math.max(last, 0);
+    if (up) padBusy ||= coming;
   }
   const order = [...s.deck.stack, ...s.drones.filter((d) => d.phase === 'return').map((d) => d.id)], seen = new Set<number>();
   for (const id of order) {
     if (seen.has(id)) continue; seen.add(id); const d = findDrone(s, id);
     if (!d || !d.cleared || !airborne(d) || !(d.phase === 'return' || (d.phase === 'marshal' && d.leg === 0))) continue;
     if (AIRFRAMES[d.type].vertical) { if (!padBusy) { padBusy = true; goIn(s, d); } continue; }
-    if (secondsToTouch(s, d) < last + F.spacing) continue;
-    goIn(s, d); last = secondsToTouch(s, d);
+    if (secondsToTouch(s, d) >= slotFor(s, d)) goIn(s, d);
   }
 }
 function goIn(s: SimState, d: Drone): void {
-  d.phase = 'marshal'; d.leg = 1; d.phaseT = 0; if (!s.deck.stack.includes(d.id)) s.deck.stack.push(d.id);
+  d.phase = 'marshal'; d.leg = 1; d.phaseT = 0; d.approach = { turn: s.nextId++, out: 0 }; if (!s.deck.stack.includes(d.id)) s.deck.stack.push(d.id);
   call(s, d, 'info', `${d.tail} inbound, ${Math.round(secondsToTouch(s, d))} seconds.`);
 }
 
@@ -64,10 +63,14 @@ function goIn(s: SimState, d: Drone): void {
 export function stepInbound(s: SimState, d: Drone, vel: Vec2): void {
   d.phaseT += DT; const v = patternSpeed(d);
   if (d.leg === 1) {
-    const j = joinPoint(s, d), at = fromStrip(s, j.a, j.l), far = hypot(at.x - d.pose.x, at.y - d.pose.y); d.waypoint = at;
-    flyTo(d, at, far > 2500 ? FLIGHT[d.type].cruise : v, 130);
+    // Too early for its place in the line: fly the leg further out, or come in slower when it is already straight behind the ship.
+    const eta = secondsToTouch(s, d), early = slotFor(s, d) - eta, line = d.approach!;
+    const j = joinPoint(s, d), slow = early > 0 ? Math.max(F.slowMost, eta / (eta + early)) : 1;
+    if (!j.straight) line.out = clamp(line.out + clamp(early > 0 ? early : Math.min(0, early + 4), -1, 1) * F.outRate * DT, 0, F.outMost);
+    const at = fromStrip(s, j.a, j.l), far = hypot(at.x - d.pose.x, at.y - d.pose.y); d.waypoint = at;
+    flyTo(d, at, (far > 2500 ? FLIGHT[d.type].cruise : v) * slow, 130);
     const p = toStrip(s, d.pose.x, d.pose.y);
-    if (far < 140 || (!j.straight && p.a > gateDistance(s, d) + 60 && Math.abs(p.l) < Math.abs(j.l) * 1.6)) { d.leg = 2; d.phaseT = 0; }
+    if (far < 140 || (early <= 0 && canTurnIn(s, d, j))) { d.leg = 2; d.phaseT = 0; }
     return;
   }
   const p = toStrip(s, d.pose.x, d.pose.y), gate = gateDistance(s, d); d.waypoint = fromStrip(s, 0, 0);
@@ -141,7 +144,7 @@ function offLine(s: SimState, d: Drone, p: { a: number; l: number }, left: numbe
 
 /** Give up this approach. The drone goes to the front of the stack and waits for a new clearance. */
 export function waveOff(s: SimState, d: Drone, why: string | null, src: OrderSource): void {
-  releaseStrip(s, d.id); d.phase = 'waveOff'; d.leg = 0; d.phaseT = 0; d.cleared = false; d.recoverTo = null; d.landing = null; d.waypoint = null; d.cause = src.by === 'player' ? null : src; front(s, d);
+  releaseStrip(s, d.id); d.phase = 'waveOff'; d.leg = 0; d.phaseT = 0; d.cleared = false; d.approach = null; d.recoverTo = null; d.landing = null; d.waypoint = null; d.cause = src.by === 'player' ? null : src; front(s, d);
   emit(s, 'waveOff', refOf(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, frame: 'world' });
   call(s, d, src.by === 'player' ? 'info' : 'warn', why ? `${d.tail} waved off. ${why}.` : `${d.tail} waved off, going round.`, 'Deck'); bump(s, 'waveOffs');
 }
@@ -172,7 +175,7 @@ function decide(s: SimState, d: Drone): void {
     crashOnDeck(s, d, `${d.tail} crashed on the strip.${why ? ` ${why.text}.` : ''}`, 'strip'); bump(s, 'crashes'); return;
   }
   if (r < o.crash + o.bolter) {
-    d.landing = { odds: o, factors: c.factors, wire: 0, offset: off, hard: false }; d.phase = 'bolter'; d.leg = 0; d.phaseT = 0; d.bolters++; d.cleared = false; d.recoverTo = null; d.pose.z = DECK.height; d.pose.h = wrapTau(stripCourse(s)); d.speed = v + s.ship.speed; front(s, d);
+    d.landing = { odds: o, factors: c.factors, wire: 0, offset: off, hard: false }; d.phase = 'bolter'; d.leg = 0; d.phaseT = 0; d.bolters++; d.cleared = false; d.approach = null; d.recoverTo = null; d.pose.z = DECK.height; d.pose.h = wrapTau(stripCourse(s)); d.speed = v + s.ship.speed; front(s, d);
     emit(s, 'touch', refOf(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, frame: 'world' }); emit(s, 'bolter', refOf(d), { x: d.pose.x, y: d.pose.y, z: d.pose.z, frame: 'world' });
     call(s, d, 'warn', `${d.tail} bolter, missed the wires.${why ? ` ${why.text}.` : ''} Going round.`, 'Deck'); remember(s, d, `Bolter${why ? `. ${why.text}` : ''}`); bump(s, 'bolters'); return;
   }
@@ -184,7 +187,7 @@ function decide(s: SimState, d: Drone): void {
   bump(s, 'landings'); if (hard) bump(s, 'hardLandings');
 }
 /** Into the ship's frame, still moving at the closing speed. */
-function aboard(s: SimState, d: Drone, v: number): void { toShipFrame(s, d); setPlace(s, d, { kind: 'strip' }); d.speed = v; d.pose.z = Math.max(0, d.pose.z); d.waypoint = null; }
+function aboard(s: SimState, d: Drone, v: number): void { toShipFrame(s, d); setPlace(s, d, { kind: 'strip' }); d.speed = v; d.pose.z = Math.max(0, d.pose.z); d.waypoint = null; d.waiting = null; d.approach = null; s.deck.strip.touchedAt = s.time; }
 const alongOf = (d: Drone): number => { const o = stripPoint(0), u = stripPoint(1); return (d.pose.x - o.x) * (u.x - o.x) + (d.pose.y - o.y) * (u.y - o.y); };
 function putAlong(d: Drone, along: number, off: number): void { const p = stripPoint(along, off); d.pose.x = p.x; d.pose.y = p.y; }
 
@@ -217,7 +220,7 @@ function settle(s: SimState, d: Drone): void {
   const R = AIR.rollout, off = d.landing?.offset ?? 0; d.phaseT += DT; const k = clamp(d.phaseT / R.recoilTime, 0, 1);
   if (d.place.kind === 'strip') putAlong(d, STRIP.stop + R.recoil * (1 - k * k * (3 - 2 * k)), off);
   if (d.phaseT < R.recoilTime + DT * 1.5) return;
-  d.phase = 'none'; d.leg = 0; d.phaseT = 0; d.mission = null; d.cleared = false; d.wear = Math.min(1, d.wear + 0.01);
+  d.phase = 'none'; d.leg = 0; d.phaseT = 0; d.mission = null; d.cleared = false; d.approach = null; d.wear = Math.min(1, d.wear + 0.01);
   if (d.place.kind === 'strip') clearFromStrip(s, d);
 }
 function slide(s: SimState, d: Drone, from: number, off: number): void {

@@ -77,10 +77,10 @@ function useBattery(s: SimState, d: Drone): void {
 /** Battery flat: it glides down and is lost, unless it is already over the wires. */
 function goingDown(s: SimState, d: Drone): boolean {
   if (d.phase === 'final' || (d.phase === 'hover' && d.leg === 1) || (d.phase === 'bolter' && d.leg === 0) || (d.phase === 'launch' && d.leg === 3)) return false;
-  const p = d.pose, vx = approach(d.speed, 45, 6 * DT); d.speed = vx; d.cleared = false;
+  const p = d.pose, vx = approach(d.speed, 45, 6 * DT); d.speed = vx; d.cleared = false; d.approach = null;
   const u = dirWorld(p.h); p.x += u.x * vx * DT; p.y += u.y * vx * DT; p.z -= Math.min(p.z, 14 * DT);
   if (p.z > 0) return true;
-  const waited = d.phase === 'marshal' ? ` It had been in the stack for ${minutes(d.phaseT)}.` : d.phase === 'return' ? ` It was ${(hypot(p.x - s.ship.x, p.y - s.ship.y) / 1000).toFixed(1)} km short of the ship.` : '';
+  const waited = d.waiting !== null ? ` It had been in the stack for ${minutes(s.time - d.waiting)}.` : d.phase === 'return' ? ` It was ${(hypot(p.x - s.ship.x, p.y - s.ship.y) / 1000).toFixed(1)} km short of the ship.` : '';
   const text = d.link === 'lost' ? `${d.tail} has not come back. Its battery is flat by now.` : `${d.tail} is in the sea, battery flat.${waited}`;
   lose(s, d, d.link === 'lost' ? 'Never came back' : 'Ditched, battery flat', text, 'ditch', lastAbout(s, d)); return true;
 }
