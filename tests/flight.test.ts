@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { applyOrder, createState, getDrone, hashState, makeDrone, q, SCENARIOS, step, type Drone, type DroneTypeId, type Order, type ScenarioDef, type SimState } from '../src/sim/index.ts';
+import { applyOrder, checkInvariants, createState, getDrone, hashState, makeDrone, q, SCENARIOS, step, type Drone, type DroneTypeId, type Order, type ScenarioDef, type SimState } from '../src/sim/index.ts';
 import type { AirgroupEntry } from '../src/sim/data/scenario.ts';
 import { DEG, KN, hypot, shipToWorld, wrapPi } from '../src/sim/core/math.ts';
 import { AIR, FLIGHT } from '../src/sim/data/flight.ts';
@@ -8,6 +8,7 @@ import { spotDef } from '../src/sim/core/state.ts';
 import { roll } from '../src/sim/core/rng.ts';
 import { setPlace } from '../src/sim/systems/deck/api.ts';
 import { capacitorRate } from '../src/sim/systems/power/api.ts';
+import { secondsToTouch } from '../src/sim/systems/flight/eta.ts';
 import { closure, fromStrip, toStrip } from '../src/sim/systems/flight/geometry.ts';
 
 const player = { by: 'player' } as const;
@@ -241,6 +242,21 @@ describe('recovery', () => {
     const third = s.deck.stack[2]!; order(s, { type: 'stack', drone: third, index: 0 }); expect(s.deck.stack[0]).toBe(third); order(s, { type: 'land', drone: third });
     run(s, 1); const a = q.nextFinalIn(s); expect(a).toBeGreaterThan(10); expect(a).toBeLessThan(60); const t0 = s.time; run(s, 60, () => q.nextFinalIn(s) === 0); expect(s.drones.find((x) => x.id === third)!.phase).toBe('final'); expect(Math.abs(s.time - t0 - a)).toBeLessThan(10);
   });
+});
+
+test('the ship turns away under a drone on final: waved off or caught, but never left hanging over the edge', () => {
+  let caught = 0, off = 0, round = 0;
+  for (const type of ['scout', 'relay', 'interceptor'] as const) for (const at of [2, 3, 4, 5, 6, 7]) for (const turn of [-90, -40, 40, 90]) for (const seed of [1, 2]) {
+    const s = world({ seed, group: [{ type, num: 1, battery: 0.6, air: { x: -1500, y: -2500, phase: 'return' } }] }), d = only(s); order(s, { type: 'land', drone: d.id }); let turned = false;
+    run(s, 300, () => {
+      if (!turned && d.phase === 'final' && secondsToTouch(s, d) <= at) { turned = true; order(s, { type: 'helm', heading: s.ship.heading + turn * DEG }); }
+      if (d.place.kind === 'strip') { expect(checkInvariants(s), `${type}, turn of ${turn} at ${at} s`).toEqual([]); off = Math.max(off, Math.abs(d.landing?.offset ?? 0)); }
+      return d.phase === 'waveOff' || d.phase === 'bolter' || d.place.kind === 'wreck' || (d.place.kind === 'strip' && d.phase === 'none');
+    });
+    if (d.phase === 'waveOff') round++; else if (d.landing && d.landing.wire > 0) caught++;
+  }
+  // The test means something only if some were really far off the line.
+  expect(off).toBeGreaterThan(4); expect(caught).toBeGreaterThan(20); expect(round).toBeGreaterThan(10);
 });
 
 describe('heavy lifter', () => {

@@ -191,6 +191,9 @@ function aboard(s: SimState, d: Drone, v: number): void { toShipFrame(s, d); set
 const alongOf = (d: Drone): number => { const o = stripPoint(0), u = stripPoint(1); return (d.pose.x - o.x) * (u.x - o.x) + (d.pose.y - o.y) * (u.y - o.y); };
 function putAlong(d: Drone, along: number, off: number): void { const p = stripPoint(along, off); d.pose.x = p.x; d.pose.y = p.y; }
 
+/** The wire is fixed on both sides and pulls whatever hangs in it towards the middle, so nobody stops with a wing over the edge. */
+const pulled = (off: number, along: number, stop: number): number => off * (1 - AIR.rollout.centre * clamp((along - AIR.wires[0]!) / (stop - AIR.wires[0]!), 0, 1));
+
 export function stepRollout(s: SimState, d: Drone): void {
   const L = d.landing, off = L?.offset ?? 0;
   if (d.leg === 2) { settle(s, d); return; }
@@ -198,7 +201,7 @@ export function stepRollout(s: SimState, d: Drone): void {
   if (d.leg === 3) { slide(s, d, from, off); return; }
   d.pose.h = approachAngle(d.pose.h, STRIP_ANGLE, 0.6 * DT);
   if (d.leg === 0) {
-    const hook = AIR.wires[(L?.wire ?? 3) - 1]!, wheels = hook - AIR.touchBefore, to = from + d.speed * DT; putAlong(d, to, off);
+    const hook = AIR.wires[(L?.wire ?? 3) - 1]!, wheels = hook - AIR.touchBefore, to = from + d.speed * DT; putAlong(d, to, pulled(off, to, STRIP.stop));
     d.pose.z = to >= wheels ? 0 : Math.max(0, d.pose.z * (1 - (d.speed * DT) / Math.max(d.speed * DT, wheels - from)));
     if (from < wheels && to >= wheels) {
       const hard = L?.hard ?? false; emit(s, 'touch', refOf(d), { x: d.pose.x, y: d.pose.y, mag: hard ? 2 : 1 });
@@ -209,8 +212,8 @@ export function stepRollout(s: SimState, d: Drone): void {
   }
   // Even braking that ends exactly at the stopping point.
   const room = STRIP.stop + AIR.rollout.recoil - from, a = (d.speed * d.speed) / (2 * Math.max(room, 0.5)), v = d.speed - a * DT;
-  if (room > 0.4 && v > 0.8) { putAlong(d, from + (d.speed + v) * 0.5 * DT, off); d.speed = v; return; }
-  putAlong(d, STRIP.stop + AIR.rollout.recoil, off); d.speed = 0; const hard = L?.hard ?? false; d.leg = 2; d.phaseT = 0; d.pose.h = wrapTau(STRIP_ANGLE);
+  if (room > 0.4 && v > 0.8) { const to = from + (d.speed + v) * 0.5 * DT; putAlong(d, to, pulled(off, to, STRIP.stop)); d.speed = v; return; }
+  putAlong(d, STRIP.stop + AIR.rollout.recoil, pulled(off, STRIP.stop, STRIP.stop)); d.speed = 0; const hard = L?.hard ?? false; d.leg = 2; d.phaseT = 0; d.pose.h = wrapTau(STRIP_ANGLE);
   const w = L?.wire ?? 3, side = Math.abs(off) > 1.2 ? `, ${off < 0 ? 'left' : 'right'} of centre` : '', why = L?.factors[0];
   emit(s, 'stopped', refOf(d), { x: d.pose.x, y: d.pose.y }); remember(s, d, `${['One', 'Two', 'Three', 'Four'][w - 1]} wire, ${Math.abs(off).toFixed(1)} m ${off < 0 ? 'left' : 'right'}${hard ? ', hard' : ''}`);
   call(s, d, hard ? 'warn' : 'good', hard ? `${d.tail} aboard, hard. Hull ${Math.round(d.hull * 100)} percent.${why ? ` ${why.text}.` : ''}` : `${d.tail} aboard, ${['one', 'two', 'three', 'four'][w - 1]} wire${side}.`, 'Deck');
@@ -218,7 +221,7 @@ export function stepRollout(s: SimState, d: Drone): void {
 /** The wire pulls it back a little, then the deck crew has it. */
 function settle(s: SimState, d: Drone): void {
   const R = AIR.rollout, off = d.landing?.offset ?? 0; d.phaseT += DT; const k = clamp(d.phaseT / R.recoilTime, 0, 1);
-  if (d.place.kind === 'strip') putAlong(d, STRIP.stop + R.recoil * (1 - k * k * (3 - 2 * k)), off);
+  if (d.place.kind === 'strip') putAlong(d, STRIP.stop + R.recoil * (1 - k * k * (3 - 2 * k)), pulled(off, STRIP.stop, STRIP.stop));
   if (d.phaseT < R.recoilTime + DT * 1.5) return;
   d.phase = 'none'; d.leg = 0; d.phaseT = 0; d.mission = null; d.cleared = false; d.approach = null; d.wear = Math.min(1, d.wear + 0.01);
   if (d.place.kind === 'strip') clearFromStrip(s, d);
@@ -227,5 +230,5 @@ function slide(s: SimState, d: Drone, from: number, off: number): void {
   const spin = roll(s.seed, 'flight', d.id, d.sorties * 1000 + 900) - 0.5; d.phaseT += DT; d.pose.z = 0;
   const room = AIR.wreckStop - from, v = d.speed - ((d.speed * d.speed) / (2 * Math.max(room, 0.5))) * DT, still = room < 0.4 || v < 0.8;
   if (still) { d.speed = 0; d.phase = 'none'; d.leg = 0; d.phaseT = 0; return; }
-  putAlong(d, from + (d.speed + v) * 0.5 * DT, off + spin * d.phaseT * 1.4); d.pose.h += spin * 1.5 * (d.speed / 40) * DT; d.speed = v;
+  const to = from + (d.speed + v) * 0.5 * DT; putAlong(d, to, pulled(off, to, AIR.wreckStop) + spin * d.phaseT * 1.4); d.pose.h += spin * 1.5 * (d.speed / 40) * DT; d.speed = v;
 }

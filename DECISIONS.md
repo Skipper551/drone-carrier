@@ -64,6 +64,21 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Without steering she holds her course. The rudder does not jam in a turn.
 - A single hit handled well takes about two minutes plus repairs, handled by the crew alone about five. To be judged in play before it is changed (`WORKING.hose` in `data/crew.ts`).
 
+## Standing rules
+
+- The highest rule in the book wins. The loser says by which rule and since when, and gets another turn. The player is above all rules.
+- A player's order keeps the rules off a drone until the order is carried out (20 seconds after reaching its station). A drone told to hold stays held until it is released.
+- A refused rule says why once and then tries less often. Rules that undo each other are named, and one stands down. All rules together stop at about 24 orders a minute.
+- More rules than the operations teams can follow makes every rule slower.
+- Power lines go back to their old value when the reason ends. Course and speed stay.
+- "Lowest battery" means least flying time left. "Time to spare" is a trigger of its own, because 25 percent is too late for an interceptor.
+- First watch never loads the starter book by itself: it would do the landings the coach teaches.
+- The rules for ship weapons are on hold together with step 5.
+
+## Late turns
+
+- A drone more than 6 metres off the line two seconds out is waved off. Below that it lands, with worse odds, and the wire pulls it 60 percent of the way back to the middle. Nobody stops with a wing over the edge.
+
 ## Bridge
 
 - The bridge is 8 m above the flight deck and the watch sits in a sunken pit. Any higher and the sill hides the landing strip.
