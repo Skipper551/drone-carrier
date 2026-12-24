@@ -55,9 +55,11 @@ function helm(g: G2, s: Readonly<SimState>): void {
   row(58, 'HEADING', deg3(S.heading), `> ${deg3(S.orderedHeading)}`); row(122, 'SPEED', String(kn(S.speed)).padStart(2, ' '), `> ${kn(S.orderedSpeed)} kn`); row(186, 'HEEL', `${Math.abs((S.roll * 180) / Math.PI).toFixed(1)}`, S.roll > 0.005 ? 'stbd' : S.roll < -0.005 ? 'port' : '');
   mono(g, 14); txt(g, 'STRIP', 486, 58, C.dim); txt(g, 'CATAPULTS', 486, 146, C.dim); const v = (y: number, d: { head: number; cross: number }): void => { mono(g, 17); txt(g, `head  ${String(kn(d.head)).padStart(3)}`, 486, y); txt(g, `cross ${String(Math.abs(kn(d.cross))).padStart(3)}${d.cross > 0.3 ? 'S' : d.cross < -0.3 ? 'P' : ' '}`, 486, y + 24, C.wind); }; v(82, S.wod.strip); v(170, S.wod.cat);
 }
+/** Ship's time. The hour itself moves with the simulation, so nothing is added to it. */
+export function clockText(hour: number): string { const t = Math.floor(hour * 3600 + 1e-3) % 86400, f = (n: number): string => String(Math.floor(n)).padStart(2, '0'); return `${f(t / 3600)}:${f((t / 60) % 60)}:${f(t % 60)}`; }
 function overhead(g: G2, s: Readonly<SimState>): void {
-  g.fillStyle = css(C.ground); g.fillRect(0, 0, 1024, 72); const t = Math.floor(s.env.hour * 3600 + s.time) % 86400, f = (n: number): string => String(Math.floor(n)).padStart(2, '0'), S = s.ship; const cell = (x: number, a: string, b: string, col: number = C.ink): void => { mono(g, 15); txt(g, a, x, 45, C.dim); const w = g.measureText(a).width; mono(g, 40, true); txt(g, b, x + w + 12, 52, col); };
-  cell(28, 'TIME', `${f(t / 3600)}:${f((t / 60) % 60)}:${f(t % 60)}`); cell(330, 'HDG', deg3(S.heading)); cell(488, 'KN', f(kn(S.speed))); const from = S.wod.from, side = Math.sin(from) >= 0 ? 'S' : 'P', a = Math.abs((Math.atan2(Math.sin(from), Math.cos(from)) * 180) / Math.PI); cell(610, 'WIND OVER DECK', `${f(kn(S.wod.speed))} ${side}${f(a / 10)}0`, C.wind);
+  g.fillStyle = css(C.ground); g.fillRect(0, 0, 1024, 72); const f = (n: number): string => String(Math.floor(n)).padStart(2, '0'), S = s.ship; const cell = (x: number, a: string, b: string, col: number = C.ink): void => { mono(g, 15); txt(g, a, x, 45, C.dim); const w = g.measureText(a).width; mono(g, 40, true); txt(g, b, x + w + 12, 52, col); };
+  cell(28, 'TIME', clockText(s.env.hour)); cell(330, 'HDG', deg3(S.heading)); cell(488, 'KN', f(kn(S.speed))); const from = S.wod.from, side = Math.sin(from) >= 0 ? 'S' : 'P', a = Math.abs((Math.atan2(Math.sin(from), Math.cos(from)) * 180) / Math.PI); cell(610, 'WIND OVER DECK', `${f(kn(S.wod.speed))} ${side}${f(a / 10)}0`, C.wind);
 }
 
 /** Desk positions in the room. `turn` is about the vertical: 0 faces starboard, towards the table. */

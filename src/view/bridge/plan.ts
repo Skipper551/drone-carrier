@@ -32,6 +32,12 @@ export const TABLE = { w: 2.4, d: 1.5, y: 0.88, rim: 0.085 };
 
 /** Where the eye is when looking up, and at the window. */
 export const EYE = { x: 0, y: 1.74, z: 1.12 };
+/**
+ * Where the officer of the deck walks to watch a landing: up behind the engineer, close to the aft
+ * pane. An approach comes in from slightly to starboard of dead aft, which from beside the table is
+ * behind the side wall. From here the pane holds the stern, the strip and the sky above it.
+ */
+export const STEP_EYE = { x: -3.9, y: 1.45, z: 0.25 };
 export const FOV = { table: 58, bridge: 56, window: 62 };
 /** At the glass: standing in the pit by the forward corner or the aft corner. */
 export const WINDOW_EYE = { bow: { x: 4.1, y: 1.02, z: -2.25 }, aft: { x: -4.3, y: 1.02, z: -1.7 }, port: { x: 0, y: 1.02, z: -2.35 } };

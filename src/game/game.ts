@@ -41,6 +41,9 @@ export class Game {
     this.ui = { ...this.ui, layer: 'deck', selection: [], hover: null, helmGhost: null, refusal: null };
   }
 
+  /** Raise the head to the bridge, walk to the glass, or come back to the table. For buttons; the keys are E, V and Escape. */
+  look(to: UiState['view']): void { this.ui.view = to; }
+
   /** Give an order as the player. Works while paused. */
   order(o: Order, at: Ref | null = null): OrderResult {
     const before = this.paused ? JSON.stringify(this.state) : null, logged = this.log.length;

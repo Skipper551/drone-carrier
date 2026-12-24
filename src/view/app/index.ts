@@ -68,8 +68,8 @@ export class App {
     requestAnimationFrame(this.tick); this.frames++; const now = performance.now() / 1000, dt = Math.min(now - this.last, 1); this.last = now; const g = this.game, f = this.frame, t0 = performance.now();
     g.update(dt); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
     if (g.ui.view !== this.view) this.changeView(g.ui.view);
-    this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha), f.dt);
-    this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled;
+    this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha, this.rig.eye), f.dt);
+    this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled; if (flat && !this.wasFlat) this.rehome(); this.wasFlat = flat;
     this.table.update(f); this.bridge.update(f); this.bridge.showRoom(!flat); this.audio.update(f);
     const k = flat ? this.rig.kickPx() : { x: 0, y: 0 }, css = k.x || k.y ? `translate(${k.x.toFixed(2)}px,${k.y.toFixed(2)}px)` : ''; if (this.stage.style.transform !== css) this.stage.style.transform = css;
     this.sheet.place(this.rig.camera, flat); const cur = flat ? this.table.cursor : this.handy ? 'pointer' : 'default'; if (this.stage.style.cursor !== cur) this.stage.style.cursor = cur; this.draw(f); this.frameMs = lerp(this.frameMs, performance.now() - t0, 0.1);
@@ -90,12 +90,26 @@ export class App {
 
   // ---------------------------------------------------------------- input
 
-  setView(v: ViewMode): void { this.game.ui.view = v; }
+  setView(v: ViewMode): void { this.game.look(v); }
+  /** The mouse may have moved a long way while the head was up. Tell the table where it is now, or that it is gone. */
+  private rehome(): void {
+    const m = this.mouse, over = m && !this.touch && document.elementFromPoint(m.clientX, m.clientY) === this.renderer.domElement, b = this.root.getBoundingClientRect();
+    this.table.pointer(over ? this.at('move', m, m.clientX - b.left, m.clientY - b.top) : this.at('leave', null, -1, -1), this.frame);
+  }
+  private mouse: PointerEvent | null = null; private touch = matchMedia('(pointer: coarse)').matches; private pads = document.createElement('div'); private wasFlat = true;
+  /** Buttons for fingers. Only a touch screen sees them, and only away from the table. */
+  private buildPads(): void {
+    this.pads.style.cssText = 'position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:none;gap:10px;justify-content:center;pointer-events:none';
+    const add = (id: string, f: () => void): HTMLButtonElement => { const b = document.createElement('button'); b.type = 'button'; b.dataset['look'] = id; b.style.cssText = 'pointer-events:auto;min-width:112px;min-height:48px;padding:0 18px;font:600 15px "B612",system-ui;color:#d5deda;background:rgba(18,27,31,.86);border:1px solid #5e6f73;border-radius:3px;touch-action:manipulation'; b.addEventListener('click', f); this.pads.append(b); return b; };
+    add('table', () => this.setView('table')).textContent = 'Table'; add('glass', () => this.setView(this.view === 'window' ? 'bridge' : 'window')); this.stage.append(this.pads);
+  }
+  private showPads(): void { const on = this.touch && this.view !== 'table' && !this.orbit; this.pads.style.display = on ? 'flex' : 'none'; (this.pads.lastElementChild as HTMLElement).textContent = this.view === 'window' ? 'Step back' : 'To the glass'; }
+  private touched(on: boolean): void { if (on === this.touch) return; this.touch = on; this.showPads(); }
   private changeView(v: ViewMode): void {
-    const was = this.view; this.view = v; this.rig.reduced = this.game.settings.reducedMotion; if (was === 'table') { this.rig.aim(aimNow(this.game, this.outside.now, 1)); this.table.pointer(this.at('cancel', null, 0, 0), this.frame); } this.rig.go(v);
+    const was = this.view; this.view = v; this.rig.reduced = this.game.settings.reducedMotion; if (was === 'table') { this.rig.aim(aimNow(this.game, this.outside.now, 1, this.rig.eye)); this.table.pointer(this.at('cancel', null, 0, 0), this.frame); this.table.pointer(this.at('leave', null, -1, -1), this.frame); } this.rig.go(v); this.showPads();
     // Away from the table its panels must not catch clicks: they are across the room.
     this.sheet.layer.inert = v !== 'table'; if (v !== 'table' && !this.noted) { this.noted = true; this.game.order({ type: 'note', what: 'lookUp' }); }
-    this.hint.textContent = v === 'bridge' ? 'E  table     V  window     A D W S  helm' : v === 'window' ? 'V  back from the glass     Esc  table' : ''; this.hint.style.opacity = v === 'table' ? '0' : '1'; clearTimeout(this.hintT); this.hintT = window.setTimeout(() => { this.hint.style.opacity = '0'; }, 4500);
+    this.hint.textContent = this.touch ? '' : v === 'bridge' ? 'E  table     V  window     A D W S  helm' : v === 'window' ? 'V  back from the glass     Esc  table' : ''; this.hint.style.opacity = v === 'table' || this.touch ? '0' : '1'; clearTimeout(this.hintT); this.hintT = window.setTimeout(() => { this.hint.style.opacity = '0'; }, 4500);
   }
   private hintT = 0; private handy = false;
   private at(kind: SheetPointer['kind'], e: PointerEvent | WheelEvent | MouseEvent | null, x: number, y: number): SheetPointer {
@@ -109,7 +123,8 @@ export class App {
       if (kind !== 'down' && kind !== 'up' && kind !== 'move') return; this.ndc.set((x / this.W) * 2 - 1, 1 - (y / this.H) * 2); this.ray.setFromCamera(this.ndc, this.rig.camera);
       if (this.bridge.pointer(this.ray, kind, this.frame)) return; const glass = this.view === 'bridge' && this.rig.lookUp > 0.9 && this.sheet.at(x, y, this.rig.camera, false) !== null; if (kind === 'move') this.handy = glass || this.bridge.hot(this.ray); if (kind === 'down' && glass) this.setView('table');
     };
-    addEventListener('pointermove', (e) => { const [x, y] = box(e); if (e.pointerType !== 'touch') this.rig.cursor(clamp((x / this.W) * 2 - 1, -1, 1), clamp((y / this.H) * 2 - 1, -1, 1)); });
+    this.buildPads(); addEventListener('pointerdown', (e) => this.touched(e.pointerType === 'touch'), { capture: true });
+    addEventListener('pointermove', (e) => { const [x, y] = box(e); if (e.pointerType !== 'touch') { this.mouse = e; this.touched(false); } if (e.pointerType !== 'touch') this.rig.cursor(clamp((x / this.W) * 2 - 1, -1, 1), clamp((y / this.H) * 2 - 1, -1, 1)); });
     c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } c.focus({ preventScroll: true }); if (e.pointerType === 'touch' && this.view !== 'table') this.touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY }; send('down', e); });
     c.addEventListener('pointermove', (e) => { const t = this.touchLook; if (t && t.id === e.pointerId) { this.rig.drag.yaw -= ((e.clientX - t.x) / this.W) * 1.6; this.rig.drag.pitch += ((e.clientY - t.y) / this.H) * 0.9; t.x = e.clientX; t.y = e.clientY; } send('move', e); });
     c.addEventListener('pointerup', (e) => { this.touchLook = null; send('up', e); }); c.addEventListener('pointercancel', (e) => { this.touchLook = null; send('cancel', e); }); c.addEventListener('pointerleave', (e) => send('leave', e));

@@ -10,6 +10,7 @@ import { Fleet } from '../models/fleet.ts';
 import { surfaceMaterial } from '../models/surface.ts';
 import { isAir, vesselGeometry } from '../models/vessels.ts';
 import type { Atmos } from './atmos.ts';
+import { LandingLight } from './landinglight.ts';
 import { Puffs } from './puffs.ts';
 import type { ShipModel } from './shipmodel.ts';
 
@@ -20,13 +21,13 @@ export const wireAt = (n: number): number => AIR.wires[n - 1] ?? STRIP.touchdown
 
 /** Airframes, tow robots, wires, shuttles, steam and other traffic: everything that moves, straight from the state. */
 export class Life {
-  readonly deck = new THREE.Group(); readonly world = new THREE.Group(); readonly puffs = new Puffs();
+  readonly deck = new THREE.Group(); readonly world = new THREE.Group(); readonly puffs = new Puffs(); readonly beam = new LandingLight();
   private aboard = new Fleet(24); private air = new Fleet(24); private bots: THREE.InstancedMesh; private wires: THREE.Mesh; private wirePos: THREE.BufferAttribute; private twang: { n: number; t: number } | null = null; private shuttle = [CATS.C1.from.x, CATS.C2.from.x];
   private traffic = new Map<number, THREE.Mesh>(); private trafficMat = surfaceMaterial({ wear: 0.3, scale: 0.05 }); private seen = -1; private bank = new Map<number, number>();
-  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private light = new THREE.Color(); private owed = 0;
+  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private scale = new THREE.Vector3(); private nose = new THREE.Vector3(); private haze = 0; private light = new THREE.Color(); private owed = 0;
 
   constructor(readonly model: ShipModel) {
-    this.aboard.prepare(); this.air.prepare(); this.deck.add(this.aboard.group, this.puffs.mesh); this.world.add(this.air.group); this.bots = new THREE.InstancedMesh(towRobot(), model.metal, 8); this.bots.castShadow = true; this.bots.frustumCulled = false; this.deck.add(this.bots);
+    this.aboard.prepare(); this.air.prepare(); this.deck.add(this.aboard.group, this.puffs.mesh); this.world.add(this.air.group, this.beam.points); this.bots = new THREE.InstancedMesh(towRobot(), model.metal, 8); this.bots.castShadow = true; this.bots.frustumCulled = false; this.deck.add(this.bots);
     const g = new THREE.BufferGeometry(), idx: number[] = []; this.wirePos = new THREE.BufferAttribute(new Float32Array(NW * (SEG + 1) * 2 * 3), 3); for (let w = 0; w < NW; w++) for (let i = 0; i < SEG; i++) { const a = (w * (SEG + 1) + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setAttribute('position', this.wirePos); g.setIndex(idx);
     this.wires = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x17191a, side: THREE.DoubleSide })); this.wires.frustumCulled = false; this.deck.add(this.wires);
   }
@@ -43,9 +44,14 @@ export class Life {
     const climb = d.speed > 5 && d.type !== 'lifter' ? Math.atan((d.pose.z - d.pose.pz) / DT / d.speed) : -Math.min(0.2, d.speed * 0.003); worldPoint(ship, p.x, p.y, p.z, this.v);
     // The simulation flies to a level deck. Close in, ride with the real one so wheels meet steel.
     const far = Math.hypot(this.v.x, this.v.z), k = near ? 1 - smooth01((far - 90) / 200) : 0; if (k > 0) { const l = Math.cos(Math.PI / 2 - ship.heading), n = Math.sin(Math.PI / 2 - ship.heading), sx = l * this.v.x - n * this.v.z, sz = n * this.v.x + l * this.v.z, y = shipM.elements[1]! * sx + shipM.elements[9]! * sz + ship.heave; this.v.y += y * k; }
-    this.e.set(bank, Math.PI / 2 - p.h, climb + (d.phase === 'final' ? 0.07 : 0)); this.m.compose(this.v, this.q.setFromEuler(this.e), this.one); this.air.add(d.type, item);
+    // Far out on final it is drawn up to twice its size, as an eye that is watching for it would see it.
+    const big = d.phase === 'final' ? 1 + smooth01((far - 150) / 750) : 1; this.e.set(bank, Math.PI / 2 - p.h, climb + (d.phase === 'final' ? 0.07 : 0)); this.m.compose(this.v, this.q.setFromEuler(this.e), this.scale.setScalar(big)); this.air.add(d.type, item);
+    // Lit from the ball until it is down, steady, and shining at the ship.
+    if (d.phase === 'final') this.beam.add(this.nose.set(5.4, 1.2, 0).applyMatrix4(this.m), smooth01(d.phaseT / 0.5) * this.clear(far));
   }
 
+  /** Share of the lamp that gets through the haze: a landing light beats fog better than an airframe does. */
+  private clear(far: number): number { return Math.exp(-far * this.haze * 0.45); }
   private cables(s: Readonly<SimState>, a: number, dt: number): void {
     const lander = s.drones.find((d) => d.phase === 'rollout' && d.landing && d.landing.wire > 0) ?? null, held = lander && lander.leg >= 1 && lander.leg < 2 ? lander : null; let tail: [number, number] | null = null; if (held) { const p = poseNow(held.pose, a, this.p); tail = [p.x - Math.cos(p.h) * 3.4, p.y - Math.sin(p.h) * 3.4]; this.twang = { n: held.landing!.wire, t: 0 }; } else if (this.twang) { this.twang.t += dt; if (this.twang.t > 2.2) this.twang = null; }
     const P = this.wirePos, r = 0.035; for (let w = 0; w < NW; w++) for (let i = 0; i <= SEG; i++) {
@@ -70,7 +76,7 @@ export class Life {
   }
 
   update(f: Frame, a: number, ship: ShipNow, shipM: THREE.Matrix4, A: Atmos): void {
-    const s = f.game.state, dt = f.game.paused ? 0 : f.dt, wet = Math.min(1, s.env.rain * 1.6); this.aboard.begin(); this.air.begin(); for (const d of s.drones) this.drone(s, d, a, ship, shipM, s.time, dt); this.aboard.end(wet); this.air.end(0);
+    const s = f.game.state, dt = f.game.paused ? 0 : f.dt, wet = Math.min(1, s.env.rain * 1.6); this.haze = A.fogDensity; this.aboard.begin(); this.air.begin(); this.beam.begin(); for (const d of s.drones) this.drone(s, d, a, ship, shipM, s.time, dt); this.aboard.end(wet); this.air.end(0); this.beam.end();
     let n = 0; for (const b of s.deck.bots) { if (b.level !== 0) continue; const p = poseNow(b.pose, a, this.p); this.m.compose(this.v.set(p.x, 0, p.y), this.q.setFromEuler(this.e.set(0, -p.h, 0)), this.one); this.bots.setMatrixAt(n++, this.m); } this.bots.count = n; this.bots.instanceMatrix.needsUpdate = true;
     s.deck.cats.forEach((c, i) => { const k = CATS[c.id], d = s.drones.find((x) => x.phase === 'launch' && x.frame === 'ship' && Math.abs(x.pose.y - k.from.y) < 1 && x.leg === 1); if (d) this.shuttle[i] = Math.min(k.to.x, poseNow(d.pose, a, this.p).x + 2.6); else if (c.phase !== 'firing') this.shuttle[i] = Math.max(k.from.x + 2.6, this.shuttle[i]! - 11 * dt); this.model.shuttles.setMatrixAt(i, this.m.makeTranslation(this.shuttle[i]!, 0, k.from.y)); }); this.model.shuttles.instanceMatrix.needsUpdate = true;
     this.cables(s, a, dt); this.smoke(s, dt); this.others(s, a, ship, s.time); const sun = A.sunPower * 0.12; this.light.copy(A.horizon).multiplyScalar(1.25); this.light.r += A.sunColor.r * sun; this.light.g += A.sunColor.g * sun; this.light.b += A.sunColor.b * sun;
