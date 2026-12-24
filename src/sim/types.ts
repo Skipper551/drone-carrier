@@ -313,7 +313,16 @@ export interface CompState {
   breach: number;
   /** Health of the system housed here. */
   health: number;
+  /** Flooded on purpose: a magazine with its valves open. */
   flooding: boolean;
+  /** Breathable air left, 1 is fresh. Fire and people use it up, a sealed room gets no new air. */
+  air: number;
+  /** Lowest health so far. What has burnt out can be patched up again, never made new. */
+  worst: number;
+  /** Where it was hit and burns, ship frame. */
+  seat: Vec2;
+  /** Report that began the present trouble here, for the chain of causes. */
+  because: number | null;
 }
 
 export interface DoorState { id: string; state: 'open' | 'shut' | 'sealed'; cause: OrderSource | null }
@@ -331,9 +340,17 @@ export type CrewTask =
   | { kind: 'clear'; drone: number }
   | { kind: 'reload'; mount: string }
   | { kind: 'treat'; comp: string }
-  | { kind: 'man'; comp: string };
+  | { kind: 'man'; comp: string }
+  /** Drop everything and get out to somewhere safe. */
+  | { kind: 'abandon' };
 
-export interface CrewMember { name: string; state: 'fit' | 'hurt' | 'dead'; hurtAt: number | null }
+export interface CrewMember {
+  name: string; state: 'fit' | 'hurt' | 'dead'; hurtAt: number | null;
+  /** Seconds a wounded one lives without help. Null when fit or dead. */
+  left: number | null;
+  /** Where the wounded are: with their team, in a bed, or carried by the team with this id. */
+  care: 'team' | 'bed' | number;
+}
 
 export interface Team {
   id: number; kind: TeamKind; callsign: string;
@@ -346,7 +363,24 @@ export interface Team {
   route: string[];
   task: CrewTask; taskSource: OrderSource;
   progress: number;
+  /** No way from here to the open deck. */
   trapped: boolean;
+  /** Seconds left at a ladder or a shut door before walking on. */
+  pause: number;
+}
+
+/** What the whole ship suffers: ballast, pumps, and the last seconds of a ship that is lost. */
+export interface DamageState {
+  /** Counter-flooding tanks along each side, 0..1, and which one is being filled. */
+  ballast: { port: number; starboard: number; fill: 'port' | 'starboard' | 'none' };
+  /** Share of full pumping power there is now. */
+  pumps: number;
+  /** Share of the space below the waterline that is under water. */
+  sunk: number;
+  /** Hits taken, also the counter behind their dice. */
+  hits: number;
+  /** The ship is lost and this is how it ends. */
+  doom: { at: number; title: string; because: number | null } | null;
 }
 
 // ---------------------------------------------------------------- weapons
@@ -488,6 +522,9 @@ export interface SimState {
   deck: DeckState;
   drones: Drone[];
   comps: CompState[]; doors: DoorState[]; teams: Team[];
+  damage: DamageState;
+  /** Teams find their own work. Off: they do only what they are told. */
+  crewAuto: boolean;
   mounts: MountState[];
   magazines: { id: 'magFwd' | 'magAft'; stores: Record<string, number>; flooding: number; danger: number }[];
   projectiles: Projectile[]; clouds: Cloud[]; buoys: Buoy[];
@@ -543,6 +580,11 @@ export type Order =
   | { type: 'team'; team: number; task: CrewTask }
   | { type: 'door'; door: string; state: 'open' | 'shut' | 'sealed' }
   | { type: 'floodMag'; magazine: 'magFwd' | 'magAft'; on: boolean }
+  /** Let the sea into the tanks on one side to bring the ship upright, or pump them out. */
+  | { type: 'counterFlood'; side: 'port' | 'starboard' | 'none' }
+  /** Give a team back to its own judgement, or all of them. */
+  | { type: 'teamAuto'; team: number }
+  | { type: 'crewAuto'; on: boolean }
   // Weapons
   | { type: 'fireMode'; mount: MountId; mode: FireMode }
   | { type: 'target'; mount: MountId; contact: number; on: boolean }

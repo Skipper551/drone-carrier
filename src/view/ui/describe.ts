@@ -47,7 +47,7 @@ export function taskText(s: SimState, t: CrewTask): string {
   switch (t.kind) {
     case 'standby': return 'Standing by'; case 'rest': return 'Resting'; case 'handle': return t.level ? 'Hangar crew' : 'Flight deck crew';
     case 'service': return `Working on ${findDrone(s, t.drone)?.tail ?? 'an airframe'}`; case 'clear': return `Clearing ${findDrone(s, t.drone)?.tail ?? 'wreckage'}`; case 'reload': return `Reloading ${mountDef(t.mount).name.toLowerCase()}`;
-    case 'firefight': return `Fire in ${compDef(t.comp).name.toLowerCase()}`; case 'patch': return `Patching ${compDef(t.comp).name.toLowerCase()}`; case 'fix': return `Repairing ${compDef(t.comp).name.toLowerCase()}`; case 'treat': return `Treating in ${compDef(t.comp).name.toLowerCase()}`; case 'man': return `Manning ${compDef(t.comp).name.toLowerCase()}`;
+    case 'firefight': return `Fire in ${compDef(t.comp).name.toLowerCase()}`; case 'patch': return `Patching ${compDef(t.comp).name.toLowerCase()}`; case 'fix': return `Repairing ${compDef(t.comp).name.toLowerCase()}`; case 'treat': return `Treating in ${compDef(t.comp).name.toLowerCase()}`; case 'man': return `Manning ${compDef(t.comp).name.toLowerCase()}`; case 'abandon': return 'Getting out';
   }
 }
 export const fit = (t: Team): number => t.members.filter((m) => m.state === 'fit').length;

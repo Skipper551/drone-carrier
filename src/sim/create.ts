@@ -4,11 +4,12 @@ import type { AirgroupEntry, ScenarioDef } from './data/scenario.ts';
 import { DEG, KN } from './core/math.ts';
 import { seedStreams } from './core/rng.ts';
 import { pose, spotDef } from './core/state.ts';
+import { makeTeams } from './systems/crew/people.ts';
 import { allocate } from './systems/power/api.ts';
 import { steadyWind } from './systems/ship/api.ts';
 import type { BusId, Drone, LiftId, SimState } from './types.ts';
 
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 
 export function makeDrone(id: number, e: AirgroupEntry): Drone {
   const a = AIRFRAMES[e.type], load = a.loadouts.find((l) => l.id === e.loadout) ?? a.loadouts[0]!;
@@ -64,8 +65,9 @@ export function createState(def: ScenarioDef, seed: number): SimState {
       strip: { health: 1, claim: null, foul: [], touchedAt: -1000, closed: null },
       bots: [],
     },
-    drones: [], comps: COMPS.map((c) => ({ id: c.id, fire: 0, smoke: 0, water: 0, heat: 0, breach: 0, health: 1, flooding: false })),
-    doors: DOORS.map((d) => ({ id: d.id, state: 'open', cause: null })), teams: [],
+    drones: [], comps: COMPS.map((c) => ({ id: c.id, fire: 0, smoke: 0, water: 0, heat: 0, breach: 0, health: 1, flooding: false, air: 1, worst: 1, seat: { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }, because: null })),
+    doors: DOORS.map((d) => ({ id: d.id, state: 'open', cause: null })), teams: makeTeams(seed),
+    damage: { ballast: { port: 0, starboard: 0, fill: 'none' }, pumps: 1, sunk: 0, hits: 0, doom: null }, crewAuto: true,
     mounts: MOUNTS.map((m) => ({ id: m.id, kind: m.kind, mode: 'hold', health: 1, ready: 0, reload: 0, heat: 0, aim: m.arc, paim: m.arc, elev: 0, targets: [], burst: null, request: null, firing: false, reloadTeam: null, why: null, cause: null })),
     magazines: [{ id: 'magFwd', stores: {}, flooding: 0, danger: 0 }, { id: 'magAft', stores: {}, flooding: 0, danger: 0 }],
     projectiles: [], clouds: [], buoys: [], actors: [], contacts: [], contactTruth: {}, taskings: [],
