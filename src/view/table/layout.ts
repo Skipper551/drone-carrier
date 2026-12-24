@@ -1,4 +1,5 @@
 import type { Level, Vec2 } from '../../sim/index.ts';
+import { DECK } from '../../sim/data/layout.ts';
 import type { LayerId } from '../../game/game.ts';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -20,7 +21,7 @@ export interface Layout {
 export interface LevelView { x: number; y: number; s: number; lum: number; a: number }
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
-const LEN = 168, DECK_H = 54, HANGAR_TOP = 22, HANGAR_H = 48, ENG_TOP = 22, ENG_H = 44, GAP = 24, PAD = 12;
+const LEN = DECK.x1 - DECK.x0, DECK_H = 54, HANGAR_TOP = 22, HANGAR_H = 48, ENG_TOP = 22, ENG_H = 44, GAP = 24, PAD = 12;
 
 export function computeLayout(W: number, H: number): Layout {
   const compact = W < 900 || H < 500, portrait = H > W;
@@ -84,4 +85,4 @@ export function insetRect(L: Layout): Rect { const v = levelViews(L, 'sea'), w =
 
 export const toSheet = (v: LevelView, x: number, y: number): Vec2 => ({ x: v.x + x * v.s, y: v.y + y * v.s });
 export const toShip = (v: LevelView, px: number, py: number): Vec2 => ({ x: (px - v.x) / v.s, y: (py - v.y) / v.s });
-export const LEVEL_BOX: Record<Level, { x0: number; y0: number; x1: number; y1: number }> = { 0: { x0: -84, y0: -27, x1: 84, y1: 27 }, 1: { x0: -84, y0: -22, x1: 84, y1: 26 }, 2: { x0: -84, y0: -22, x1: 84, y1: 22 } };
+export const LEVEL_BOX: Record<Level, { x0: number; y0: number; x1: number; y1: number }> = { 0: { x0: DECK.x0, y0: -27, x1: DECK.x1, y1: 27 }, 1: { x0: DECK.x0, y0: -22, x1: DECK.x1, y1: 26 }, 2: { x0: DECK.x0, y0: -22, x1: DECK.x1, y1: 22 } };

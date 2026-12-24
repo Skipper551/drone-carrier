@@ -2,7 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { hashState, q, step } from '../src/sim/index.ts';
 import { clearFromStrip, claimStrip, launchLane, reserveRecovery, setPlace, towThrough } from '../src/sim/systems/deck/api.ts';
 import { KN } from '../src/sim/core/math.ts';
+import { LIFTS, SPOTS } from '../src/sim/data/layout.ts';
 import { at, deck, idle, moveFor, must, on, order, putOnStrip, refused, run, spotOf } from './deck-kit.ts';
+
+/** Everything that can hold an airframe between flights: parks, bays and heavy bays. */
+const EVERY_SPOT = SPOTS.filter((s) => s.kind === 'park' || s.kind === 'bay' || s.kind === 'heavy').map((s) => s.id);
 
 const lift = (s: ReturnType<typeof deck>, id: 'L1' | 'L2') => s.deck.lifts.find((l) => l.id === id)!;
 
@@ -86,10 +90,10 @@ describe('review, reservation rules', () => {
   test('2. with no way off the lift it turns back after 20 seconds and frees the lift', () => {
     const s = deck('H9', 'P1'), d = on(s, 'H9'), p = on(s, 'P1'); must(s, { type: 'move', drone: d.id, to: 'S1', via: 'L1' }); run(s, 60, () => moveFor(s, d)?.phase === 'liftRide');
     // Somebody is dropped right in front of the platform.
-    setPlace(s, p, { kind: 'loose' }); Object.assign(p.pose, { x: 50, y: 19, px: 50, py: 19 }); s.deck.rev++; run(s, 150, () => idle(s));
+    setPlace(s, p, { kind: 'loose' }); const x = LIFTS.L1.x + 14, y = LIFTS.L1.y - 0.6; Object.assign(p.pose, { x, y, px: x, py: y }); s.deck.rev++; run(s, 150, () => idle(s));
     expect(spotOf(d)).toBe('H9'); expect(lift(s, 'L1').claim).toBeNull();
   });
-  test('2. lift platforms are solid to through traffic', () => { const s = deck('A5'); const p = q.previewMove(s, on(s, 'A5').id, 'J1'); for (const v of p.legs[0]!.path) expect(Math.abs(v.x + 12) < 9 && Math.abs(v.y - 17) < 9).toBe(false); });
+  test('2. lift platforms are solid to through traffic', () => { const s = deck('A5'); const p = q.previewMove(s, on(s, 'A5').id, 'J1'); for (const v of p.legs[0]!.path) expect(Math.abs(v.x - LIFTS.L2.x) < 9 && Math.abs(v.y - LIFTS.L2.y) < 9).toBe(false); });
   test('2. an idle lift goes ahead to the next trip in the queue', () => {
     const s = deck('H8', 'H2', 'H10'); must(s, { type: 'move', drone: on(s, 'H2').id, to: 'H3' }); must(s, { type: 'move', drone: on(s, 'H10').id, to: 'H7' }); run(s, 1); must(s, { type: 'move', drone: on(s, 'H8').id, to: 'C2' });
     expect(moveFor(s, on(s, 'H8'))!.phase).toBe('waiting'); run(s, 11); expect(lift(s, 'L1').pos).toBe(1); expect(lift(s, 'L1').claim).toBeNull();
@@ -103,7 +107,7 @@ describe('review, reservation rules', () => {
     must(s, { type: 'move', drone: o.id, to: 'A4' }); expect(moveFor(s, o)!.why?.code).toBe('taken'); clearFromStrip(s, d); run(s, 90, () => !moveFor(s, d)); expect(spotOf(d)).toBe('A4');
   });
   test('3. with nowhere to go at all a landing is refused with a reason', () => {
-    const s = deck(...['A1', 'A2', 'A3', 'A4', 'A5', 'S1', 'S2', 'S3', 'P1', 'P2', 'J1', 'J2', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8', 'H9', 'H10', 'H11', 'HV1', 'HV2'], 'C2'), d = on(s, 'C2');
+    const s = deck(...EVERY_SPOT, 'C2'), d = on(s, 'C2');
     d.place = { kind: 'air' }; d.phase = 'marshal'; const h = hashState(s), r = reserveRecovery(s, d); expect('code' in r && r.code).toBe('noRecovery'); expect(hashState(s)).toBe(h);
   });
   test('4. two airframes swap spots through a free one', () => {
@@ -115,7 +119,7 @@ describe('review, reservation rules', () => {
     run(s, 600, () => idle(s)); expect([spotOf(a!), spotOf(b!), spotOf(c!)]).toEqual(['H5', 'S1', 'A4']);
   });
   test('4. a swap with no spare spot is refused at once', () => {
-    const s = deck(...['A1', 'A2', 'A3', 'A4', 'A5', 'S1', 'S2', 'S3', 'P1', 'P2', 'J1', 'J2', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8', 'H9', 'H10', 'H11', 'HV1', 'HV2']);
+    const s = deck(...EVERY_SPOT);
     must(s, { type: 'move', drone: on(s, 'A4').id, to: 'A5' }); expect(refused(s, { type: 'move', drone: on(s, 'A5').id, to: 'A4' })).toBe('noSwapRoom');
   });
   test('5. a lifter is not starved by a stream of small tows', () => {

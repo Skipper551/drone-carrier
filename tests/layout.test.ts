@@ -3,7 +3,10 @@ import { convexOverlap, distPointPoly, placePoly, pointInPoly, polyRadius } from
 import { compAt, spotDef } from '../src/sim/core/state.ts';
 import { AIRFRAMES } from '../src/sim/data/airframes.ts';
 import { TOW } from '../src/sim/data/deck.ts';
-import { BOT_HOMES, BULKHEADS, DOORS, LIFTS, SPOTS, STRIP, type SpotDef } from '../src/sim/data/layout.ts';
+import { ROOM } from '../src/view/bridge/plan.ts';
+import { AIR } from '../src/sim/data/flight.ts';
+import { BOT_HOMES, BULKHEADS, CATS, COMPS, DECK, DOORS, HANGAR, HULL_LINES, ISLAND, LIFTS, MOUNTS, SPOTS, STRIP, type SpotDef } from '../src/sim/data/layout.ts';
+import { STRIP_LENGTH } from '../src/sim/systems/ship/api.ts';
 import { DECK_POLY, HANGAR_POLY, ISLAND_POLY, liftPoly, nearestEdge } from '../src/sim/systems/deck/grid.ts';
 import { lanePoly } from '../src/sim/systems/deck/obstacles.ts';
 import { q, type DroneTypeId, type LiftId } from '../src/sim/index.ts';
@@ -127,5 +130,35 @@ describe('everything can be reached', () => {
     const s = deck(...DECK_SPOTS.map((x) => at(x, x === 'PAD' ? 'lifter' : WIDEST)), at('H1', 'scout'));
     const d = on(s, 'H1'); putOnStrip(s, d.id); const p = q.previewMove(s, d.id, 'H1', 'L2');
     expect(p.why).toBeNull(); expect(p.via).toBe('L2'); expect(p.legs[0]!.length).toBeLessThan(45);
+  });
+});
+
+describe('the ship is 220 metres long, and everything aboard knows it', () => {
+  test('length, beam and proportions', () => {
+    const xs = DECK.outline.map((p) => p[0]), ys = DECK.outline.map((p) => p[1]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBe(220); expect(Math.max(...ys) - Math.min(...ys)).toBe(54); expect([DECK.x0, DECK.x1, DECK.y0, DECK.y1]).toEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]);
+    for (const l of [1, 2] as const) for (const [x, y] of HULL_LINES[l]) { expect(x).toBeGreaterThanOrEqual(DECK.x0); expect(x).toBeLessThanOrEqual(DECK.x1); expect(Math.abs(y)).toBeLessThanOrEqual(DECK.y1); }
+  });
+  test('the length went into strip, catapults, hangar and spacing', () => {
+    expect(STRIP_LENGTH).toBeGreaterThan(140); for (const c of ['C1', 'C2'] as const) expect(CATS[c].to.x - CATS[c].from.x).toBeGreaterThanOrEqual(65);
+    expect(HANGAR.x1 - HANGAR.x0).toBeGreaterThanOrEqual(150); for (const [a, b] of [['A1', 'A2'], ['A4', 'A5'], ['S1', 'S2'], ['P1', 'P2'], ['H1', 'H2'], ['H5', 'H6']]) expect(spotDef(b!).x - spotDef(a!).x, `${a} to ${b}`).toBeGreaterThanOrEqual(14);
+  });
+  test('compartments on each level fill the hull without gaps or overlaps fore and aft', () => {
+    const deckRow = COMPS.filter((c) => c.level === 0).sort((a, b) => a.x0 - b.x0); expect(deckRow[0]!.x0).toBe(DECK.x0); expect(deckRow[deckRow.length - 1]!.x1).toBe(DECK.x1); for (let i = 1; i < deckRow.length; i++) expect(deckRow[i]!.x0).toBe(deckRow[i - 1]!.x1);
+    const hangar = COMPS.filter((c) => c.system === 'hangar').sort((a, b) => a.x0 - b.x0); expect([hangar[0]!.x0, hangar[2]!.x1]).toEqual([HANGAR.x0, HANGAR.x1]); expect(BULKHEADS.map((b) => b.x)).toEqual([hangar[0]!.x1, hangar[1]!.x1]);
+    for (const a of COMPS) for (const b of COMPS) if (a.id < b.id && a.level === b.level) expect(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.01 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.01, `${a.id} over ${b.id}`).toBe(false);
+  });
+  test('every door is on the wall between the two rooms it joins', () => {
+    const room = (id: string) => COMPS.find((c) => c.id === id)!, touches = (c: (typeof COMPS)[number], x: number, y: number) => x >= c.x0 - 0.01 && x <= c.x1 + 0.01 && y >= c.y0 - 0.01 && y <= c.y1 + 0.01;
+    for (const d of DOORS) for (const id of [d.a, d.b]) expect(touches(room(id), d.x, d.y), `${d.id} at ${id}`).toBe(true);
+  });
+  test('mounts and lift spots sit where the ship has them', () => {
+    for (const m of MOUNTS) { expect(m.x, m.id).toBeGreaterThanOrEqual(DECK.x0); expect(m.x, m.id).toBeLessThanOrEqual(DECK.x1); }
+    for (const l of LIFT_IDS) expect([spotDef(l).x, spotDef(l).y]).toEqual([LIFTS[l].x, LIFTS[l].y]);
+  });
+  test('the bridge room stands in the middle of the island', () => { expect(ROOM.at.x).toBe((ISLAND.x0 + ISLAND.x1) / 2); expect(ROOM.at.z).toBeGreaterThan(ISLAND.y0); expect(ROOM.at.z).toBeLessThan(ISLAND.y1); });
+  test('flight numbers follow the paint: third wire on touchdown, pad under the lifter, a wreck short of the end', () => {
+    expect(AIR.wires).toHaveLength(4); expect(AIR.wires[2]).toBe(STRIP.touchdown); expect(AIR.wires[0]!).toBeGreaterThan(AIR.touchBefore); expect([AIR.pad.x, AIR.pad.y]).toEqual([spotDef('PAD').x, spotDef('PAD').y]);
+    expect(AIR.wreckStop).toBeGreaterThan(AIR.wires[3]!); expect(AIR.wreckStop).toBeLessThan(STRIP.stop); expect(STRIP.stop + AIR.rollout.recoil).toBeLessThan(STRIP_LENGTH);
   });
 });

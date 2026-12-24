@@ -3,6 +3,7 @@ import { computeLayout, levelViews, toSheet, toShip, type Rect } from '../src/vi
 import { triangulate } from '../src/view/table/batch.ts';
 import { DRAWINGS } from '../src/view/table/silhouettes.ts';
 import { AIRFRAMES } from '../src/sim/data/airframes.ts';
+import { DECK } from '../src/sim/data/layout.ts';
 
 const SIZES = [[1440, 900], [1440, 789], [1920, 1080], [1280, 720], [1108, 692], [2560, 1440]] as const;
 const apart = (a: Rect, b: Rect): boolean => a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5;
@@ -15,10 +16,10 @@ describe('table layout', () => {
     }
     const list = Object.entries(zones); for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) expect(apart(list[i]![1], list[j]![1]), `${list[i]![0]} over ${list[j]![0]}`).toBe(true);
     // Both decks lie inside the main zone.
-    const deck = toSheet(L.decks[0], -84, -27), bow = toSheet(L.decks[1], 84, 26); expect(deck.x).toBeGreaterThanOrEqual(L.main.x - 1); expect(deck.y).toBeGreaterThanOrEqual(L.main.y - 1); expect(bow.x).toBeLessThanOrEqual(L.main.x + L.main.w + 1); expect(bow.y).toBeLessThanOrEqual(L.main.y + L.main.h + 1);
+    const deck = toSheet(L.decks[0], DECK.x0, DECK.y0), bow = toSheet(L.decks[1], DECK.x1, 26); expect(deck.x).toBeGreaterThanOrEqual(L.main.x - 1); expect(deck.y).toBeGreaterThanOrEqual(L.main.y - 1); expect(bow.x).toBeLessThanOrEqual(L.main.x + L.main.w + 1); expect(bow.y).toBeLessThanOrEqual(L.main.y + L.main.h + 1);
   });
   test('matches the sizes in the interface specification at 1440 x 900', () => {
-    const L = computeLayout(1440, 900); expect(L.s).toBeCloseTo(5.76, 2); expect(L.stack.w).toBeCloseTo(108, 0); expect(L.right.w).toBeCloseTo(316, 0); expect(L.dock.y).toBeCloseTo(676, 0); expect(L.dock.h).toBeCloseTo(212, 0);
+    const L = computeLayout(1440, 900); expect(L.s).toBeCloseTo(4.4, 2); expect(L.stack.w).toBeCloseTo(108, 0); expect(L.right.w).toBeCloseTo(316, 0); expect(L.dock.y).toBeCloseTo(536.8, 1); expect(L.dock.h).toBeCloseTo(351.2, 1);
   });
   test('the chart inset is there on every laptop size we support', () => { for (const [W, H] of [[1440, 900], [1440, 789], [1920, 1080]] as const) expect(computeLayout(W, H).sea.w).toBeGreaterThan(170); });
   test('sheet and ship coordinates round-trip on every layer', () => {

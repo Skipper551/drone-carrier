@@ -1,5 +1,6 @@
 import type { Drone, LiftId, Move, Vec2 } from '../../../sim/index.ts';
 import { findDrone, q, spotDef } from '../../../sim/index.ts';
+import { AIR } from '../../../sim/data/flight.ts';
 import { CATS, LIFTS, STRIP } from '../../../sim/data/layout.ts';
 import type { HoloBatch } from '../batch.ts';
 import { causeFlag, clamp, fromShip, halfLen, halfSpan, lerp, lerpPose, onStrip, ready, shipHeading, STRIP_ANGLE, STRIP_N, STRIP_U, type Ctx } from '../ctx.ts';
@@ -159,7 +160,7 @@ export function clock(b: HoloBatch, x: number, y: number, now: number, col: numb
 /** The arresting wire while it is holding somebody. */
 export function wire(c: Ctx): void {
   const d = c.s.drones.find((x) => x.phase === 'rollout' && x.landing && x.landing.wire > 0); if (!d) return; const p = c.act.placed.get(d.id)?.[0]; if (!p || c.V[0].s < 2) return;
-  const a = STRIP.touchdown - 7 + (d.landing!.wire - 1) * 5, l = onStrip(a, -STRIP.width / 2), r = onStrip(a, STRIP.width / 2), v = c.V[0], tail = { x: p.x - Math.cos(p.h) * 4 * v.s, y: p.y - Math.sin(p.h) * 4 * v.s };
+  const a = AIR.wires[d.landing!.wire - 1]!, l = onStrip(a, -STRIP.width / 2), r = onStrip(a, STRIP.width / 2), v = c.V[0], tail = { x: p.x - Math.cos(p.h) * 4 * v.s, y: p.y - Math.sin(p.h) * 4 * v.s };
   c.b.polyline([{ x: v.x + l.x * v.s, y: v.y + l.y * v.s }, tail, { x: v.x + r.x * v.s, y: v.y + r.y * v.s }], 2, C.select, 0.95);
 }
 export { CATS, STRIP_ANGLE };

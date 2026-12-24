@@ -58,10 +58,10 @@ export class Sea {
           vec2 sl = vS + (s1 * 0.9 + s2 * 0.55 + s3 * 0.8) * uChop * gust;
           // Ship axes: x to the bow, z to starboard. uShip = cos, sin of the group's turn, speed, path curvature.
           vec2 q = vec2(uShip.x * vP.x - uShip.y * vP.z, uShip.y * vP.x + uShip.x * vP.z); float spd = clamp(uShip.z / 12.0, 0.0, 1.4);
-          float aft = -(q.x + 78.0), along = max(aft, 0.0), side = q.y - 0.5 * uShip.w * along * along;
+          float aft = -(q.x + 104.0), along = max(aft, 0.0), side = q.y - 0.5 * uShip.w * along * along;
           float wide = 11.0 + along * 0.045, core = smoothstep(wide, wide * 0.45, abs(side)) * step(0.0, aft) * exp(-along / (260.0 + 380.0 * spd));
-          float hullW = 17.0 * smoothstep(86.0, 30.0, q.x), nearHull = exp(-max(abs(q.y) - hullW, 0.0) / (1.2 + 2.6 * spd)) * step(-84.0, q.x) * step(q.x, 88.0);
-          float arm = 0.0; { float back = 78.0 - q.x; if (back > 0.0) { float w = abs(abs(q.y - 0.5 * uShip.w * along * along) - (3.0 + back * 0.33)); arm = exp(-w / (1.5 + back * 0.02)) * exp(-back / (90.0 + 160.0 * spd)); } }
+          float hullW = 17.0 * smoothstep(112.0, 42.0, q.x), nearHull = exp(-max(abs(q.y) - hullW, 0.0) / (1.2 + 2.6 * spd)) * step(-110.0, q.x) * step(q.x, 114.0);
+          float arm = 0.0; { float back = 104.0 - q.x; if (back > 0.0) { float w = abs(abs(q.y - 0.5 * uShip.w * along * along) - (3.0 + back * 0.33)); arm = exp(-w / (1.5 + back * 0.02)) * exp(-back / (90.0 + 160.0 * spd)); } }
           float cells = texture2D(uNoise, vP.xz / 20.333 + uOrigin[0] * 3.0).a, fine = texture2D(uNoise, vP.xz / 8.65 + uOrigin[1].yx * 2.0).r;
           float lace = smoothstep(0.55, 0.12, cells) * 0.6 + fine * 0.5;
           float foam = clamp((core * 1.25 + nearHull * 0.75 + arm * 0.7) * spd, 0.0, 1.0); foam = clamp(foam * 0.35 + foam * smoothstep(0.75 - foam * 0.7, 1.05 - foam * 0.55, lace), 0.0, 1.0);

@@ -86,7 +86,7 @@ export function drawPolar(g: CanvasRenderingContext2D, v: PolarView): void {
   g.beginPath(); g.moveTo(cx + R + 1, cy); g.lineTo(cx + R + 9, cy - 5); g.lineTo(cx + R + 9, cy + 5); g.closePath(); g.fillStyle = css(C.ink); g.fill();
 
   // The ship herself, faint, with her strip: it is the reason there are two patches.
-  const L = R * 0.62, k = L / 168; g.save(); g.translate(cx, cy); g.beginPath(); DECK.outline.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.closePath(); g.fillStyle = css(C.deck, 0.55); g.fill(); g.lineWidth = 1; g.strokeStyle = css(C.edge, 0.55); g.stroke(); g.rotate(STRIP_ANGLE); g.beginPath(); g.setLineDash([3, 3]); g.moveTo(-L * 0.48, 0); g.lineTo(L * 0.2, 0); g.strokeStyle = css(C.edge, 0.5); g.stroke(); g.restore(); g.setLineDash([]);
+  const L = R * 0.62, k = L / (DECK.x1 - DECK.x0); g.save(); g.translate(cx, cy); g.beginPath(); DECK.outline.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.closePath(); g.fillStyle = css(C.deck, 0.55); g.fill(); g.lineWidth = 1; g.strokeStyle = css(C.edge, 0.55); g.stroke(); g.rotate(STRIP_ANGLE); g.beginPath(); g.setLineDash([3, 3]); g.moveTo(-L * 0.48, 0); g.lineTo(L * 0.2, 0); g.strokeStyle = css(C.edge, 0.5); g.stroke(); g.restore(); g.setLineDash([]);
 
   // True wind: a barb on the rim, blowing in.
   barb(g, cx, cy, v.wind.from - v.frame, R + (big ? 8 : 5), big ? 34 : 24, kn(v.wind.speed), big);

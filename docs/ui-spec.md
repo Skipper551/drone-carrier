@@ -32,19 +32,19 @@ I computed the angles, pixel sizes, contrast and colour-blind separation below f
 
 ## 1. Table layout
 
-`s = min((W − 472)/168, (H − 300)/102)` px per metre. Positions are fixed and never reflow.
+`s = min((W − 472)/220, (H − 300)/102)` px per metre. Positions are fixed and never reflow.
 
-| Zone | 1440x900 (s 5.76) | 1920x1080 (s 7.6) |
+| Zone | 1440x900 (s 4.4) | 1920x1080 (s 6.58) |
 |---|---|---|
 | Top bar | y 0–40 | y 0–44 |
-| Landing stack | x 12–120, y 52–664 | x 12–202, y 56–855 |
-| Flight deck | x 132–1100, y 52–363 | x 221–1498, y 56–466 |
-| Lift shaft gap | y 363–387 | y 466–490 |
-| Lower slot (hangar) | y 387–664 | y 490–855 |
-| Right column | x 1112–1428 | x 1505–1908 |
-| Dock | x 12–1100, y 676–888 | x 12–1493, y 867–1068 |
+| Landing stack | x 12–120, y 52–525 | x 12–120, y 56–751 |
+| Flight deck | x 132–1100, y 52–290 | x 132–1580, y 56–411 |
+| Lift shaft gap | y 290–314 | y 411–435 |
+| Lower slot (hangar) | y 314–525 | y 435–751 |
+| Right column | x 1112–1428 | x 1592–1908 |
+| Dock | x 12–1100, y 537–888 | x 12–1580, y 763–1068 |
 
-A 1440x900 laptop gives about 1440x789 inside Chrome (s about 5, spot pitch 60 px). Test that size too.
+A 1440x900 laptop gives about 1440x789 inside Chrome (s 4.4 as well, spot pitch 62 px). Test that size too.
 
 **Contents**
 - **Top bar:** clock, speed buttons, active tasking and its deadline, confidence, settings.

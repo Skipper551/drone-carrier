@@ -1,5 +1,8 @@
 import { DEG, KN } from '../core/math.ts';
 import type { DroneTypeId, Mission } from '../types.ts';
+import { SPOTS, STRIP } from './layout.ts';
+
+const PAD = SPOTS.find((s) => s.id === 'PAD')!;
 
 /** Need for headwind, limits for crosswind and deck motion. */
 export interface Limits { head: number; cross: number; pitch: number }
@@ -25,14 +28,14 @@ const lim = (head: number, cross: number, pitch: number): Limits => ({ head: hea
 const LOOK: Mission['kind'][] = ['scout', 'patrol', 'escort', 'intercept'];
 
 export const FLIGHT: Record<DroneTypeId, FlightPerf> = {
-  scout: { cruise: 78, endurance: 1200, turn: 14, accel: 7, climb: 9, approach: 48, altitude: 300, launch: lim(14, 8, 2.2), land: lim(12, 10, 2.0), stroke: 2.3, capacitor: 0.25, can: LOOK },
-  interceptor: { cruise: 165, endurance: 270, turn: 32, accel: 22, climb: 26, approach: 62, altitude: 400, launch: lim(20, 10, 2.5), land: lim(18, 10, 2.0), stroke: 1.6, capacitor: 0.28, can: LOOK },
+  scout: { cruise: 78, endurance: 1200, turn: 14, accel: 7, climb: 9, approach: 48, altitude: 300, launch: lim(14, 8, 2.2), land: lim(12, 10, 2.0), stroke: 2.7, capacitor: 0.25, can: LOOK },
+  interceptor: { cruise: 165, endurance: 270, turn: 32, accel: 22, climb: 26, approach: 62, altitude: 400, launch: lim(20, 10, 2.5), land: lim(18, 10, 2.0), stroke: 1.9, capacitor: 0.28, can: LOOK },
   lifter: { cruise: 62, endurance: 720, turn: 9, accel: 5, climb: 6, approach: 0, altitude: 120, launch: lim(0, 30, 1.8), land: lim(0, 30, 1.8), stroke: 0, capacitor: 0, can: ['rescue', 'deliver', 'escort', 'patrol'] },
-  relay: { cruise: 72, endurance: 720, turn: 11, accel: 6, climb: 9, approach: 50, altitude: 700, launch: lim(20, 7, 2.0), land: lim(14, 8, 1.8), stroke: 2.2, capacitor: 0.30, can: ['relay', 'patrol', 'escort'] },
-  strike: { cruise: 125, endurance: 480, turn: 20, accel: 12, climb: 14, approach: 64, altitude: 350, launch: lim(30, 9, 2.4), land: lim(20, 9, 2.0), stroke: 2.4, capacitor: 0.40, can: ['attack', 'patrol', 'escort'] },
-  jammer: { cruise: 88, endurance: 600, turn: 12, accel: 7, climb: 9, approach: 56, altitude: 500, launch: lim(26, 8, 2.0), land: lim(18, 8, 1.8), stroke: 2.4, capacitor: 0.40, can: ['jam', 'patrol', 'escort'] },
-  subhunter: { cruise: 58, endurance: 1080, turn: 11, accel: 5, climb: 6, approach: 40, altitude: 160, launch: lim(18, 9, 2.2), land: lim(8, 10, 2.0), stroke: 2.4, capacitor: 0.35, can: ['listen', 'attack', 'patrol', 'escort'] },
-  swarm: { cruise: 64, endurance: 420, turn: 16, accel: 8, climb: 9, approach: 38, altitude: 180, launch: lim(12, 11, 2.8), land: lim(8, 9, 2.4), stroke: 1.7, capacitor: 0.30, can: ['scout', 'patrol', 'escort', 'intercept', 'attack'] },
+  relay: { cruise: 72, endurance: 720, turn: 11, accel: 6, climb: 9, approach: 50, altitude: 700, launch: lim(20, 7, 2.0), land: lim(14, 8, 1.8), stroke: 2.6, capacitor: 0.30, can: ['relay', 'patrol', 'escort'] },
+  strike: { cruise: 125, endurance: 480, turn: 20, accel: 12, climb: 14, approach: 64, altitude: 350, launch: lim(30, 9, 2.4), land: lim(20, 9, 2.0), stroke: 2.9, capacitor: 0.40, can: ['attack', 'patrol', 'escort'] },
+  jammer: { cruise: 88, endurance: 600, turn: 12, accel: 7, climb: 9, approach: 56, altitude: 500, launch: lim(26, 8, 2.0), land: lim(18, 8, 1.8), stroke: 2.9, capacitor: 0.40, can: ['jam', 'patrol', 'escort'] },
+  subhunter: { cruise: 58, endurance: 1080, turn: 11, accel: 5, climb: 6, approach: 40, altitude: 160, launch: lim(18, 9, 2.2), land: lim(8, 10, 2.0), stroke: 2.9, capacitor: 0.35, can: ['listen', 'attack', 'patrol', 'escort'] },
+  swarm: { cruise: 64, endurance: 420, turn: 16, accel: 8, climb: 9, approach: 38, altitude: 180, launch: lim(12, 11, 2.8), land: lim(8, 9, 2.4), stroke: 2.0, capacitor: 0.30, can: ['scout', 'patrol', 'escort', 'intercept', 'attack'] },
 };
 
 export const AIR = {
@@ -84,14 +87,14 @@ export const AIR = {
     fromStack: 56, fromStackVertical: 50,
   },
   /** Distances along the strip, metres from the stern. The third is the one to catch. */
-  wires: [12, 18, 24, 30],
+  wires: [-12, -6, 0, 6].map((x) => STRIP.touchdown + x),
   touchBefore: 5,
   rollout: { recoil: 2, recoilTime: 0.7 },
   /** A wreck comes to rest this far along the strip, still between the wires and the angled end. */
-  wreckStop: 62,
+  wreckStop: STRIP.touchdown + 48,
 
   /** `run` is the time from the gate to over the pad, for estimates. */
-  pad: { x: 58, y: 5, r: 18, gate: { x: 190, y: 250 }, gateZ: 55, hoverZ: 22, hover: 10, spool: 3, run: 19, nudge: 0.06, brake: 4, push: 11 },
+  pad: { x: PAD.x, y: PAD.y, r: 18, gate: { x: 190, y: 250 }, gateZ: 55, hoverZ: 22, hover: 10, spool: 3, run: 19, nudge: 0.06, brake: 4, push: 11 },
 
   link: {
     /** Metres from the ship, and from a relay. Weak beyond this share of it. */

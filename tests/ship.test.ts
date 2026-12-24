@@ -69,11 +69,11 @@ describe('sea', () => {
 describe('wind over the deck', () => {
   test('hand checked cases', () => {
     // First watch: heading north at 10, wind 14 from 060. Head 10 + 14 cos 60 = 17, cross 14 sin 60 = 12.1.
-    const w = windOver(60 * DEG, 14, 0, 10); expect(w.cat.head).toBeCloseTo(17, 6); expect(w.cat.cross).toBeCloseTo(12.124, 3); expect(w.strip.cross).toBeCloseTo(14.95, 2);
+    const w = windOver(60 * DEG, 14, 0, 10); expect(w.cat.head).toBeCloseTo(17, 6); expect(w.cat.cross).toBeCloseTo(12.124, 3); expect(w.strip.cross).toBeCloseTo(14.67, 2);
     // Turned 35 degrees: cross 14 sin 25 = 5.9 on the catapults, and the strip is just inside 10.
-    const t = windOver(60 * DEG, 14, 35 * DEG, 10); expect(t.cat.cross).toBeCloseTo(5.917, 3); expect(t.strip.cross).toBeCloseTo(9.85, 2);
+    const t = windOver(60 * DEG, 14, 35 * DEG, 10); expect(t.cat.cross).toBeCloseTo(5.917, 3); expect(t.strip.cross).toBeCloseTo(9.44, 2); expect(t.strip.cross).toBeLessThan(10);
     // Dead ahead the strip still has crosswind, from starboard, because it points to port.
-    const a = windOver(0, 12, 0, 15); expect(a.strip.cross).toBeCloseTo(27 * Math.sin(-STRIP_ANGLE), 6); expect(a.strip.cross).toBeCloseTo(4.79, 2); expect(a.from).toBeCloseTo(0, 9);
+    const a = windOver(0, 12, 0, 15); expect(a.strip.cross).toBeCloseTo(27 * Math.sin(-STRIP_ANGLE), 6); expect(a.strip.cross).toBeCloseTo(4.29, 2); expect(a.from).toBeCloseTo(0, 9);
     // Downwind at the wind's own speed: nothing over the deck.
     expect(windOver(180 * DEG, 12, 0, 12).speed).toBeCloseTo(0, 6);
     // From port, 90 degrees: cross is negative.

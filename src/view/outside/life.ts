@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AIR } from '../../sim/data/flight.ts';
 import { CATS, LIFTS, STRIP } from '../../sim/data/layout.ts';
 import { compDef, DT } from '../../sim/index.ts';
 import type { Actor, Drone, SimState } from '../../sim/types.ts';
@@ -15,7 +16,7 @@ import type { ShipModel } from './shipmodel.ts';
 const SL = Math.hypot(STRIP.to.x - STRIP.from.x, STRIP.to.y - STRIP.from.y), UX = (STRIP.to.x - STRIP.from.x) / SL, UY = (STRIP.to.y - STRIP.from.y) / SL, NW = 4, SEG = 10;
 const onStrip = (a: number, o: number): [number, number] => [STRIP.from.x + UX * a - UY * o, STRIP.from.y + UY * a + UX * o];
 /** Distance along the strip of each arresting wire, as on the table. */
-export const wireAt = (n: number): number => STRIP.touchdown - 7 + (n - 1) * 5;
+export const wireAt = (n: number): number => AIR.wires[n - 1] ?? STRIP.touchdown;
 
 /** Airframes, tow robots, wires, shuttles, steam and other traffic: everything that moves, straight from the state. */
 export class Life {

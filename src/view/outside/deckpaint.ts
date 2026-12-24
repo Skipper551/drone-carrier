@@ -1,5 +1,6 @@
 import '@fontsource/saira-stencil-one/latin-400.css';
 import * as THREE from 'three';
+import { AIR } from '../../sim/data/flight.ts';
 import { CATS, DECK, LIFTS, SPOTS, STRIP } from '../../sim/data/layout.ts';
 import { fbm } from '../models/noise.ts';
 
@@ -28,7 +29,7 @@ export function paintDeck(low: boolean, maxSize: number): THREE.CanvasTexture {
   for (let i = 0; i < 46; i++) { const o = (rnd() - 0.5) * 5, a = STRIP.touchdown - 4 + rnd() * 9; seg(a, o, a + 12 + rnd() * 34, o + (rnd() - 0.5) * 1.2, 0.28 + rnd() * 0.3, `rgba(9,10,11,${0.05 + rnd() * 0.12})`); }
   const hw = STRIP.width / 2; for (const e of [-1, 1]) seg(1, e * hw, L - 1, e * hw, 0.45, PAINT + '0.72)'); seg(6, 0, L - 2, 0, 0.5, PAINT + '0.8)', [6, 4]);
   for (let i = -3; i <= 3; i++) if (i) seg(1.5, i * 1.75, 8, i * 1.75, 0.8, PAINT + '0.66)'); seg(9.6, -hw, 9.6, hw, 0.6, PAINT + '0.7)');
-  for (let w = 0; w < 4; w++) seg(STRIP.touchdown - 7 + w * 5, -hw - 1, STRIP.touchdown - 7 + w * 5, hw + 1, 0.5, 'rgba(14,16,17,0.45)');
+  for (const w of AIR.wires) seg(w, -hw - 1, w, hw + 1, 0.5, 'rgba(14,16,17,0.45)');
   { const p = at(17, 0); text('27', p[0], p[1], 7.5, Math.atan2(uy, ux) + Math.PI / 2, PAINT + '0.55)'); }
   // Foul line on the starboard side of the strip.
   seg(2, hw + 1.6, L - 4, hw + 1.6, 0.3, YELLOW + '0.7)', [2.4, 1.2]);
@@ -47,7 +48,7 @@ export function paintDeck(low: boolean, maxSize: number): THREE.CanvasTexture {
     } else if (p.kind === 'pad') { g.strokeStyle = PAINT + '0.5)'; g.lineWidth = 0.4 * s; g.beginPath(); g.arc(X(p.x), Y(p.y), 9.4 * s, 0, 7); g.stroke(); g.lineWidth = 0.25 * s; g.beginPath(); g.arc(X(p.x), Y(p.y), 6.2 * s, 0, 7); g.stroke(); }
   }
   for (const L2 of Object.values(LIFTS)) { const x0 = L2.x - L2.l / 2, y0 = L2.y - L2.w / 2; g.fillStyle = 'rgba(66,72,72,0.35)'; g.fillRect(X(x0), Y(y0), L2.l * s, L2.w * s); g.strokeStyle = YELLOW + '0.75)'; g.lineWidth = 0.5 * s; g.setLineDash([1.6 * s, 1.1 * s]); g.strokeRect(X(x0 - 0.45), Y(y0 - 0.45), (L2.l + 0.9) * s, (L2.w + 0.9) * s); g.setLineDash([]); text(L2.name.slice(-1), L2.x, L2.y, 5.4, Math.PI / 2, PAINT + '0.4)'); }
-  text('27', 74, 12.5, 9, Math.PI / 2, PAINT + '0.62)');
+  text('27', DECK.x1 - 10, 12.5, 9, Math.PI / 2, PAINT + '0.62)');
   // Edge line, then wear: scrape the paint back with the same noise.
   g.strokeStyle = PAINT + '0.45)'; g.lineWidth = 0.35 * s; g.beginPath(); DECK.outline.forEach(([x, y], i) => { const px = X(x * 0.986), py = Y(y * 0.965); if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); g.stroke();
   g.globalAlpha = 0.24; g.globalCompositeOperation = 'multiply'; g.drawImage(n, 60, 20, 300, 96, 0, 0, W, H); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../../game/game.ts';
 import { DT } from '../../sim/index.ts';
+import { DECK } from '../../sim/data/layout.ts';
 import type { LiftId } from '../../sim/types.ts';
 import { lerp, placeShip, shipNow, type ShipNow } from '../app/frames.ts';
 import { HANGAR_DROP, LAYER_ISLAND } from '../bridge/plan.ts';
@@ -24,7 +25,7 @@ export class Outside implements OutsideView {
   constructor(readonly game: Game, maxTex: number) {
     this.low = game.settings.quality === 'low'; this.sky = buildSky(this.atmos); this.sea = new Sea(this.atmos); this.model = buildShip(this.low, maxTex); this.life = new Life(this.model); this.ship.add(this.model.group, this.life.deck); this.scene.add(this.life.world);
     this.scene.add(this.sky, this.sea.mesh, this.ship, this.hemi, this.sun, this.sun.target); this.scene.fog = this.fog;
-    const c = this.sun.shadow.camera; c.left = c.bottom = -96; c.right = c.top = 96; c.near = 10; c.far = 420; c.layers.enable(LAYER_ISLAND); this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.setQuality(this.low);
+    const c = this.sun.shadow.camera; c.left = c.bottom = -DECK.x1 - 12; c.right = c.top = DECK.x1 + 12; c.near = 10; c.far = 420; c.layers.enable(LAYER_ISLAND); this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.setQuality(this.low);
   }
   setQuality(low: boolean): void { this.low = low; this.sun.castShadow = !low; this.sea.quality(low); }
   resize(): void { /* cameras belong to the app */ }

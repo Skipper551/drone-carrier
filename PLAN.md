@@ -75,7 +75,7 @@ Low quality: half-resolution sea, no shadows, pixel ratio 1.
 
 ## 3. The ship
 
-*DCV Halcyon.* Ship frame: x forward, y starboard, origin amidships, metres. Flight deck 168 x 54. Exact numbers in `src/sim/data/layout.ts`.
+*DCV Halcyon.* Ship frame: x forward, y starboard, origin amidships, metres. Flight deck 220 x 54. Exact numbers in `src/sim/data/layout.ts`.
 
 ```
             port

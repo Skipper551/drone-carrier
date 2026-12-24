@@ -4,6 +4,7 @@ import { at, calm, deck, idle, moveFor, must, on, order, putOnStrip, refused, ru
 import { createState } from '../src/sim/index.ts';
 import { spotDef } from '../src/sim/core/state.ts';
 import { AIRFRAMES } from '../src/sim/data/airframes.ts';
+import { BULKHEADS, LIFTS } from '../src/sim/data/layout.ts';
 
 const near = (got: number, want: number, off: number): void => { expect(Math.abs(got - want), `${got.toFixed(1)} should be ${want}`).toBeLessThanOrEqual(off); };
 
@@ -82,7 +83,13 @@ describe('wings', () => {
     const [open, shut] = a.fold === 0 ? [a, b] : [b, a]; must(s, { type: 'move', drone: open.id, to: 'A3' }); run(s, 120, () => shut.fold === 0); expect(shut.fold).toBe(0);
   });
   test('folding on the catapult stands it down', () => { const s = deck(['C1', 'scout']), d = on(s, 'C1'); run(s, 12); expect(d.fold).toBe(0); must(s, { type: 'fold', drone: d.id, folded: true }); run(s, 20); expect(d.fold).toBe(1); expect(d.plan).toEqual([]); });
-  test('no opening them over a lift, in a bulkhead or into a neighbour', () => { const s = deck(['A5', 'scout'], ['H4', 'scout'], ['S2', 'scout'], ['S3', 'strike']); expect(refused(s, { type: 'fold', drone: on(s, 'S2').id, folded: false })).toBe('noRoom'); expect(refused(s, { type: 'fold', drone: on(s, 'A5').id, folded: false })).toBe('noRoom'); expect(refused(s, { type: 'fold', drone: on(s, 'H4').id, folded: false })).toBe('noRoom'); });
+  test('no opening them over a lift, in a bulkhead or into a neighbour', () => { 
+    const s = deck(['S1', 'scout'], ['H4', 'scout'], ['A4', 'scout', { spread: true }], ['A5', 'scout']), reach = AIRFRAMES.scout.span / 2;
+    // The reasons are really there: lift 1, the aft bulkhead, and the open wing next door.
+    expect(spotDef('S1').x - reach).toBeLessThan(LIFTS.L1.x + LIFTS.L1.l / 2); expect(spotDef('H4').x - reach).toBeLessThan(BULKHEADS[0]!.x); expect(spotDef('A5').x - spotDef('A4').x).toBeLessThan(2 * reach);
+    for (const x of ['S1', 'H4', 'A5']) expect(refused(s, { type: 'fold', drone: on(s, x).id, folded: false }), x).toBe('noRoom');
+  });
+  test('on the long deck a scout has room to open beside a folded neighbour', () => { const s = deck(['S2', 'scout'], ['S3', 'strike'], ['A4', 'strike'], ['A5', 'scout']); for (const x of ['S2', 'A5']) must(s, { type: 'fold', drone: on(s, x).id, folded: false }); run(s, 20); for (const x of ['S2', 'A5']) expect(on(s, x).fold, x).toBe(0); });
 });
 
 describe('changing your mind on a lift', () => {

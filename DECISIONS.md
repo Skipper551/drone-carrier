@@ -21,7 +21,7 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 
 ## Ship and deck
 
-- *DCV Halcyon*, flight deck 168 x 54 m, strip angled about 10 degrees to port. Coordinates come from the reviewer's computed corrections; a layout test guards them.
+- *DCV Halcyon*, flight deck 220 x 54 m (168 m until the owner asked for a longer ship, see below), strip angled about 9 degrees to port. Coordinates come from the reviewer's computed corrections; a layout test guards them.
 - The strip and the catapults feel different winds because of the angle. The overlap between "good to launch" and "good to land" is the skill.
 - Scout span is 18 m spread (review suggested 20 to 21): it still needs P1 and P2 empty to launch from catapult 1, but clears catapult 2, which gives the two catapults different characters.
 - Landings and launches outside limits are allowed at shown odds. The interface shows the odds, never a bare number without its main cause.
@@ -36,3 +36,14 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - No "turn into wind" button on the wind polar: finding the wind is the skill. A standing rule can do it later.
 - Fonts: B612 and B612 Mono (made for cockpit displays, Open Font License), Saira Stencil One for paint on the real deck.
 - No pointer lock on the bridge. The browser would take Escape, and the cursor is needed for the stations.
+
+## Longer ship (owner's request, 24 December)
+
+- *DCV Halcyon* went from 168 to 220 m with the same 54 m beam, 4.1 to 1. Rearranged, not scaled: aircraft, island, lifts and catapult width keep their size.
+- Where the 52 m went: strip 113 to 145 m (touchdown 30 m in, 78 m of roll-out), catapults 49 to 68 m, hangar 120 to 156 m with a twelfth bay (H12), parks 14 m apart instead of 11.6, bays 14 to 16 m instead of 11.6.
+- The deck puzzle is kept on purpose: J1 and J2 still push traffic over the strip, S1 still boxes in S2 and S3, lift 2 is still solid, the pad still blocks catapult 2 and still blows over S1.
+- One thing did change: a scout can now open its wings beside a folded neighbour. Beside another open scout, over lift 1 or in a bulkhead it still cannot.
+- Longer catapults keep the same push on the airframe, so strokes last about a fifth longer and drones leave faster. Wind limits and odds are unchanged.
+- Strip angle is 9.1 degrees, was 10.2, so crosswind on landing is slightly lower for the same heading.
+- Wire positions, the lifter's pad and the wreck stop in `data/flight.ts`, the hull outlines, the wake and the bridge room now follow `data/layout.ts`. They were separate copies. A test ties them together.
+- The table is limited by width now (4.4 px per metre at 1440 x 900, was 5.76). The height this frees goes to the dock.

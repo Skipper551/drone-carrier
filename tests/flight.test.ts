@@ -3,6 +3,8 @@ import { applyOrder, createState, getDrone, hashState, makeDrone, q, SCENARIOS, 
 import type { AirgroupEntry } from '../src/sim/data/scenario.ts';
 import { DEG, KN, hypot, shipToWorld, wrapPi } from '../src/sim/core/math.ts';
 import { AIR, FLIGHT } from '../src/sim/data/flight.ts';
+import { CATS } from '../src/sim/data/layout.ts';
+import { spotDef } from '../src/sim/core/state.ts';
 import { setPlace } from '../src/sim/systems/deck/api.ts';
 import { capacitorRate } from '../src/sim/systems/power/api.ts';
 import { closure, fromStrip, toStrip } from '../src/sim/systems/flight/geometry.ts';
@@ -38,9 +40,9 @@ describe('launch', () => {
   const scout: AirgroupEntry[] = [{ type: 'scout', num: 3, spot: 'C1', spread: true }];
   test('tension four seconds, a stroke that really accelerates, then a dip and a climb', () => {
     const s = world({ group: scout }), d = only(s), cap = s.power.capacitor; run(s, 1); order(s, { type: 'launch', drone: d.id });
-    run(s, 3.9); expect(d.leg).toBe(0); expect(d.pose.x).toBe(38); run(s, 0.1); expect(count(s, 'catFire')).toBe(1);
+    run(s, 3.9); expect(d.leg).toBe(0); expect(d.pose.x).toBe(spotDef('C1').x); run(s, 0.1); expect(count(s, 'catFire')).toBe(1);
     const xs: number[] = []; run(s, 5, () => { if (d.frame === 'world') return true; xs.push(d.pose.x); return undefined; });
-    expect(xs.length).toBeGreaterThanOrEqual(15); expect(xs.length).toBeLessThanOrEqual(25);
+    expect(Math.abs(xs.length - FLIGHT.scout.stroke * 10)).toBeLessThanOrEqual(2); expect(xs[xs.length - 1]!).toBeGreaterThan(CATS.C1.to.x - 6);
     for (let i = 2; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThan(xs[i - 1]! - xs[i - 2]! - 1e-9);
     expect(s.power.capacitor).toBeLessThan(cap); expect(s.power.capacitor).toBeGreaterThan(cap - 0.3); expect(d.place.kind).toBe('air');
     let low = 99; run(s, 6, () => { low = Math.min(low, d.pose.z); }); expect(low).toBeLessThan(14); expect(low).toBeGreaterThan(8); expect(d.pose.z).toBeGreaterThan(30);
@@ -201,7 +203,7 @@ describe('heavy lifter', () => {
     expect(q.launchCheck(s, d.id, 'PAD').factors[0]!.text).toMatch(/N-07 on S1 is not lashed/); order(s, { type: 'launch', drone: d.id }); run(s, 3.2); expect(d.phase).toBe('hover'); expect(s.deck.hazards[0]).toMatchObject({ kind: 'downwash', r: 18 }); expect(n.hull).toBeLessThan(1);
     const up = s.time; run(s, 20, () => d.phase !== 'hover'); expect(s.time - up).toBeGreaterThan(9); expect(s.time - up).toBeLessThan(11); expect(s.power.capacitor).toBeGreaterThanOrEqual(cap);
     run(s, 20); order(s, { type: 'recall', drone: d.id }); order(s, { type: 'land', drone: d.id }); order(s, { type: 'helm', heading: 100 * DEG }); let hover = 0; run(s, 200, () => { if (!hover && d.phase === 'hover') hover = s.time; return d.phase === 'none'; });
-    expect(d.place).toEqual({ kind: 'spot', spot: 'PAD' }); expect(d.pose.x).toBeCloseTo(58, 6); expect(d.pose.z).toBe(0); expect(s.time - hover).toBeGreaterThan(9); expect(s.time - hover).toBeLessThan(13);
+    expect(d.place).toEqual({ kind: 'spot', spot: 'PAD' }); expect(d.pose.x).toBeCloseTo(spotDef('PAD').x, 6); expect(d.pose.z).toBe(0); expect(s.time - hover).toBeGreaterThan(9); expect(s.time - hover).toBeLessThan(13);
   });
   test('the pad must be free', () => {
     const s = world({ group: [{ type: 'lifter', num: 1, air: { x: 500, y: 500, phase: 'return' } }, { type: 'lifter', num: 2, spot: 'PAD' }] }); expect(refused(s, { type: 'land', drone: only(s).id })).toBe('padTaken');

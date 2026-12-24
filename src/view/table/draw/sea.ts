@@ -5,6 +5,7 @@ import { linkRange } from '../../../sim/systems/flight/api.ts';
 import type { HoloBatch } from '../batch.ts';
 import { clamp, fromShip, lerp, mmss, sameRef, shipHeading, type Ctx } from '../ctx.ts';
 import type { Chart } from '../interact.ts';
+import { DECK } from '../../../sim/data/layout.ts';
 import { insetRect, type Rect } from '../layout.ts';
 import { drawAirframe } from '../silhouettes.ts';
 import { C } from '../theme.ts';
@@ -53,7 +54,7 @@ function paint(c: Ctx, ch: Chart, small: boolean): void {
   for (const k of s.contacts) contact(c, ch, k, small);
   for (const d of s.drones) if (airborne(d)) drone(c, ch, d, small);
   // Own ship, never smaller than a mark you can see.
-  const len = Math.max(small ? 13 : 18, 168 * ch.scale), w = len * 0.3; b.poly([{ x: me.x + len / 2, y: me.y }, { x: me.x + len * 0.25, y: me.y + w / 2 }, { x: me.x - len / 2, y: me.y + w / 2 }, { x: me.x - len / 2, y: me.y - w / 2 }, { x: me.x + len * 0.25, y: me.y - w / 2 }], C.ink, 1, 'solid', SHIP); b.line(me.x + len / 2, me.y, me.x + len / 2 + clamp(S.speed * 60 * ch.scale, 0, 200), me.y, 1.25, C.ink, 0.8);
+  const len = Math.max(small ? 13 : 18, (DECK.x1 - DECK.x0) * ch.scale), w = len * 0.25; b.poly([{ x: me.x + len / 2, y: me.y }, { x: me.x + len * 0.25, y: me.y + w / 2 }, { x: me.x - len / 2, y: me.y + w / 2 }, { x: me.x - len / 2, y: me.y - w / 2 }, { x: me.x + len * 0.25, y: me.y - w / 2 }], C.ink, 1, 'solid', SHIP); b.line(me.x + len / 2, me.y, me.x + len / 2 + clamp(S.speed * 60 * ch.scale, 0, 200), me.y, 1.25, C.ink, 0.8);
   // True wind, blowing the way the arrow points.
   const wa = s.env.windFrom - h + Math.PI, wx = r.x + (small ? 20 : 34), wy = r.y + r.h - (small ? 18 : 34), wl = small ? 12 : 18; b.line(wx - Math.cos(wa) * wl, wy - Math.sin(wa) * wl, wx + Math.cos(wa) * wl * 0.6, wy + Math.sin(wa) * wl * 0.6, small ? 1.75 : 2.25, C.wind); b.arrow(wx + Math.cos(wa) * wl, wy + Math.sin(wa) * wl, wa, small ? 7 : 10, C.wind);
   b.unclip(); void half;

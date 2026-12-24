@@ -1,3 +1,5 @@
+import { ISLAND } from '../../sim/data/layout.ts';
+
 /**
  * The bridge in numbers. Room axes: x towards the bow, y up from the command platform, z to
  * starboard, origin on the platform floor under the middle of the table. The player stands on the
@@ -9,7 +11,7 @@
  */
 export const ROOM = {
   /** Room origin in ship coordinates (three: x forward, y up, z starboard). */
-  at: { x: 14, y: 8, z: 22 },
+  at: { x: (ISLAND.x0 + ISLAND.x1) / 2, y: 8, z: 22 },
   ceiling: 2.5, pit: -0.75,
   /** Glass line at sill height, from the aft starboard end round by port to the bow end. */
   glass: [[-5.7, 1.35], [-5.7, -1.15], [-3.7, -3.15], [3.7, -3.15], [5.7, -1.15], [5.7, 1.35]] as [number, number][],
