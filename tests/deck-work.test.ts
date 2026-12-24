@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { applyOrder, hashState, q, step, type Order } from '../src/sim/index.ts';
 import { at, calm, deck, idle, moveFor, must, on, order, putOnStrip, refused, run, spotOf } from './deck-kit.ts';
 import { createState } from '../src/sim/index.ts';
+import { spotDef } from '../src/sim/core/state.ts';
+import { AIRFRAMES } from '../src/sim/data/airframes.ts';
 
 const near = (got: number, want: number, off: number): void => { expect(Math.abs(got - want), `${got.toFixed(1)} should be ${want}`).toBeLessThanOrEqual(off); };
 
@@ -72,7 +74,7 @@ describe('wings', () => {
     expect(d.plan).toEqual([{ do: 'launch' }]); expect(d.phase).toBe('none'); expect(s.reports.some((r) => r.text === `${d.tail} ready on catapult 2.`)).toBe(true); expect(q.launchLane(s, d, 'C2')).toEqual([]);
   });
   test('with something beside it they stay folded, and open when that has gone', () => {
-    const s = deck(['C1', 'scout'], 'A5'), d = on(s, 'C1'), n = on(s, 'A5'); Object.assign(n.pose, { x: 38, y: -1, px: 38, py: -1 }); n.place = { kind: 'loose' }; run(s, 15); expect(d.fold).toBe(1); expect(refused(s, { type: 'fold', drone: d.id, folded: false })).toBe('noRoom');
+    const s = deck(['C1', 'scout'], 'A5'), d = on(s, 'C1'), n = on(s, 'A5'); const c = spotDef('C1'), y = c.y + AIRFRAMES.scout.span / 2; Object.assign(n.pose, { x: c.x, y, px: c.x, py: y }); n.place = { kind: 'loose' }; run(s, 15); expect(d.fold).toBe(1); expect(refused(s, { type: 'fold', drone: d.id, folded: false })).toBe('noRoom');
     must(s, { type: 'move', drone: n.id, to: 'A3' }); run(s, 120, () => d.fold === 0); expect(d.fold).toBe(0);
   });
   test('two scouts side by side on the catapults: one opens, the other waits for it to go', () => {
@@ -81,6 +83,15 @@ describe('wings', () => {
   });
   test('folding on the catapult stands it down', () => { const s = deck(['C1', 'scout']), d = on(s, 'C1'); run(s, 12); expect(d.fold).toBe(0); must(s, { type: 'fold', drone: d.id, folded: true }); run(s, 20); expect(d.fold).toBe(1); expect(d.plan).toEqual([]); });
   test('no opening them over a lift, in a bulkhead or into a neighbour', () => { const s = deck(['A5', 'scout'], ['H4', 'scout'], ['S2', 'scout'], ['S3', 'strike']); expect(refused(s, { type: 'fold', drone: on(s, 'S2').id, folded: false })).toBe('noRoom'); expect(refused(s, { type: 'fold', drone: on(s, 'A5').id, folded: false })).toBe('noRoom'); expect(refused(s, { type: 'fold', drone: on(s, 'H4').id, folded: false })).toBe('noRoom'); });
+});
+
+describe('changing your mind on a lift', () => {
+  test('called back before it leaves, the lift stays until the airframe is off it, also when that is stopped as well', () => {
+    for (const wait of [2, 6, 8, 10, 12]) {
+      const s = deck(['S1', 'swarm']), d = on(s, 'S1'), l = s.deck.lifts.find((x) => x.id === 'L1')!; must(s, { type: 'move', drone: d.id, to: 'H8', via: 'L1' }); run(s, 120, () => l.target === 1); expect(l.target).toBe(1);
+      must(s, { type: 'move', drone: d.id, to: 'A5' }); run(s, wait); expect(l.pos).toBe(0); order(s, { type: 'cancel', drone: d.id }); run(s, 200, () => idle(s)); expect(d.level).toBe(0); expect(d.place.kind).toBe('spot');
+    }
+  });
 });
 
 describe('plans', () => {
@@ -116,7 +127,7 @@ describe('losses and the player', () => {
     must(s, { type: 'lash', drone: d.id, on: true }); must(s, { type: 'releaseManual', drone: d.id }); expect(d.manual).toBe(false);
     applyOrder(s, { type: 'cancelJob', drone: d.id }, { by: 'rule', ruleId: 3 }); expect(d.manual).toBe(false); expect(d.cause).toEqual({ by: 'rule', ruleId: 3 });
   });
-  test('hazards go away when their time is up', () => { const s = deck('A5'); s.deck.hazards.push({ id: s.nextId++, kind: 'exhaust', level: 0, x: -29, y: 12, r: 6, until: 5, ref: null }); must(s, { type: 'move', drone: on(s, 'A5').id, to: 'C1' }); run(s, 3); expect(moveFor(s, on(s, 'A5'))!.phase).toBe('waiting'); run(s, 3); expect(s.deck.hazards).toEqual([]); expect(moveFor(s, on(s, 'A5'))!.phase).not.toBe('waiting'); });
+  test('hazards go away when their time is up', () => { const s = deck('A5'); s.deck.hazards.push({ id: s.nextId++, kind: 'exhaust', level: 0, x: spotDef('A5').x, y: spotDef('A5').y - 8, r: 6, until: 5, ref: null }); must(s, { type: 'move', drone: on(s, 'A5').id, to: 'C1' }); run(s, 3); expect(moveFor(s, on(s, 'A5'))!.phase).toBe('waiting'); run(s, 3); expect(s.deck.hazards).toEqual([]); expect(moveFor(s, on(s, 'A5'))!.phase).not.toBe('waiting'); });
   test('every refusal leaves the world as it was', () => {
     const s = createState(calm([at('A5', 'relay', { num: 1 }), at('HV1', 'lifter', { num: 2 }), at('C1', 'scout', { num: 3 })]), 1); run(s, 20); const h = hashState(s);
     for (const d of s.drones) for (const o of [{ type: 'charge', drone: d.id, rate: 2 }, { type: 'loadout', drone: d.id, loadout: 'nope' }, { type: 'repair', drone: d.id }, { type: 'cancelJob', drone: d.id }, { type: 'dropStores', drone: d.id }, { type: 'releaseManual', drone: d.id }, { type: 'lash', drone: d.id, on: false }, { type: 'cancel', drone: d.id }] as Order[]) { const r = order(s, o); expect(r.ok, `${d.tail} ${o.type}`).toBe(false); if (!r.ok) expect(r.reason.text.length).toBeGreaterThan(5); }

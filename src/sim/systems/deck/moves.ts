@@ -106,7 +106,11 @@ function attempt(s: SimState, m: Move, d: Drone): void {
     look(s, m, d, t); if (t.why.code === 'taken') resolveSwap(s, m); return;
   }
   const { bot, path } = t.bot!;
-  if (m.phase === 'waiting') { m.legs = t.legs; m.leg = 0; m.via = t.via; } else { m.legs = [m.legs[0]!, t.legs[0]!]; m.leg = 1; }
+  if (m.phase === 'waiting') { m.legs = t.legs; m.leg = 0; m.via = t.via; } else {
+    m.legs = [m.legs[0]!, t.legs[0]!]; m.leg = 1;
+    // Sent to the other level and called back before it left: the platform stays until the airframe is off it.
+    const l = liftOf(s, m.legs[0]!.to as LiftId); l.target = l.pos as 0 | 1;
+  }
   m.phase = 'botTravel'; m.dist = 0; m.t = 0; m.waited = 0; m.why = null; m.blockers = []; m.radius = towRadius(d);
   m.bot = bot.id; bot.moveId = m.id; bot.path = path; bot.dist = 0;
   if (t.via) liftOf(s, t.via).claim = m.id;

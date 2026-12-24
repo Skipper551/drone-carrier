@@ -1,6 +1,7 @@
 /** Helpers for deck tests: build a deck, give orders, run it with the impossible-state checks on. */
 import { applyOrder, checkInvariants, createState, DT, step, type Drone, type Move, type Order, type OrderResult, type SimState, type SpotId } from '../src/sim/index.ts';
 import { AIRFRAMES } from '../src/sim/data/airframes.ts';
+import { wrapTau } from '../src/sim/core/math.ts';
 import { STRIP } from '../src/sim/data/layout.ts';
 import type { AirgroupEntry, ScenarioDef } from '../src/sim/data/scenario.ts';
 import type { DroneTypeId } from '../src/sim/types.ts';
@@ -16,9 +17,9 @@ export function deck(...xs: (SpotId | [SpotId, DroneTypeId, Partial<AirgroupEntr
 }
 /** As if it had just been trapped and stopped, wings still out. */
 export function putOnStrip(s: SimState, id: number): Drone {
-  const d = s.drones.find((x) => x.id === id)!, l = Math.sqrt(111 * 111 + 20 * 20), wide = AIRFRAMES[d.type].folds;
+  const d = s.drones.find((x) => x.id === id)!, dx = STRIP.to.x - STRIP.from.x, dy = STRIP.to.y - STRIP.from.y, l = Math.sqrt(dx * dx + dy * dy), wide = AIRFRAMES[d.type].folds;
   d.place = { kind: 'strip' }; d.level = 0; d.frame = 'ship'; d.phase = 'none'; if (wide) { d.fold = 0; d.foldTarget = 0; }
-  const x = STRIP.from.x + (111 / l) * STRIP.stop, y = STRIP.from.y - (20 / l) * STRIP.stop, h = 6.1050; d.pose = { x, y, z: 0, h, px: x, py: y, pz: 0, ph: h }; s.deck.rev++; return d;
+  const x = STRIP.from.x + (dx / l) * STRIP.stop, y = STRIP.from.y + (dy / l) * STRIP.stop, h = wrapTau(Math.atan2(dy, dx)); d.pose = { x, y, z: 0, h, px: x, py: y, pz: 0, ph: h }; s.deck.rev++; return d;
 }
 export const on = (s: SimState, spot: SpotId): Drone => { const d = s.drones.find((x) => x.place.kind === 'spot' && x.place.spot === spot); if (!d) throw new Error(`Nobody on ${spot}`); return d; };
 export const spotOf = (d: Drone): string => (d.place.kind === 'spot' ? d.place.spot : d.place.kind);

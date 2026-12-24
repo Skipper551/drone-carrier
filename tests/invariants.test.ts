@@ -1,3 +1,4 @@
+import { LIFTS } from '../src/sim/data/layout.ts';
 import { expect, test } from 'vitest';
 import { checkInvariants, type SimState } from '../src/sim/index.ts';
 import { deck, moveFor, must, on, run } from './deck-kit.ts';
@@ -11,7 +12,7 @@ test('two on one spot, and one nowhere near its spot', () => { breaks((s) => { o
 test('a spot that does not exist', () => breaks((s) => { on(s, 'A5').place = { kind: 'spot', spot: 'Z9' }; }, /does not exist/));
 test('over the side, in the island, in a shaft', () => {
   breaks((s) => { const d = on(s, 'A5'); d.place = { kind: 'loose' }; d.pose.y = 27; }, /hangs outside the deck/); breaks((s) => { const d = on(s, 'A5'); d.place = { kind: 'loose' }; d.pose.x = 14; }, /in the island/);
-  breaks((s) => { const d = on(s, 'A5'); d.place = { kind: 'loose' }; Object.assign(d.pose, { x: -12, y: 17 }); s.deck.lifts[1]!.pos = 0.5; }, /open shaft of Lift 2/);
+  breaks((s) => { const d = on(s, 'A5'); d.place = { kind: 'loose' }; Object.assign(d.pose, { x: LIFTS.L2.x, y: LIFTS.L2.y }); s.deck.lifts[1]!.pos = 0.5; }, /open shaft of Lift 2/);
 });
 test('standing in a shut bulkhead', () => breaks((s) => { const d = on(s, 'H4'); d.place = { kind: 'loose' }; d.pose.x = -32; s.doors.find((x) => x.id === 'HG1-HG2')!.state = 'sealed'; }, /shut aft hangar door/));
 test('move and place disagreeing', () => { breaks((s) => { on(s, 'A5').place = { kind: 'tow', move: 999 }; }, /not its own/); breaks((s) => { must(s, { type: 'move', drone: on(s, 'A5').id, to: 'A1' }); moveFor(s, on(s, 'A5'))!.phase = 'towing'; }, /being towed but its place/); });

@@ -10,8 +10,11 @@ import { CATS, DECK, HANGAR, ISLAND, LIFTS, STRIP } from '../../data/layout.ts';
 import { COST, TOW } from '../../data/deck.ts';
 import type { LiftId, Vec2 } from '../../types.ts';
 
-export const G = 1.5, NX = 115, NY = 39, N = NX * NY;
-const CX = 57, CY = 19;
+export const G = 1.5;
+/** Cells from the middle of the ship to the edge of the grid: the whole deck and hangar, and one spare. */
+const reachOf = (xs: number[]): number => Math.ceil(Math.max(...xs.map(Math.abs)) / G) + 1;
+const CX = reachOf([...DECK.outline.map((p) => p[0]), HANGAR.x0, HANGAR.x1]), CY = reachOf([...DECK.outline.map((p) => p[1]), HANGAR.y0, HANGAR.y1]);
+export const NX = 2 * CX + 1, NY = 2 * CY + 1, N = NX * NY;
 export const cellX = (c: number): number => ((c % NX) - CX) * G;
 export const cellY = (c: number): number => (Math.floor(c / NX) - CY) * G;
 
