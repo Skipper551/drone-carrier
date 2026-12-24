@@ -28,7 +28,7 @@ export class App {
   readonly game = new Game(); readonly rig = new CameraRig(); readonly params = readParams();
   readonly renderer: THREE.WebGLRenderer; readonly stage = document.createElement('div'); readonly sheet: Sheet; readonly table: TableView; readonly outside: Outside; readonly bridge: Bridge; readonly audio: AudioView;
   private far = new THREE.PerspectiveCamera(56, 1.6, 2, 45000); private roomInShip = new THREE.Matrix4().makeTranslation(ROOM.at.x, ROOM.at.y, ROOM.at.z); private frame: Frame; private W = 1; private H = 1; private last = 0;
-  private eDown = 0; private eFrame = 0; private frames = 0; private eRaised = false; private view: ViewMode; private exposure = 0.62; private noted = false; private frameMs = 16; private counts = { calls: 0, triangles: 0, outside: false }; private hint = document.createElement('div'); private touchLook: { id: number; x: number; y: number } | null = null; private seen = 0; private orbit = false;
+  private eDown = 0; private eFrame = 0; private frames = 0; private eRaised = false; private view: ViewMode; private exposure = 0.78; private noted = false; private frameMs = 16; private counts = { calls: 0, triangles: 0, outside: false }; private hint = document.createElement('div'); private touchLook: { id: number; x: number; y: number } | null = null; private seen = 0; private orbit = false;
 
   constructor(readonly root: HTMLElement) {
     const P = this.params, g = this.game; g.settings = loadSettings(); if (P.quality) g.settings.quality = P.quality; if (matchMedia('(prefers-reduced-motion: reduce)').matches) g.settings.reducedMotion = true; if (P.slow) g.maxCatchUp = 1;
@@ -40,7 +40,7 @@ export class App {
     this.table = createTableView(g); this.sheet = new Sheet(this.stage); this.sheet.layer.append(this.table.dom); this.sheet.group.add(this.table.object);
     this.outside = new Outside(g, r.capabilities.maxTextureSize); this.bridge = new Bridge(g, this.sheet.group, this.outside); this.audio = createAudio(g); this.far.matrixAutoUpdate = false; this.far.matrixWorldAutoUpdate = false;
     this.frame = { game: g, dt: 0, now: 0, alpha: 0, lookUp: 0 }; this.view = 'table'; this.rig.reduced = g.settings.reducedMotion; if (P.look !== null) this.rig.pin = { yaw: (P.look * Math.PI) / 180, pitch: -0.13 };
-    this.orbit = P.view === 'outside'; if (P.view === 'bridge' || P.view === 'window') { g.ui.view = P.view; this.view = P.view; this.rig.aim(aimNow(g, this.outside.now, 1)); this.rig.go(P.view, true); }
+    this.orbit = P.view === 'outside'; if (this.orbit) this.sheet.layer.style.display = 'none'; if (P.view === 'bridge' || P.view === 'window') { g.ui.view = P.view; this.view = P.view; this.rig.aim(aimNow(g, this.outside.now, 1)); this.rig.go(P.view, true); }
     this.hint.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font:12px "B612",system-ui;color:#d5deda;background:rgba(10,17,20,.62);padding:5px 12px;border-radius:2px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap'; this.stage.append(this.hint);
     if (this.orbit) this.far.layers.enable(LAYER_ISLAND);
     this.resize(); new ResizeObserver(() => this.resize()).observe(root); this.listen(); this.warm(); this.last = performance.now() / 1000; requestAnimationFrame(this.tick);
@@ -77,7 +77,7 @@ export class App {
   private draw(f: Frame): void {
     const r = this.renderer, out = this.glassInView(); r.info.reset(); r.clear(); this.eyes();
     // Tinted glass keeps the sky dimmer than the table. At the window the eye opens up.
-    this.exposure = lerp(this.exposure, lerp(0.62, 1, this.rig.atWindow), ease(f.dt, 0.3));
+    this.exposure = lerp(this.exposure, lerp(0.78, 1.05, this.rig.atWindow), ease(f.dt, 0.3));
     if (out) { this.outside.update(f, this.far); r.toneMappingExposure = this.orbit ? 1 : this.exposure; r.render(this.outside.scene, this.far); r.clearDepth(); }
     if (!this.orbit) { r.toneMappingExposure = 1; r.render(this.bridge.scene, this.rig.camera); }
     this.counts.calls = r.info.render.calls; this.counts.triangles = r.info.render.triangles; this.counts.outside = out;

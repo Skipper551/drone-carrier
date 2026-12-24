@@ -1,5 +1,6 @@
 import type { Game } from '../../game/game.ts';
 import { CATS } from '../../sim/data/layout.ts';
+import { compDef } from '../../sim/index.ts';
 import { worldToShip } from '../../sim/core/math.ts';
 import { EYE, ROOM } from '../bridge/plan.ts';
 import { clamp, poseNow, type ShipNow } from './frames.ts';
@@ -19,6 +20,6 @@ export function aimNow(g: Game, ship: ShipNow, alpha: number): Aim {
     if (d.frame === 'world') { const q = worldToShip(p.x, p.y, ship.x, ship.y, ship.heading); best = r; out = towards(q.x, q.y, p.z - 16); } else { best = r; out = towards(p.x, p.y, p.z); }
   }
   if (best >= 3 && out) return out; for (const c of s.deck.cats) if (c.phase === 'tension' || c.phase === 'firing') { const k = CATS[c.id]; return towards(k.from.x + 24, k.from.y, 0); }
-  const burning = s.comps.find((c) => c.fire > 0.3 && c.id.startsWith('FD')); if (burning) return towards(burning.id === 'FD1' ? -55 : burning.id === 'FD2' ? -5 : 55, -5, 4);
+  const burning = s.comps.find((c) => c.fire > 0.3 && c.id.startsWith('FD')); if (burning) { const k = compDef(burning.id); return towards((k.x0 + k.x1) / 2, (k.y0 + k.y1) / 2, 4); }
   return out ?? { yaw: 24 * DEG, pitch: -8 * DEG };
 }

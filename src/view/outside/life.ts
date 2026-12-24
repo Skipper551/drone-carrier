@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { CATS, LIFTS, STRIP } from '../../sim/data/layout.ts';
-import { DT } from '../../sim/index.ts';
-import type { Actor, Drone, LiftId, SimState } from '../../sim/types.ts';
+import { compDef, DT } from '../../sim/index.ts';
+import type { Actor, Drone, SimState } from '../../sim/types.ts';
 import { clamp, ease, lerp, poseNow, smooth01, worldPoint, type PoseNow, type ShipNow } from '../app/frames.ts';
-import { HANGAR_DROP } from '../bridge/plan.ts';
 import type { Frame } from '../contracts.ts';
 import { towRobot } from '../models/airframes.ts';
 import { Fleet } from '../models/fleet.ts';
@@ -31,16 +30,13 @@ export class Life {
     this.wires = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x17191a, side: THREE.DoubleSide })); this.wires.frustumCulled = false; this.deck.add(this.wires);
   }
 
-  /** Height below the flight deck for something on a moving lift, or null when it stands on fixed deck. */
-  private sunk(s: Readonly<SimState>, d: Drone, a: number): number | null {
-    for (const l of s.deck.lifts) { const L = LIFTS[l.id as LiftId]; if (Math.abs(d.pose.x - L.x) > L.l / 2 || Math.abs(d.pose.y - L.y) > L.w / 2) continue; const mv = d.place.kind === 'tow' ? s.deck.moves.find((k) => k.drone === d.id) : null, on = (d.place.kind === 'spot' && d.place.spot === l.id) || (mv?.via === l.id && (mv.phase === 'liftRide' || mv.phase === 'liftWait')); if (on || d.level === 1) return -lerp(l.ppos, l.pos, a) * HANGAR_DROP; }
-    return null;
-  }
+  /** Below decks nothing is seen from outside, except what stands in an open lift well. */
+  private hidden(d: Drone): boolean { return d.level === 1 && !Object.values(LIFTS).some((L) => Math.abs(d.pose.x - L.x) < L.l / 2 && Math.abs(d.pose.y - L.y) < L.w / 2); }
   private drone(s: Readonly<SimState>, d: Drone, a: number, ship: ShipNow, shipM: THREE.Matrix4, now: number, dt: number): void {
     if (d.place.kind === 'gone') { this.bank.delete(d.id); return; } const p = poseNow(d.pose, a, this.p), run = d.phase === 'rollout' || d.phase === 'final' || d.phase === 'bolter' || d.phase === 'waveOff', flying = d.place.kind === 'air', near = d.phase === 'launch' || run || d.phase === 'hover';
     const item = { matrix: this.m, fold: smooth01(d.fold), lamps: flying || near ? (Math.sin(now * 5 + d.id) > 0.8 ? 1.6 : 0.8) : 0, hook: run ? 1 : 0, gear: !flying || near ? 1 : 0, stores: Object.values(d.stores).some((n) => n > 0) || d.type === 'subhunter', units: d.units };
     if (d.frame === 'ship') {
-      const z = this.sunk(s, d, a); if (d.level === 1 && z === null) return; const slump = d.place.kind === 'wreck' ? 0.16 : 0; this.e.set(slump, -p.h, slump * 0.5); this.m.compose(this.v.set(p.x, p.z + (z ?? 0) - slump * 2.5, p.y), this.q.setFromEuler(this.e), this.one); this.aboard.add(d.type, item); return;
+      if (this.hidden(d)) return; const slump = d.place.kind === 'wreck' ? 0.16 : 0; this.e.set(slump, -p.h, slump * 0.5); this.m.compose(this.v.set(p.x, p.z - slump * 2.5, p.y), this.q.setFromEuler(this.e), this.one); this.aboard.add(d.type, item); return;
     }
     const rate = (d.pose.h - d.pose.ph + Math.PI * 3) % (Math.PI * 2) - Math.PI, goal = clamp(Math.atan((d.speed * rate) / DT / 9.81), -1, 1), b0 = this.bank.get(d.id) ?? 0, bank = b0 + (goal - b0) * ease(dt, 0.35); this.bank.set(d.id, bank);
     const climb = d.speed > 5 && d.type !== 'lifter' ? Math.atan((d.pose.z - d.pose.pz) / DT / d.speed) : -Math.min(0.2, d.speed * 0.003); worldPoint(ship, p.x, p.y, p.z, this.v);
@@ -60,12 +56,12 @@ export class Life {
   private smoke(s: Readonly<SimState>, dt: number): void {
     if (this.seen < 0 || this.seen > s.eventSeq) this.seen = s.eventSeq; const P = this.puffs, R = Math.random;
     for (const e of s.events) if (e.n > this.seen) { this.seen = e.n; if (e.frame !== 'ship') continue;
-      if (e.kind === 'catFire') for (let i = 0; i < 26; i++) P.add(e.x + i * 1.7 + R(), 0.2, e.y + (R() - 0.5) * 0.9, 9 + R() * 8, 1.2 + R() * 1.6, (R() - 0.5) * 1.5, 1.6 + R() * 2.2, 0.35, 2.1 + R() * 1.7, 1.15, 0.5);
+      if (e.kind === 'catFire') for (let i = 0; i < 40; i++) P.add(e.x + (i / 40) * (CATS.C1.to.x - CATS.C1.from.x) * 0.95 + R(), 0.2, e.y + (R() - 0.5) * 0.9, 9 + R() * 8, 1.2 + R() * 1.6, (R() - 0.5) * 1.5, 2.2 + R() * 2.6, 0.45, 2.8 + R() * 2.2, 1.35, 0.8);
       else if (e.kind === 'touch') for (let i = 0; i < 9; i++) P.add(e.x - i * 0.6, 0.2, e.y + (i % 2 ? 1 : -1) * 0.9, 10, 0.9, (R() - 0.5) * 2, 0.9 + R() * 0.7, 0.3, 1.9, 0.62, 0.55);
       else if (e.kind === 'crash') for (let i = 0; i < 34; i++) P.add(e.x + (R() - 0.5) * 5, 0.6, e.y + (R() - 0.5) * 5, (R() - 0.5) * 9, 3 + R() * 5, (R() - 0.5) * 9, 3 + R() * 3, 0.9, 5.5, 0.12 + R() * 0.2, 0.85); }
     // Thin steam from the catapult slots, thick while one is under tension. Black smoke from burning deck.
     this.owed += dt; if (this.owed < 0.09) return; this.owed = 0; for (const c of s.deck.cats) { const k = CATS[c.id], hot = c.phase !== 'idle'; if (R() < (hot ? 0.95 : 0.16)) P.add(k.from.x + R() * (hot ? 14 : 48), 0.15, k.from.y + (R() - 0.5) * 0.3, 0, 0.5 + R() * 0.5, 0, 1.4 + R(), 0.2, hot ? 1.5 : 0.9, 1.1, hot ? 0.42 : 0.2); }
-    for (const c of s.comps) if (c.fire > 0.05 && c.id.startsWith('FD')) P.add((c.id === 'FD1' ? -55 : c.id === 'FD2' ? -5 : 55) + (R() - 0.5) * 9, 0.8, -4 + (R() - 0.5) * 9, 0, 3 + R() * 2.5, 0, 5 + R() * 3, 1.2, 7 + c.fire * 5, 0.1 + R() * 0.08, 0.8);
+    for (const c of s.comps) if (c.fire > 0.05 && c.id.startsWith('FD')) { const k = compDef(c.id); P.add((k.x0 + k.x1) / 2 + (R() - 0.5) * 9, 0.8, (k.y0 + k.y1) / 2 + (R() - 0.5) * 9, 0, 3 + R() * 2.5, 0, 5 + R() * 3, 1.2, 7 + c.fire * 5, 0.1 + R() * 0.08, 0.8); }
   }
   private others(s: Readonly<SimState>, a: number, ship: ShipNow, now: number): void {
     const live = new Set<number>(); for (const o of s.actors as Actor[]) { if (o.dead && o.kind !== 'wreck') continue; live.add(o.id); let m = this.traffic.get(o.id); if (!m) { m = new THREE.Mesh(vesselGeometry(o.kind), this.trafficMat); m.rotation.order = 'YZX'; m.name = o.kind; this.traffic.set(o.id, m); this.world.add(m); } const p = poseNow(o.pose, a, this.p), up = isAir(o.kind) ? p.z : o.kind === 'submarine' && p.z < -5 ? -60 : Math.sin(now * 0.55 + o.id) * s.env.seaState * 0.22; worldPoint(ship, p.x, p.y, up, m.position); m.rotation.set(Math.sin(now * 0.43 + o.id) * 0.012 * s.env.seaState, Math.PI / 2 - p.h, Math.sin(now * 0.6 + o.id * 2) * 0.007 * s.env.seaState); }

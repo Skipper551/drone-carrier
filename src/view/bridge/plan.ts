@@ -35,4 +35,4 @@ export const WINDOW_EYE = { bow: { x: 3.75, y: 1.02, z: -1.75 }, aft: { x: -3.75
 export const LAYER_ISLAND = 3;
 
 /** How far the hangar deck lies under the flight deck, metres. The lifts travel this far. */
-export const HANGAR_DROP = 7.5;
+export { HANGAR_DROP } from '../../sim/data/layout.ts';

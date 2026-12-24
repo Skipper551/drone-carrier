@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Game } from '../../game/game.ts';
-import { DT, q, type BusId, type Drone, type SimState } from '../../sim/index.ts';
+import { q, type BusId, type Drone, type SimState } from '../../sim/index.ts';
 import { BUSES, POWER } from '../../sim/data/power.ts';
 import type { Mesher } from '../models/mesher.ts';
+import { stripStatus } from '../table/ctx.ts';
 import { C, css } from '../table/theme.ts';
 import { ROOM } from './plan.ts';
 import { PAINT } from './room.ts';
@@ -30,7 +31,7 @@ function airOps(g: G2, s: Readonly<SimState>): void {
   head(g, 'Air operations'); const air = s.drones.filter((d) => d.place.kind === 'air'), rank = (d: Drone): number => (d.phase === 'final' ? -1 : s.deck.stack.indexOf(d.id) >= 0 ? s.deck.stack.indexOf(d.id) : 50 + d.id); air.sort((a, b) => rank(a) - rank(b));
   mono(g, 20, true); if (!air.length) txt(g, 'Nobody airborne', 16, 70, C.dim);
   air.slice(0, 6).forEach((d, i) => { const y = 64 + i * 30, m = q.marginSeconds(s as SimState, d), bad = m < 0; mono(g, 20, true); txt(g, d.tail, 16, y); mono(g, 17); txt(g, PHASE[d.phase] ?? d.phase, 100, y, C.dim); g.strokeStyle = css(C.deckLine); g.strokeRect(250, y - 13, 92, 12); g.fillStyle = css(bad ? C.bad : d.battery < 0.25 ? C.caution : C.ink); g.fillRect(252, y - 11, 88 * d.battery, 8); txt(g, bad ? 'SHORT' : `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`, 412, y, bad ? C.bad : C.dim, 'right'); });
-  const st = s.deck.strip, foul = st.closed || st.foul.length > 0, use = st.claim !== null; g.fillStyle = css(foul ? (st.closed ? C.bad : C.caution) : use ? C.ink : C.deck, foul || use ? 1 : 1); g.fillRect(436, 54, 188, 62); mono(g, 24, true); txt(g, st.closed ? 'CLOSED' : st.foul.length ? 'FOUL' : use ? 'IN USE' : 'CLEAR', 530, 93, foul || use ? C.ground : C.ink, 'center'); mono(g, 14); txt(g, 'STRIP', 436, 48, C.dim);
+  const st = stripStatus(s as SimState).status, foul = st === 'foul' || st === 'closed', use = st === 'use'; g.fillStyle = css(st === 'closed' ? C.bad : st === 'foul' ? C.caution : use ? C.ink : C.deck); g.fillRect(436, 54, 188, 62); mono(g, 24, true); txt(g, { closed: 'CLOSED', foul: 'FOUL', use: 'IN USE', clear: 'CLEAR' }[st], 530, 93, foul || use ? C.ground : C.ink, 'center'); mono(g, 14); txt(g, 'STRIP', 436, 48, C.dim);
   const last = s.drones.filter((d) => d.landing && d.landing.wire > 0 && d.phase === 'none').sort((a, b) => b.phaseT - a.phaseT)[0]; mono(g, 14); txt(g, 'CATAPULTS', 436, 142, C.dim); s.deck.cats.forEach((c, i) => { mono(g, 17); txt(g, `${c.id} ${c.health <= 0 ? 'OUT' : c.phase === 'idle' ? 'ready' : c.phase}`, 436, 166 + i * 24, c.health <= 0 ? C.bad : C.ink); }); if (last?.landing) { mono(g, 14); txt(g, 'LAST TRAP', 436, 214, C.dim); mono(g, 17); txt(g, `${last.tail} wire ${last.landing.wire}`, 436, 238); }
 }
 /** The picture as the sensors have it: bow up, blurred by how sure they are. */
@@ -103,4 +104,3 @@ export class Stations {
     return { heading: ((h % TAU) + TAU) % TAU, speed: v * KN };
   }
 }
-void DT;
