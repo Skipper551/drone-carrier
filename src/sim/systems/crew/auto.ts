@@ -79,18 +79,24 @@ function repairTeam(s: SimState, c: CompState): void {
   if (best) assign(s, best, { kind: 'fix', comp: c.id }, { by: 'auto', why: 'Nearest free repair team' });
 }
 
+/** Out of a room that kills. People do this without being told, even when the crew waits for orders. True when it left or stays on the player's word. */
+export function flee(s: SimState, t: Team): boolean {
+  if (!fitIn(t)) return true; const c = s.comps[roomIndex[t.comp]!]!, told = t.taskSource.by === 'player';
+  if (deadly(c) && t.task.kind !== 'abandon' && !t.route.length) {
+    if (told && t.task.kind !== 'standby') { if (tell(s, `stay:${t.id}:${t.comp}`, 60)) report(s, 'bad', t.callsign, `We stay in ${low(t.comp)} on your order. ${c.fire > JUDGE.fire ? 'It is too hot to last long' : c.water > JUDGE.water ? 'The water is at the ceiling' : 'The air is nearly gone'}.`, { ref: teamRef(t) }); return true; }
+    if (assign(s, t, { kind: 'abandon' }, { by: 'auto', why: c.fire > JUDGE.fire ? 'Too hot to stay' : c.water > JUDGE.water ? 'The room is flooding' : 'No air left' })) report(s, 'bad', t.callsign, `Getting out, ${low(t.comp)}. ${c.fire > JUDGE.fire ? 'Too hot' : c.water > JUDGE.water ? 'Too much water' : 'No air'}.`, { cause: t.taskSource, ref: teamRef(t), because: c.because });
+    return true;
+  }
+  if (told) return false;
+  // Sitting about in smoke helps nobody.
+  if ((t.task.kind === 'standby' || t.task.kind === 'man' || t.task.kind === 'handle' || t.task.kind === 'rest') && !t.route.length && (c.fire > JUDGE.leave[compDef(t.comp).level]! || c.smoke > JUDGE.smoke || c.water > JUDGE.wet)) { assign(s, t, { kind: 'abandon' }, { by: 'auto', why: c.fire > JUDGE.leave[compDef(t.comp).level]! ? 'Fire in here' : c.smoke > JUDGE.smoke ? 'Smoke in here' : 'Water in here' }); return true; }
+  return false;
+}
 /** One team looking after itself: out of a room that kills, to bed when worn out, back when rested. */
 function mind(s: SimState, t: Team): void {
-  if (!fitIn(t)) return; const c = s.comps[roomIndex[t.comp]!]!, told = t.taskSource.by === 'player';
-  if (deadly(c) && t.task.kind !== 'abandon' && !t.route.length) {
-    if (told && t.task.kind !== 'standby') { if (tell(s, `stay:${t.id}:${t.comp}`, 60)) report(s, 'bad', t.callsign, `We stay in ${low(t.comp)} on your order. ${c.fire > JUDGE.fire ? 'It is too hot to last long' : c.water > JUDGE.water ? 'The water is at the ceiling' : 'The air is nearly gone'}.`, { ref: teamRef(t) }); return; }
-    if (assign(s, t, { kind: 'abandon' }, { by: 'auto', why: c.fire > JUDGE.fire ? 'Too hot to stay' : c.water > JUDGE.water ? 'The room is flooding' : 'No air left' })) report(s, 'bad', t.callsign, `Getting out, ${low(t.comp)}. ${c.fire > JUDGE.fire ? 'Too hot' : c.water > JUDGE.water ? 'Too much water' : 'No air'}.`, { cause: t.taskSource, ref: teamRef(t), because: c.because });
-    return;
-  }
-  if (t.task.kind === 'firefight' && !t.route.length && t.comp === t.task.comp && t.progress > 12 && c.fire > 0.45 && s.teams.filter((o) => o.task.kind === 'firefight' && 'comp' in o.task && o.task.comp === t.comp).length === 1 && tell(s, `losing:${c.id}`, 75)) report(s, 'warn', t.callsign, `We can only just hold it, ${low(t.comp)}. Send another team.`, { ref: teamRef(t), because: c.because });
-  if (told) return;
-  // Sitting about in smoke helps nobody.
-  if ((t.task.kind === 'standby' || t.task.kind === 'man' || t.task.kind === 'handle' || t.task.kind === 'rest') && !t.route.length && (c.fire > JUDGE.leave[compDef(t.comp).level]! || c.smoke > JUDGE.smoke || c.water > JUDGE.wet)) { assign(s, t, { kind: 'abandon' }, { by: 'auto', why: c.fire > JUDGE.leave[compDef(t.comp).level]! ? 'Fire in here' : c.smoke > JUDGE.smoke ? 'Smoke in here' : 'Water in here' }); return; }
+  if (flee(s, t)) return; const c = s.comps[roomIndex[t.comp]!]!;
+  if (t.task.kind === 'firefight' && !t.route.length && t.comp === t.task.comp && t.progress > 15 && c.fire > 0.3 && s.teams.filter((o) => o.task.kind === 'firefight' && 'comp' in o.task && o.task.comp === t.comp).length === 1 && tell(s, `losing:${c.id}`, 75)) report(s, 'warn', t.callsign, `We can only just hold it, ${low(t.comp)}. Send another team.`, { ref: teamRef(t), because: c.because });
+  if (t.taskSource.by === 'player') return;
   if (t.fatigue > TIRED.relieve && (t.task.kind === 'standby' || t.task.kind === 'handle' || t.task.kind === 'fix')) { const q = s.comps[roomIndex['QTR']!]!; if (q.fire === 0 && q.smoke < 0.3 && s.teams.filter((o) => o.kind === t.kind && o.task.kind === 'rest').length === 0) assign(s, t, { kind: 'rest' }, { by: 'auto', why: 'Worn out' }); }
   else if (t.task.kind === 'rest' && t.fatigue < TIRED.rested) relieve(s, t, 'Rested');
   else if (t.task.kind === 'standby' && !t.route.length && (t.comp !== teamDef(t).home || teamDef(t).post.kind !== 'standby')) { const h = s.comps[roomIndex[teamDef(t).home]!]!; if (workable(h) && !t.trapped) relieve(s, t, 'Back to the usual post'); }

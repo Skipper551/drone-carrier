@@ -92,6 +92,7 @@ function relight(s: SimState, d: Drone): void {
 }
 
 function magazines(s: SimState): void {
+  if (s.damage.doom) return;
   for (const m of s.magazines) {
     const i = roomIndex[m.id === 'magFwd' ? 'MGF' : 'MGA']!, c = s.comps[i]!, name = COMPS[i]!.name, ref = { kind: 'magazine' as const, id: m.id };
     if (c.flooding && m.flooding < 1) {

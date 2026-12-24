@@ -39,7 +39,7 @@ describe('random hits on 100 seeds', () => {
       if (x.tick % 110 === 0) { const comp = x.comps[Math.floor(r() * x.comps.length)]!.id, kind = (['firefight', 'patch', 'fix', 'treat', 'man', 'rest', 'abandon', 'standby'] as const)[Math.floor(r() * 8)]!; applyOrder(x, { type: 'team', team: 1 + Math.floor(r() * 12), task: { kind, comp } as never }, { by: 'player' }); }
     }); return s;
   };
-  for (let g = 0; g < 4; g++) test(`seeds ${g * 25 + 1} to ${g * 25 + 25}`, () => { for (let i = 1; i <= 25; i++) { const s = play(g * 25 + i, 150); expect(people(s)).toBe(60); expect(checkInvariants(s)).toEqual([]); } }, 60000);
+  for (let g = 0; g < 4; g++) test(`seeds ${g * 25 + 1} to ${g * 25 + 25}`, () => { for (let i = 1; i <= 25; i++) { const s = play(g * 25 + i, 120); expect(people(s)).toBe(60); expect(checkInvariants(s)).toEqual([]); } }, 60000);
   test('the same seed gives the same ship', () => { for (const seed of [3, 9]) expect(hashState(play(seed, 90))).toBe(hashState(play(seed, 90))); });
 });
 

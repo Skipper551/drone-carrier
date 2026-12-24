@@ -10,7 +10,7 @@ import type { CompState, CrewTask, OrderSource, SimState, Team } from '../../typ
 import { brokenGear } from '../damage/gear.ts';
 import { roomIndex, SIZE } from '../damage/rooms.ts';
 import { arrived, clock, count, healthCap, opsManned, paceOf, placeOf, refuge, strength, teamDef, teamPreview, teamRef, trappedNow, vigour, woundedAt } from './api.ts';
-import { decide, needsHelp } from './auto.ts';
+import { decide, flee, needsHelp } from './auto.ts';
 import { fitIn, hurtWith, kill, levelZ, standAt, whereIs, wound } from './people.ts';
 import { doorBetween, doorIndex, findWay, hasSky, region } from './route.ts';
 
@@ -20,7 +20,7 @@ const SECOND = Math.round(1 / DT);
 
 export function crewSystem(s: SimState): void {
   const slow = s.tick % SECOND === 4;
-  if (slow) { trapped(s); if (s.crewAuto) decide(s); s.ruleLoad.capacity = 6 * opsManned(s); }
+  if (slow) { trapped(s); if (s.crewAuto) decide(s); else for (const t of s.teams) flee(s, t); s.ruleLoad.capacity = 6 * opsManned(s); }
   for (const t of s.teams) { keepPrev(t.pose); if (fitIn(t)) { walk(s, t); work(s, t); } tire(s, t); if (slow) suffer(s, t); }
   if (slow) beds(s);
 }
