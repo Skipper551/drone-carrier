@@ -238,7 +238,9 @@ describe('rules alone', () => {
   }, 60000);
   test('twenty rules cost less than a tenth of a millisecond a step', () => {
     const s = createState(SCENARIOS.sandbox!, 1); add(s, ...[...DECK_DRILL, ...RULES_ONLY, ...STARTER_RULES.map((r) => ({ ...r, enabled: true }))].slice(0, 20)); expect(s.rules.length).toBe(20); let ms = 0; const steps = 6000;
-    for (let i = 0; i < steps; i++) { s.ruleLoad.capacity = 24; s.tick++; s.time = s.tick / 10; const t = performance.now(); rulesSystem(s); ms += performance.now() - t; s.tick--; const next = s.ruleLoad.next; s.ruleLoad.next = 1e9; step(s); s.ruleLoad.next = next; } expect(ms / steps).toBeLessThan(0.1);
+    // Time this thread really worked. On a busy machine the clock on the wall also counts the time it stood waiting for its turn.
+    const now = (): number => { const c = process.threadCpuUsage(); return (c.user + c.system) / 1000; };
+    for (let i = 0; i < steps; i++) { s.ruleLoad.capacity = 24; s.tick++; s.time = s.tick / 10; const t = now(); rulesSystem(s); ms += now() - t; s.tick--; const next = s.ruleLoad.next; s.ruleLoad.next = 1e9; step(s); s.ruleLoad.next = next; } expect(ms).toBeGreaterThan(0); expect(ms / steps).toBeLessThan(0.1);
   }, 60000);
   test('books full of nonsense keep the ship in one piece and the radio readable', () => {
     for (const seed of [3, 28, 41, 60]) { const o = nonsense(seed, 200); expect(o.busiest, `seed ${seed}`).toBeLessThanOrEqual(RULES.busiest + RULES.hands); expect(o.reports, `seed ${seed}`).toBeLessThan(40); }
