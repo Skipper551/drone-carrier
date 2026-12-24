@@ -17,7 +17,7 @@ export function droneState(s: SimState, d: Drone): string {
     case 'gone': return d.place.how;
     case 'wreck': return 'Wrecked, needs a deck team';
     case 'loose': return m ? `Waiting for a tow to ${to}` : 'Adrift on deck';
-    case 'strip': return 'On the strip';
+    case 'strip': return d.phase === 'rollout' ? 'Stopping' : m ? `On the strip. ${m.why ? m.why.text : `Waiting for a tow to ${to}`}` : 'On the strip, with nowhere to go yet';
     case 'tow': return m?.phase === 'liftRide' || m?.phase === 'liftWait' ? `On ${LIFTS[m.via ?? 'L1'].name.toLowerCase()}, going to ${to}` : `Under tow to ${to}`;
     case 'spot': {
       const at = spotDef(d.place.spot), where = at.kind === 'cat' || at.kind === 'pad' || at.kind === 'lift' ? `On ${at.name.toLowerCase()}` : at.level ? `In ${at.kind === 'heavy' ? at.name.toLowerCase() : 'bay ' + at.name}` : `Parked on ${at.name}`;
@@ -26,7 +26,8 @@ export function droneState(s: SimState, d: Drone): string {
       if (d.charge) return `${where}, ${d.chargeRate > 0 ? `charging, full in ${mmss((1 - d.battery) / d.chargeRate)}` : 'plugged in, no power'}`; return where;
     }
     case 'air': {
-      const phase: Partial<Record<Drone['phase'], string>> = { launch: 'Climbing away', return: 'Coming home', marshal: 'Holding in the stack', final: 'On final', bolter: 'Missed the wires, going round', waveOff: 'Waved off, going round', rollout: 'Stopping', hover: 'Hovering over the pad' };
+      const phase: Partial<Record<Drone['phase'], string>> = { launch: 'Climbing away', return: 'Coming home',  final: 'On final', bolter: 'Missed the wires, going round', waveOff: 'Waved off, going round', rollout: 'Stopping', hover: 'Hovering over the pad' };
+      if (d.phase === 'marshal') { const far = Math.hypot(d.pose.x - s.ship.x, d.pose.y - s.ship.y); return d.cleared ? 'Cleared to land' : far > 1600 ? `Coming to the stack, ${(far / 1000).toFixed(1)} km out` : 'Holding in the stack'; }
       return phase[d.phase] ?? (d.mission ? missionText(s, d.mission) + (d.phase === 'transit' ? ', on the way' : '') : 'Holding');
     }
   }

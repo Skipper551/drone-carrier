@@ -8,6 +8,14 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...ki
 export function button(label: string, cls: string, onClick: (e: MouseEvent) => void, title = ''): HTMLButtonElement {
   const b = h('button', cls, label); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); }); return b;
 }
+/** A button that has to be held down for a moment. A short press only says so. */
+export function holdButton(label: string, cls: string, run: () => void, ms = 550): HTMLButtonElement {
+  const b = h('button', 'hold ' + cls, label), said = label; b.type = 'button'; b.title = 'Hold to confirm'; b.style.setProperty('--hold', ms + 'ms'); let timer = 0, note = 0;
+  const start = (): void => { if (timer) return; b.classList.add('holding'); timer = window.setTimeout(() => { timer = 0; b.classList.remove('holding'); run(); }, ms); };
+  const stop = (): void => { if (!timer) return; clearTimeout(timer); timer = 0; b.classList.remove('holding'); b.textContent = 'Keep holding'; clearTimeout(note); note = window.setTimeout(() => { b.textContent = said; }, 1200); };
+  b.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) start(); }); for (const k of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) b.addEventListener(k, stop);
+  b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) start(); } }); b.addEventListener('keyup', stop); b.addEventListener('click', (e) => e.stopPropagation()); return b;
+}
 const memo = new WeakMap<Element, Record<string, string>>();
 const changed = (e: Element, k: string, v: string): boolean => { let m = memo.get(e); if (!m) { m = {}; memo.set(e, m); } if (m[k] === v) return false; m[k] = v; return true; };
 /** These touch the page only when something changed, so panels can be updated every frame. */

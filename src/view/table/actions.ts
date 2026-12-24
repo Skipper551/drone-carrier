@@ -3,7 +3,7 @@ import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/ind
 import { LIFTS, SPOTS } from '../../sim/data/layout.ts';
 
 /** One thing the player can do to one object. Menus, cards, keys and right click all use this list. */
-export interface Action { id: string; label: string; key?: string; orders: Order[]; /** Why it cannot be done right now. */ off?: string; /** What right click and double click do. */ main?: boolean; danger?: boolean; /** Already in effect. */ on?: boolean }
+export interface Action { id: string; label: string; key?: string; orders: Order[]; /** Why it cannot be done right now. */ off?: string; /** What right click and double click do. */ main?: boolean; danger?: boolean; /** Already in effect. */ on?: boolean; /** Costly by accident: its button has to be held. */ hold?: boolean }
 
 const freeSpot = (s: SimState, id: SpotId): boolean => !q.occupantOf(s, id) && !s.deck.moves.some((m) => m.to === id) && !(id in s.deck.closedSpots) && !s.drones.some((d) => d.recoverTo === id);
 export function freeSpots(s: SimState, d: Drone, level: 0 | 1): SpotId[] {
@@ -49,10 +49,10 @@ function droneActions(s: SimState, d: Drone): Action[] {
   if (d.place.kind === 'gone') return out;
   if (d.place.kind === 'air') {
     const homing = d.phase === 'return' || d.phase === 'marshal';
-    if (d.phase === 'final') out.push({ id: 'waveOff', label: 'Wave off', key: 'Backspace', main: true, orders: [{ type: 'waveOff', drone: id }] });
+    if (d.phase === 'final') out.push({ id: 'waveOff', label: 'Wave off', key: 'Backspace', hold: true, orders: [{ type: 'waveOff', drone: id }] });
     else {
       out.push({ id: 'recall', label: homing ? 'Coming home' : 'Recall', key: 'R', main: !homing, on: homing, orders: [{ type: 'recall', drone: id }] });
-      out.push({ id: 'land', label: 'Clear to land', key: 'C', main: homing, orders: [{ type: 'land', drone: id }] });
+      out.push({ id: 'land', label: d.cleared ? 'Cleared to land' : 'Clear to land', key: 'C', main: homing && !d.cleared, on: d.cleared, orders: d.cleared ? [] : [{ type: 'land', drone: id }] });
     }
     if (d.mission && !homing) out.push({ id: 'hold', label: 'Drop the mission and hold', orders: [{ type: 'mission', drone: id, mission: null }] });
     if (d.type === 'swarm') out.push({ id: 'abandon', label: `Abandon ${d.units} units`, danger: true, orders: [{ type: 'abandon', drone: id }] });
@@ -80,7 +80,7 @@ function droneActions(s: SimState, d: Drone): Action[] {
   }
   if (a.folds) out.push({ id: 'fold', label: d.foldTarget ? 'Spread wings' : 'Fold wings', orders: [{ type: 'fold', drone: id, folded: !d.foldTarget }] });
   if (d.level === 0 && sp && !cat) out.push({ id: 'lash', label: d.lashed ? 'Take the lashings off' : 'Lash down', on: d.lashed, orders: [{ type: 'lash', drone: id, on: !d.lashed }] });
-  if (d.manual) out.push({ id: 'release', label: 'Hand back to the rules', orders: [{ type: 'releaseManual', drone: id }] });
+  if (d.manual) out.push({ id: 'release', label: 'Let the rules decide again', orders: [{ type: 'releaseManual', drone: id }] });
   if (d.armed) out.push({ id: 'drop', label: 'Dump its weapons', danger: true, orders: [{ type: 'dropStores', drone: id }] });
   if (d.level === 0) out.push({ id: 'over', label: 'Push overboard', danger: true, orders: [{ type: 'pushOverboard', drone: id }] });
   return out;

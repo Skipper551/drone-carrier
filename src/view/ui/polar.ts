@@ -7,7 +7,7 @@ import { clamp, deg3, KN, kn, lerp, mmss, STRIP_ANGLE } from '../table/ctx.ts';
 import type { Interact } from '../table/interact.ts';
 import type { Layout } from '../table/layout.ts';
 import { C, css } from '../table/theme.ts';
-import { focusMode, landCraft, launchCraft, margin, windAt, type Craft, type Mode } from './craft.ts';
+import { catOf, focusMode, landCraft, launchCraft, margin, windAt, type Craft, type Mode } from './craft.ts';
 import { cue } from './cue.ts';
 import { attr, h, show, style, text } from './dom.ts';
 import { bestForBoth, buildPatch, drawPolar, TOP_KN, type Patch, type PolarView } from './polar-draw.ts';
@@ -15,7 +15,7 @@ import { bestForBoth, buildPatch, drawPolar, TOP_KN, type Patch, type PolarView 
 const R1 = 146, CARD1 = 26, W1 = 372, H1 = 474, GROW = 0.14;
 export const side = (c: number): string => Math.abs(kn(c)) < 0.5 ? '' : c > 0 ? ' S' : ' P';
 
-interface Forecast { at: number; key: string; pv: HelmPreview; mode: Mode; craft: Craft; odds: number[]; inside: boolean[]; opens: number | null; closes: number | null }
+interface Forecast { at: number; key: string; pv: HelmPreview; mode: Mode; craft: Craft; odds: number[]; inside: boolean[]; opens: number | null; closes: number | null; stop: string }
 
 /** Vane with inertia: it lags the wind and shivers in gusts. Only for the eye. */
 class Vane {
@@ -126,12 +126,15 @@ export class WindPolar {
       const at = { heading: p.heading, speed: p.speed }, w = windAt(s, p.heading, p.speed), m = margin(s, mode, craft.type, w, p.heading, p.speed); inside.push(m > 0);
       const d = craft.drone, k = d ? (mode === 'land' ? q.landCheck(s, d.id, at) : q.launchCheck(s, d.id, 'C1', at)).odds.good : m > 0 ? 1 : clamp(1 + m, 0, 1); odds.push(k);
     }
-    const i0 = inside.indexOf(true), i1 = i0 < 0 ? -1 : inside.indexOf(false, i0); this.forecast = { at: now, key, pv, mode, craft, odds, inside, opens: i0 < 0 ? null : pv.samples[i0]!.t, closes: i1 < 0 ? null : pv.samples[i1]!.t };
+    // Wind is not the only thing that shuts a deck.
+    const c0 = craft.drone ? (mode === 'land' ? q.landCheck(s, craft.drone.id) : q.launchCheck(s, craft.drone.id, catOf(craft.drone) ?? 'C1')).blocked[0] : undefined, dry = craft.drone && mode === 'land' && craft.drone.phase !== 'final' && q.marginSeconds(s, craft.drone) < 0, stop = c0?.text ?? (dry ? 'not enough battery to get here' : mode === 'land' && s.deck.strip.closed ? s.deck.strip.closed.text : '');
+    const i0 = inside.indexOf(true), i1 = i0 < 0 ? -1 : inside.indexOf(false, i0); this.forecast = { at: now, key, pv, mode, craft, odds, inside, opens: i0 < 0 ? null : pv.samples[i0]!.t, closes: i1 < 0 ? null : pv.samples[i1]!.t, stop };
     this.act.track = pv.samples;
   }
   /** One line about the window, also used outside the disc. */
   windowLine(): { text: string; open: boolean } {
     const f = this.forecast; if (!f) return { text: '', open: false }; const job = f.mode === 'land' ? 'landing' : 'launch', who = f.craft.name ? `${f.craft.name} ${job}` : job.charAt(0).toUpperCase() + job.slice(1);
+    if (f.stop) return { text: `${who}: ${f.stop}`, open: false };
     if (f.opens === null) return { text: `${who}: no window in the next 90 s`, open: false };
     const last = f.closes === null ? 'stays open' : `closes ${mmss(f.closes)}`; return f.opens === 0 ? { text: `${who} open now, ${last}`, open: true } : { text: `${who} opens ${mmss(f.opens)}, ${f.closes === null ? 'stays open' : 'lasts ' + mmss(f.closes - f.opens)}`, open: false };
   }
@@ -160,7 +163,7 @@ export class WindPolar {
     g.font = cssFont('bold', 13); g.fillStyle = css(C.ink); g.fillText(line.text, x, y + 11); const need = f.pv.notches, have = this.s.power.want.propulsion; g.font = cssFont('sans', 11); g.textAlign = 'right'; g.fillStyle = css(need > have ? C.caution : C.dim); g.fillText(`power ${need}${need > have ? `, has ${have}` : ''}`, x + w, y + 11); g.textAlign = 'left';
     for (let i = 0; i < n; i++) {
       const bx = x + i * bw, bh = Math.max(1, f.odds[i]! * hh); g.fillStyle = css(C.ground); g.fillRect(bx, top, bw - 1, hh);
-      if (f.inside[i]) { g.fillStyle = css(C.ink); g.fillRect(bx, top + hh - bh, bw - 1, bh); } else { g.fillStyle = css(C.deckLine, 0.7); g.fillRect(bx, top + hh - bh, bw - 1, bh); }
+      if (f.inside[i] && !f.stop) { g.fillStyle = css(C.ink); g.fillRect(bx, top + hh - bh, bw - 1, bh); } else { g.fillStyle = css(C.deckLine, 0.7); g.fillRect(bx, top + hh - bh, bw - 1, bh); }
     }
     // Heel: a thin line about the middle, five degrees to the edge.
     g.beginPath(); f.pv.samples.forEach((p, i) => { const px = x + (i + 0.5) * bw, py = top + hh + 9 + clamp((p.heel * 57.3) / 6, -1, 1) * 7; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.lineWidth = 1.5; g.strokeStyle = css(C.dim); g.stroke();

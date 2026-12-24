@@ -1,7 +1,7 @@
 import type { Contact, Drone, LiftId, Mission, Order, OrderResult, Reason, Ref, SimState, SpotId, Vec2 } from '../../sim/index.ts';
 import { airborne, findDrone, frameOf, onBoard, q, spotDef } from '../../sim/index.ts';
 import { shipToWorld } from '../../sim/core/math.ts';
-import { CATS, COMPS, DOORS, LIFTS, SPOTS, STRIP } from '../../sim/data/layout.ts';
+import { CATS, COMPS, DECK, DOORS, ISLAND, LIFTS, SPOTS, STRIP } from '../../sim/data/layout.ts';
 import type { Game, LayerId } from '../../game/game.ts';
 import type { HelmSample, MovePreview } from '../../sim/queries.ts';
 import type { SheetPointer } from '../contracts.ts';
@@ -95,7 +95,10 @@ export class Interact {
 
   // ---- giving orders ---------------------------------------------------------------------------
 
+  /** Forget everything in the hand, for a new watch. */
+  closeAll(): void { this.drag = null; this.press = null; this.menu = this.tip = null; this.helm = null; this.queued.clear(); }
   order(o: Order, at: Ref | null = null): OrderResult {
+    if (this.s.outcome) { const reason: Reason = { code: 'over', text: 'The watch is over', refs: [] }; this.refuse(reason, at); return { ok: false, reason }; }
     const r = this.game.order(o, at); if (r.ok) { cue('order'); if (this.game.paused && 'drone' in o) this.queued.set(o.drone, Infinity); } else cue('refused'); return r;
   }
   orders(list: Order[], at: Ref | null = null): boolean { for (const o of list) if (!this.order(o, at).ok) return false; return true; }
@@ -196,8 +199,8 @@ export class Interact {
         const k = Math.exp(clamp(e.delta, -240, 240) * 0.0016), next = clamp(this.sea.halfTo * k, 900, 36000); this.sea.halfTo = next; return true;
       }
       case 'context': return true;
-      case 'cancel': this.cancelDrag(); this.press = null; this.menu = this.tip = null; ui.hover = null; this.hoverRef = null; return true;
-      case 'leave': if (!this.drag) { ui.hover = null; this.hoverRef = null; this.tip = null; } return false;
+      case 'cancel': this.cancelDrag(); this.press = null; this.menu = this.tip = null; ui.hover = null; this.hoverRef = null; this.x = this.y = -1; return true;
+      case 'leave': if (!this.drag) { this.x = this.y = -1; ui.hover = null; this.hoverRef = null; this.tip = null; } return false;
     }
   }
   /** Double click on an airframe opens its card in full. The panels listen. */
@@ -249,15 +252,23 @@ export class Interact {
 
   private tooSmall(d: Drone, lift: LiftId): string | null { if (!frameOf(d).big || LIFTS[lift].big) return null; const other = (Object.keys(LIFTS) as LiftId[]).find((x) => LIFTS[x].big); return `${LIFTS[lift].name} is too small for ${d.tail}${other ? `. Use ${LIFTS[other].name.toLowerCase()}` : ''}`; }
 
+  /** Why letting go here does nothing. Silent close to where it was picked up, so putting it back is no error. */
+  private nowhere(d: Drag): Chip | null {
+    const a = findDrone(this.s, d.ids[0]!); if (!a || Math.hypot(d.x - d.x0, d.y - d.y0) < 40) return null; const no = (text: string): Chip => ({ text, tone: 'no', refs: [] }), k = this.deckAt(d.x, d.y, 24); if (!k) return null;
+    if (airborne(a)) return k.level === 0 ? no(`${a.tail} is in the air. Drop it on the strip to land it`) : null; if (k.level === 2) return no('No room for aircraft down there'); const shape = k.level === 0 ? DECK.outline : null;
+    if (shape && !inside(shape, k.x, k.y)) return no(`That is over the side. ${a.tail} can only be pushed overboard from its card`);
+    if (k.level === 0) { if (k.x > ISLAND.x0 && k.x < ISLAND.x1 && k.y > ISLAND.y0 - 1) return no('That is the bridge'); const rx = k.x - STRIP.from.x, ry = k.y - STRIP.from.y, off = rx * STRIP_N.x + ry * STRIP_N.y, al = rx * STRIP_U.x + ry * STRIP_U.y; if (Math.abs(off) < STRIP.width / 2 && al > 0 && al < STRIP_LEN) return no('The strip has to stay clear. Nothing parks there'); }
+    return no('No parking spot here');
+  }
   private retarget(): void {
     const d = this.drag!; if (d.kind === 'pan') { if (this.chart) { this.sea.cx = d.gx - (d.x - d.x0) / this.chart.scale; this.sea.cy = d.gy - (d.y - d.y0) / this.chart.scale; } return; }
     const x = d.x + d.gx, y = d.y + d.gy, t = this.targetAt(d.x, d.y) ?? (d.gx || d.gy ? this.targetAt(x, y) : null), was = JSON.stringify(d.target);
     // Passing slowly over a lift pins it for the trip.
     const over = t?.kind === 'lift' ? t.lift : null; if (over) { if (this.pinAt?.lift !== over) this.pinAt = { lift: over, t: this.now }; } else this.pinAt = null;
-    d.target = t; if (JSON.stringify(t) !== was) { this.asked = 0; this.assess(); if (t && t.kind !== 'sea') cue('snap'); } else if (t?.kind === 'sea') this.assess();
+    d.target = t; if (!t && d.kind === 'drone') d.chip = this.nowhere(d); if (JSON.stringify(t) !== was) { this.asked = 0; this.assess(); if (t && t.kind !== 'sea') cue('snap'); } else if (t?.kind === 'sea') this.assess();
   }
   private assess(): void {
-    const d = this.drag; if (!d) return; d.preview = null; d.chip = null; this.asked = this.now; const t = d.target; if (!t) return;
+    const d = this.drag; if (!d) return; d.preview = null; d.chip = null; this.asked = this.now; const t = d.target; if (!t) { if (d.kind === 'drone') d.chip = this.nowhere(d); return; }
     if (d.kind === 'team') { d.chip = this.teamChip(d.ids[0]!, t); return; }
     if (d.kind === 'mount') { d.chip = t.kind === 'sea' && t.contact !== null ? { text: `Aim at ${nameOf(this.s, { kind: 'contact', id: t.contact })}`, tone: 'ok', refs: [] } : null; return; }
     const a = findDrone(this.s, d.ids[0]!); if (!a) return;
@@ -300,7 +311,7 @@ export class Interact {
 
   private drop(): void {
     const d = this.drag!; this.drag = null; this.pinAt = null; const t = d.target; if (d.kind === 'pan') return;
-    if (!t) { this.slideBack(d); if (d.kind === 'drone') cue('tap'); return; }
+    if (!t) { this.slideBack(d); if (d.kind === 'drone') { if (d.chip) this.refuse({ code: 'nowhere', text: d.chip.text, refs: [] }, { kind: 'drone', id: d.ids[0]! }); else cue('tap'); } return; }
     if (d.kind === 'team') { const task = this.teamTask(d.ids[0]!, t); if (task) this.order({ type: 'team', team: d.ids[0]!, task }, { kind: 'team', id: d.ids[0]! }); return; }
     if (d.kind === 'mount') { if (t.kind === 'sea' && t.contact !== null) { const m = this.s.mounts.find((x) => x.id === d.mount)!; this.order({ type: 'target', mount: m.id, contact: t.contact, on: true }, { kind: 'mount', id: m.id }); } return; }
     let ok = true; const taken = new Set<SpotId>();
@@ -396,6 +407,7 @@ export class Interact {
 
 const short = (r: Reason): string => r.text.charAt(0).toLowerCase() + r.text.slice(1);
 
+function inside(poly: readonly (readonly [number, number])[], x: number, y: number): boolean { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i]!, [xj, yj] = poly[j]!; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; }
 /** What a drone does when dropped on a point of sea: its own job, or the one the contact there calls for. */
 export function missionFor(s: SimState, d: Drone, t: { x: number; y: number; contact: number | null }): Mission | string {
   const c = t.contact === null ? null : s.contacts.find((k) => k.id === t.contact) ?? null, hostile = c && (c.playerId ?? c.guess) === 'hostile', x = t.x, y = t.y;

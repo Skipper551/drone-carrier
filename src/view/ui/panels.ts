@@ -10,8 +10,9 @@ import { inRect, type Layout, type LevelView, type Rect } from '../table/layout.
 import { applyTokens } from '../table/theme.ts';
 import { findCrises, type Crisis } from './crises.ts';
 import { cue } from './cue.ts';
+import { EndScreen } from './end.ts';
 import { droneState, fit, marginText, pct, taskText, tipLines } from './describe.ts';
-import { attr, button, h, place, Rows, show, style, text, toggle } from './dom.ts';
+import { attr, button, h, holdButton, place, Rows, show, style, text, toggle } from './dom.ts';
 import { icon } from './icon.ts';
 import { Overlay } from './overlay.ts';
 import { WindPolar } from './polar.ts';
@@ -28,11 +29,11 @@ const bat = (): HTMLElement => h('div', 'bat', h('i'), h('i'), h('i'), h('i'));
 export class Panels {
   readonly root = h('div', 'dc'); readonly polar: WindPolar; readonly overlay: Overlay;
   private parts: Part[] = []; private L!: Layout; private at = -1; private tab: 'orders' | 'helm' | 'power' = 'orders'; private tabsbar = h('div', 'tabsbar'); private polarShown = true;
-  crises: Crisis[] = [];
+  crises: Crisis[] = []; private end: EndScreen;
 
   constructor(private act: Interact) {
     applyTokens(this.root); const helm = h('div', 'panel dock helm', h('span', 'cap', 'Helm and wind'));
-    this.parts.push(this.topBar(), this.stack(), this.rightColumn(), this.power(), this.slot()); this.root.append(helm); this.helm = helm; this.polar = new WindPolar(act, helm, this.root); this.overlay = new Overlay(act, this.root); this.overlay.dial = this.polar;
+    this.parts.push(this.topBar(), this.stack(), this.rightColumn(), this.power(), this.slot()); this.root.append(helm); this.helm = helm; this.polar = new WindPolar(act, helm, this.root); this.overlay = new Overlay(act, this.root); this.overlay.dial = this.polar; this.end = new EndScreen(act, this.root);
     this.root.append(this.tabsbar); for (const [id, label] of [['orders', 'Orders'], ['helm', 'Helm'], ['power', 'Power']] as const) { const b = button(label, '', () => { this.tab = id; this.layoutTabs(); }); b.dataset.tab = id; this.tabsbar.append(b); }
     this.root.addEventListener('pointerdown', () => { act.lastInput = performance.now() / 1000; }, true);
     act.crisis = () => this.crises[0]?.ref ?? null; act.openMenu = () => this.openMenu();
@@ -51,7 +52,7 @@ export class Panels {
   }
 
   update(now: number, dt: number, V: Record<0 | 1 | 2, LevelView>): void {
-    const s = this.act.s; if (now - this.at > 0.1) { this.at = now; this.crises = findCrises(s); for (const p of this.parts) p.update(s, now); }
+    const s = this.act.s; if (now - this.at > 0.1) { this.at = now; this.crises = findCrises(s); for (const p of this.parts) p.update(s, now); this.end.update(s); }
     this.overlay.update(now, V); this.polar.update(dt, now, this.polarShown);
   }
 
@@ -72,12 +73,12 @@ export class Panels {
   private topBar(): Part {
     const g = this.act.game, clock = h('span', 'mono'), speeds = h('span', 'seg'), layers = h('span', 'seg'), goal = h('div', 'goal'), gName = h('span'), gTime = h('b', 'mono'), conf = h('span', 'mono'), bar = h('i'), meter = h('div', 'meter', bar), count = h('span', 'cap');
     const speed = [button('II', '', () => { g.paused = !g.paused; cue('clock'); }, 'Pause (space)'), ...([1, 2, 4] as const).map((k) => button(`${k}x`, '', () => { g.speed = k; g.paused = false; cue('clock'); }, `${k} times speed`))]; speeds.append(...speed);
-    const defs: [LayerId, string][] = [['deck', 'Deck'], ['hangar', 'Hangar'], ['comps', 'Compartments'], ['sea', 'Sea']], tabs = defs.map(([id, name], i) => { const b = button('', '', () => this.act.setLayer(id), `Layer ${i + 1}`); b.append(h('kbd', '', String(i + 1)), h('span', '', name)); return b; }); layers.append(...tabs); goal.append(gName, gTime);
+    const defs: [LayerId, string][] = [['deck', 'Deck'], ['hangar', 'Hangar'], ['comps', 'Compartments'], ['sea', 'Sea']], tabs = defs.map(([id, name], i) => { const b = button('', '', () => this.act.setLayer(id), `Layer ${i + 1}`); b.dataset.layer = id; b.append(h('kbd', '', String(i + 1)), h('span', '', name)); return b; }); layers.append(...tabs); goal.append(gName, gTime);
     const el = h('div', 'top', h('span', 'name', 'HALCYON'), clock, speeds, layers, goal, count, h('span', 'row', h('span', 'cap hide', 'Confidence'), meter, conf), button('Menu', '', () => this.openMenu())); this.root.append(el); const paused = h('div', 'pausebar', 'PAUSED. ORDERS WAIT'); this.root.append(paused);
     return {
       resize: (L) => { place(el, L.top); style(paused, 'left', L.main.x + L.main.w / 2 - 90 + 'px'); style(paused, 'top', L.top.h + 'px'); defs.forEach(([, name], i) => { (tabs[i]!.lastChild as HTMLElement).textContent = L.compact ? '' : name; }); },
       update: (s) => {
-        text(clock, mmss(s.time)); speed.forEach((b, i) => attr(b, 'aria-pressed', String(i === 0 ? g.paused : !g.paused && g.speed === [0, 1, 2, 4][i]))); tabs.forEach((b, i) => attr(b, 'aria-pressed', String(g.ui.layer === defs[i]![0]))); show(paused, g.paused);
+        const over = !!s.outcome; text(clock, mmss(s.time)); toggle(clock, 'dim', over); speed.forEach((b, i) => { b.disabled = over; attr(b, 'aria-pressed', String(!over && (i === 0 ? g.paused : !g.paused && g.speed === [0, 1, 2, 4][i]))); }); tabs.forEach((b, i) => attr(b, 'aria-pressed', String(g.ui.layer === defs[i]![0]))); show(paused, g.paused && !over);
         const t = s.taskings.filter((x) => x.status === 'active').sort((a, b) => (a.deadline ?? 1e9) - (b.deadline ?? 1e9))[0]; text(gName, t ? t.title : ''); const left = t?.deadline != null ? t.deadline - s.time : null; text(gTime, left === null ? '' : mmss(left)); toggle(gTime, 'warn', left !== null && left < 60);
         text(conf, String(Math.round(s.confidence))); style(bar, 'width', s.confidence + '%'); toggle(meter, 'warn', s.confidence < 50 && s.confidence >= 25); toggle(meter, 'bad', s.confidence < 25); const up = s.drones.filter(airborne).length; text(count, this.L.compact ? `${up} up` : ''); show(count, this.L.compact);
       },
@@ -134,7 +135,7 @@ export class Panels {
       if (k !== key) {
         key = k; facts.clear(); dl.replaceChildren(); const title = list.length > 1 ? `${list.length} airframes` : d ? d.tail : nameOf(s, r), head = h('div', 'row'); if (d && list.length === 1) { const im = h('img'); im.src = icon(d.type, 34); im.width = im.height = 34; im.alt = ''; head.append(im); } head.append(h('div', 'grow', h('h3', '', title), h('div', 'dim', d && list.length === 1 ? frameOf(d).name : list.length > 1 ? list.map((x) => nameOf(s, x)).join(', ') : ''))); if (d && list.length === 1) head.append(button(open ? 'Less' : 'More', 'quiet', () => { open = !open; key = ''; }));
         const primary = as.filter((a) => !a.danger && (open || a.main || !a.off)), shown = open ? as : primary.slice(0, 7);
-        acts.replaceChildren(...shown.map((a) => { const b = button(a.label, (a.main && !a.off ? 'go' : '') + (a.off ? ' off' : '') + (a.danger ? ' danger' : ''), () => this.act.run(r, a.id), a.off ?? ''); if (a.on) b.setAttribute('aria-pressed', 'true'); if (a.key && !a.off) b.title = `Key ${a.key}`; return b; })); card.replaceChildren(head, ...(d && list.length === 1 ? [batEl] : []), state, dl, acts, hist);
+        acts.replaceChildren(...shown.map((a) => { const b = a.hold ? holdButton(a.label, '', () => this.act.run(r, a.id)) : button(a.label, (a.main && !a.off ? 'go' : '') + (a.off ? ' off' : '') + (a.danger ? ' danger' : ''), () => this.act.run(r, a.id), a.off ?? ''); if (a.on) b.setAttribute('aria-pressed', 'true'); if (a.off) b.append(h('small', '', a.off)); if (a.key && !a.off) b.title = `Key ${a.key}`; return b; })); card.replaceChildren(head, ...(d && list.length === 1 ? [batEl] : []), state, dl, acts, hist);
       }
       if (list.length > 1) { text(state, 'Drop them on a zone, a tasking or the chart.'); return; }
       if (d) {

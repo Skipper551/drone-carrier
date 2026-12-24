@@ -1,8 +1,9 @@
 import type { Order, Ref, SimState } from '../../sim/index.ts';
-import { airborne, findDrone, q } from '../../sim/index.ts';
+import { secondsToTouch } from '../../sim/systems/flight/api.ts';
+import { findDrone, q } from '../../sim/index.ts';
 import { CATS, DECK } from '../../sim/data/layout.ts';
 import { actionsFor, nameOf } from '../table/actions.ts';
-import { clamp, lerp, stripStatus } from '../table/ctx.ts';
+import { clamp, lerp, mmss, stripStatus } from '../table/ctx.ts';
 import type { Interact } from '../table/interact.ts';
 import type { Layout, LevelView } from '../table/layout.ts';
 import { C, css } from '../table/theme.ts';
@@ -11,7 +12,7 @@ import { cue } from './cue.ts';
 import { fixLabel, lower, oddsLine, pct, tipLines } from './describe.ts';
 import type { WindPolar } from './polar.ts';
 import { icon } from './icon.ts';
-import { at, attr, button, h, show, style, text, toggle } from './dom.ts';
+import { at, attr, button, h, holdButton, show, style, text, toggle } from './dom.ts';
 
 /** Seconds a refusal stays beside the object it is about. */
 const STAY = 4;
@@ -21,7 +22,7 @@ export class Overlay {
   private chipText = h('span'); private chipIcon = h('img'); private chip = h('div', 'float chip', this.chipIcon, this.chipText); private no = h('div', 'float chip long'); private noText = h('span'); private noFix: HTMLButtonElement; private fix: Order | null = null; private noKey = 0;
   private tip = h('div', 'float chip long tip'); private menu = h('div', 'menu'); private menuKey = ''; private coach = h('div', 'float coach');
   private cats: Record<'C1' | 'C2', { el: HTMLElement; go: HTMLButtonElement; why: HTMLElement; ref: Ref | null; stop: boolean }>;
-  private land: { el: HTMLElement; who: HTMLElement; odds: HTMLElement; small: HTMLElement; num: Text; why: HTMLElement; go: HTMLButtonElement; id: number; act: string };
+  private land = { el: h('div', 'float plate land'), who: h('div', 'cap'), odds: h('div', 'odds'), stop: h('b', 'stop'), num: h('span', 'n'), small: h('small'), go: button('LAND', 'go', () => { this.act.run({ kind: 'drone', id: this.land.id }, 'land'); }), said: h('div', 'said'), off: holdButton('WAVE OFF', 'wave', () => { this.act.run({ kind: 'drone', id: this.land.id }, 'waveOff'); }), id: 0 };
   private L!: Layout; dial: WindPolar | null = null;
 
   constructor(private act: Interact, root: HTMLElement) {
@@ -31,16 +32,14 @@ export class Overlay {
       o.go = button('LAUNCH', 'go', () => { if (o.ref) act.run(o.ref, o.stop ? 'abort' : 'launch'); }); o.el.append(o.go, o.why); void id; return o;
     };
     this.cats = { C1: cat('C1'), C2: cat('C2') };
-    const num = document.createTextNode(''), small = h('small'), odds = h('div', 'odds'); odds.append(num, small);
-    this.land = { el: h('div', 'float plate land'), who: h('div', 'cap'), odds, small, num, why: h('div', 'why'), go: button('LAND', 'go', () => { act.run({ kind: 'drone', id: this.land.id }, this.land.act); }), id: 0, act: 'land' };
-    this.land.el.append(this.land.who, this.land.odds, this.land.why, this.land.go);
+    const l = this.land; l.odds.append(l.stop, l.num, l.small); l.el.append(l.who, l.odds, h('div', 'gorow', l.go, l.said, l.off));
     root.append(this.cats.C1.el, this.cats.C2.el, this.land.el, this.hint, this.coach, this.no, this.tip, this.chip, this.menu); this.hint.append(this.lead, this.ringA, this.way, this.ringB, this.press, this.hand); this.menu.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
   resize(L: Layout): void { this.L = L; }
 
   update(now: number, V: Record<0 | 1 | 2, LevelView>): void {
     const act = this.act, s = act.s, deckShown = (act.game.ui.layer === 'deck' || act.game.ui.layer === 'hangar') && !act.drag;
-    this.catPlates(s, V[0], deckShown); this.landPlate(s, V[0], deckShown); this.dragChip(); this.refusal(); this.tooltip(s); this.contextMenu(s); this.coachLine(s, now);
+    this.plates = deckShown; this.catPlates(s, V[0], deckShown); this.landPlate(s, V[0], deckShown); this.dragChip(); this.refusal(); this.tooltip(s); this.contextMenu(s); this.coachLine(s, now);
   }
 
   private catPlates(s: SimState, v: LevelView, on: boolean): void {
@@ -52,13 +51,19 @@ export class Overlay {
       const room = this.L.main.x + this.L.main.w - o.el.offsetWidth - 2; at(o.el, Math.min(room, v.x + (CATS[id].from.x + (heavy ? 34 : 13.4)) * v.s), v.y + CATS[id].from.y * v.s - 15 - (id === 'C2' && why && !heavy ? o.why.offsetHeight + 2 : 0)); style(o.el, 'flex-direction', id === 'C2' && !heavy ? 'column-reverse' : 'column');
     }
   }
+  /**
+   * Who is next, what stands in the way, the odds, and one button. Every line keeps its place whatever
+   * it says. LAND turns into plain words once given, and WAVE OFF lives elsewhere and has to be held.
+   */
   private landPlate(s: SimState, v: LevelView, on: boolean): void {
     const o = this.land, st = stripStatus(s), d = nextLander(s), vis = on && v.s > 2 && (!this.L.compact || !!d); show(o.el, vis); if (!vis) return; at(o.el, v.x + (DECK.x0 + 17) * v.s, v.y - 23 * v.s);
-    if (!d) { text(o.who, 'Landing strip'); if (o.num.data) o.num.data = ''; const w = st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : st.status === 'foul' ? 'Foul' : 'Closed'; text(o.small, w); show(o.odds, st.status !== 'foul' && st.status !== 'closed'); toggle(o.odds, 'plain', true); show(o.why, false); show(o.go, false); return; }
-    const chk = q.landCheck(s, d.id), good = chk.odds.good, final = d.phase === 'final', blocked = final ? undefined : chk.blocked[0]; o.id = d.id; toggle(o.odds, 'plain', false); o.act = final ? 'waveOff' : 'land'; show(o.odds, true);
-    text(o.who, `${d.tail} ${final ? 'on final' : d.phase === 'marshal' ? 'next to land' : 'coming home'}`); const n = pct(good) + ' '; if (o.num.data !== n) o.num.data = n; text(o.small, 'to land clean'); toggle(o.odds, 'warn', good < 0.9 && good >= 0.6); toggle(o.odds, 'bad', good < 0.6);
-    const why = blocked ? blocked.text : oddsLine(good, chk.factors[0]); text(o.why, why); show(o.why, !!why); const can = airborne(d) && (final || d.phase === 'marshal' || d.phase === 'return'); show(o.go, can);
-    text(o.go, final ? 'WAVE OFF' : 'LAND'); toggle(o.go, 'go', !final && !blocked && good >= 0.9); toggle(o.go, 'risk', !final && !blocked && good < 0.9); toggle(o.go, 'off', !!blocked);
+    if (!d) { const w = st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : ''; text(o.who, 'Landing strip'); text(o.stop, ''); text(o.num, ''); text(o.small, w); show(o.go, false); show(o.said, false); show(o.off, false); return; }
+    o.id = d.id; const chk = q.landCheck(s, d.id), good = chk.odds.good, final = d.phase === 'final', round = d.phase === 'waveOff' || d.phase === 'bolter', short = q.marginSeconds(s, d), blocked = chk.blocked[0]?.text ?? (short < 0 && !final ? `Battery runs out ${mmss(-short)} short of the deck` : ''), given = d.cleared || final;
+    text(o.who, `${d.tail} ${round ? 'going round' : final ? 'on final' : given ? 'cleared' : d.phase === 'marshal' ? 'next to land' : 'coming home'}`);
+    // An obstacle comes first and the odds turn grey: they only hold once it is gone.
+    text(o.stop, blocked); text(o.num, pct(good)); text(o.small, blocked ? 'once that is solved' : oddsLine(good, chk.factors[0]) || 'to land clean'); toggle(o.odds, 'grey', !!blocked); toggle(o.odds, 'warn', !blocked && good < 0.9 && good >= 0.6); toggle(o.odds, 'bad', !blocked && good < 0.6);
+    const can = !given && !round && (d.phase === 'marshal' || d.phase === 'return'); show(o.go, can); toggle(o.go, 'go', !blocked && good >= 0.9); toggle(o.go, 'risk', !blocked && good < 0.9); toggle(o.go, 'off', !!chk.blocked[0]);
+    show(o.said, given || round); const sec = given ? secondsToTouch(s, d) : 0; text(o.said, round ? 'Going round' : `CLEARED${Number.isFinite(sec) && sec > 0 ? `, wires in ${mmss(sec)}` : ''}`); show(o.off, final);
   }
 
   private put(el: HTMLElement, x: number, y: number, dx = 16, dy = 18): void {
@@ -101,13 +106,16 @@ export class Overlay {
   /** A click lesson points at the button itself, not at the thing the button is about. */
   private pressable(r: Ref | null, gesture: string): { x: number; y: number } | null { if (gesture !== 'click' || !r) return null; const b = r.kind === 'cat' ? this.cats[r.id === 'C2' ? 'C2' : 'C1'].go : r.kind === 'strip' ? this.land.go : null, host = b?.parentElement; if (!b || !host || host.hidden || b.hidden) return null; const m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(host.style.transform); return m ? { x: Number(m[1]) + b.offsetLeft + b.offsetWidth / 2, y: Number(m[2]) + b.offsetTop + b.offsetHeight / 2 } : null; }
   /** On a phone the thing may sit behind another tab: point at the tab first. */
-  private hiddenTab(r: Ref | null): { x: number; y: number } | null { const id = r?.kind === 'env' || r?.kind === 'ship' ? 'helm' : r?.kind === 'bus' ? 'power' : r?.kind === 'tasking' ? 'orders' : ''; if (!id) return null; const e = document.querySelector<HTMLElement>(`.tabsbar [data-tab="${id}"]`); return e && e.getAttribute('aria-pressed') !== 'true' ? this.mid(e) : null; }
-  private coachId = ''; private since = 0;
+  private hiddenTab(r: Ref | null): { x: number; y: number } | null {
+    const lay = this.act.game.ui.layer; if (r && ['strip', 'cat', 'spot', 'lift'].includes(r.kind) && lay !== 'deck' && lay !== 'hangar') { const b = document.querySelector<HTMLElement>('.dc [data-layer="deck"]'); return b ? this.mid(b) : null; }
+    if (!this.L.compact) return null; const id = r?.kind === 'env' || r?.kind === 'ship' ? 'helm' : r?.kind === 'bus' ? 'power' : r?.kind === 'tasking' ? 'orders' : ''; if (!id) return null; const e = document.querySelector<HTMLElement>(`.tabsbar [data-tab="${id}"]`); return e && e.getAttribute('aria-pressed') !== 'true' ? this.mid(e) : null; }
+  private plates = false; private coachId = ''; private since = 0;
   /** One line at a time on a leader beside its object. After four idle seconds a ghost hand shows the gesture. */
   private coachLine(s: SimState, now: number): void {
     const c = s.scenario.coach, on = !!c && !s.outcome && !this.act.menu && !this.dial?.held && !(this.act.drag && c.gesture !== 'drag'); show(this.coach, on); attr(this.hint, 'display', on ? '' : 'none'); if (!on || !c) { this.coachId = ''; return; }
+    if (c.gesture === 'click' && ((c.anchor?.kind === 'strip' && this.land.go.hidden) || (c.anchor?.kind === 'cat' && this.cats[c.anchor.id === 'C2' ? 'C2' : 'C1'].stop)) && this.plates) { show(this.coach, false); attr(this.hint, 'display', 'none'); return; }
     if (this.coachId !== c.id) { if (this.coachId) cue('coach'); this.coachId = c.id; this.since = now; } text(this.coach, c.line);
-    const w = this.coach.offsetWidth, hh = this.coach.offsetHeight, L = this.L, tab = this.L.compact ? this.hiddenTab(c.anchor) : null, a = tab ?? this.pressable(c.anchor, c.gesture) ?? this.anchor(c.anchor); if (this.act.drag || this.dial?.held || performance.now() / 1000 - this.act.lastInput < 1) this.since = Math.max(this.since, now - 1);
+    const w = this.coach.offsetWidth, hh = this.coach.offsetHeight, L = this.L, tab = this.hiddenTab(c.anchor), a = tab ?? this.pressable(c.anchor, c.gesture) ?? this.anchor(c.anchor); if (this.act.drag || this.dial?.held || performance.now() / 1000 - this.act.lastInput < 1) this.since = Math.max(this.since, now - 1);
     if (!a) { at(this.coach, L.main.x + L.main.w / 2 - w / 2, L.main.y + 34); attr(this.hint, 'display', 'none'); return; }
     const to = tab ? null : c.anchor?.kind === 'env' && c.gesture === 'drag' ? this.dial?.bestAt() ?? null : this.anchor(c.to);
     // Beside the object, on the side with room, clear of the thing being pointed at and of the way to the target.
