@@ -48,6 +48,11 @@ describe('drones as eyes', () => {
   });
 });
 
+test('a burnt operations room works out slower what a contact is', () => {
+  const after = (health: number): number => { const s = sea({ kn: 0 }), a = put(s, 'trawler', 'neutral', 0, 8000, { silent: true }); s.comps.find((c) => c.id === 'OPS')!.health = health; for (let i = 0; i < 120; i++) step(s); return track(s, a)!.confidence; };
+  expect(after(0.2)).toBeLessThan(after(1) - 0.05);
+});
+
 describe('where and what', () => {
   test('the drawn circle nearly always holds the truth', () => {
     let inside = 0, all = 0;

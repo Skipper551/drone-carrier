@@ -22,26 +22,29 @@ export function shotsLeft(d: Drone): number { return ARMS.reduce((n, a) => n + (
 /** May it shoot at this? An order to intercept is not an order to shoot down an airliner. */
 export function mayShoot(c: Contact, sure = WORK.sure): boolean { return c.playerId === 'hostile' || (c.playerId === null && c.guess === 'hostile' && c.confidence >= sure); }
 
-/** Whom it is fighting right now: the target it was given, or something that comes too near what it guards. */
+/** Whom it is after right now: the target it was given, or something that comes too near what it guards. */
 function enemyOf(s: SimState, d: Drone): Contact | null {
   const m = d.mission; if (!m || !d.armed) return null;
   if (m.kind === 'intercept' || m.kind === 'attack') { const c = contactById(s, m.contact); return c && armFor(d, c.domain) && (m.kind === 'attack' ? sideOf(c) !== 'friendly' : mayShoot(c)) ? c : null; }
   if (d.phase !== 'station') return null;
   const at = m.kind === 'patrol' ? { x: m.x, y: m.y, r: m.r } : m.kind === 'escort' ? { ...(contactById(s, m.target) ?? { x: 1e9, y: 1e9 }), r: WORK.shadow } : null; if (!at) return null;
   let best: Contact | null = null, near = at.r + WORK.guard;
-  for (const c of s.contacts) { const r = hypot(c.x - at.x, c.y - at.y); if (r < near && mayShoot(c, WORK.surer) && armFor(d, c.domain)) { near = r; best = c; } }
+  for (const c of s.contacts) { const r = hypot(c.x - at.x, c.y - at.y); if (r < near && mayShoot(c) && armFor(d, c.domain)) { near = r; best = c; } }
   return best;
 }
 
 /** Fly at the enemy, shoot, come round again. True when that is what it did this step. */
 export function fight(s: SimState, d: Drone): boolean {
   if (d.link === 'lost') return false; const c = enemyOf(s, d); if (!c) return false;
+  // On guard nobody told it to shoot at this one, so it goes close enough to see what it is first.
+  const guard = d.mission!.kind === 'patrol' || d.mission!.kind === 'escort', free = !guard || mayShoot(c, WORK.surer);
+  if (!free && !recently(s, 60, (x) => x.startsWith(`${d.tail} goes to look at ${c.label}`))) call(s, d, 'info', `${d.tail} goes to look at ${c.label}.`);
   const f = FLIGHT[d.type], arm = armFor(d, c.domain)!, p = d.pose, far = hypot(c.x - p.x, c.y - p.y), t = clamp(far / f.cruise, 0, 40), z = c.domain === 'air' || c.domain === 'missile' ? Math.max(90, c.z) : c.domain === 'sub' ? 60 : f.altitude;
   // Strike drones keep well out of a ship's reach once they have fired.
   if (d.leg === 1) { if (far > WORK.again || far > arm.range * 0.8) d.leg = 0; else { fly(d, p.h, f.cruise, z); return true; } }
   const lead = { x: c.x + c.vx * t, y: c.y + c.vy * t }; d.waypoint = lead; flyTo(d, lead, f.cruise, z);
   const off = Math.abs(wrapPi(bearing(p.x, p.y, c.x, c.y) - p.h));
-  if (far <= arm.range && far >= arm.least && off <= arm.cone && s.time >= d.nextShot && !(arm.wait && s.projectiles.some((q) => q.contact === c.id && q.shooter?.kind === 'drone' && q.shooter.id === d.id)) && shotOdds(arm.round, { x: p.x, y: p.y, z: p.z }, c, p.h).odds > 0) shoot(s, d, c, arm);
+  if (free && far <= arm.range && far >= arm.least && off <= arm.cone && s.time >= d.nextShot && !(arm.wait && s.projectiles.some((q) => q.contact === c.id && q.shooter?.kind === 'drone' && q.shooter.id === d.id)) && shotOdds(arm.round, { x: p.x, y: p.y, z: p.z }, c, p.h).odds > 0) shoot(s, d, c, arm);
   if (far < arm.least) d.leg = 1; return true;
 }
 function shoot(s: SimState, d: Drone, c: Contact, arm: Arm): void {

@@ -3,7 +3,8 @@ import { clamp, clamp01, hypot, lerp } from '../../core/math.ts';
 import { roll } from '../../core/rng.ts';
 import { DRONE_SENSORS, JAM, SENSORS, SOURCES, TELL, type SourceId } from '../../data/sensors.ts';
 import type { Ref, SimState } from '../../types.ts';
-import { jamStrength, opsFactor, radarRange, sightRange, daylight } from './api.ts';
+import { crewSensors } from '../crew/api.ts';
+import { jamStrength, radarRange, sightRange, daylight } from './api.ts';
 
 /** Something that might be seen. */
 export interface Target { id: number; x: number; y: number; z: number; domain: 'air' | 'surface' | 'sub' | 'missile'; radar: number; visual: number; lit: boolean; noise: number }
@@ -40,7 +41,7 @@ export function makeScan(s: SimState): Scan {
     const row = DRONE_SENSORS[d.type], fit = row.loadouts?.[d.loadout] ?? row;
     drones.push({ x: d.pose.x, y: d.pose.y, z: d.pose.z, radar: fit.radar * rain, camera: fit.camera * cam, weak: d.link === 'weak', ref: { kind: 'drone', id: d.id } });
   }
-  return { radar: radarRange(s), eyes: sightRange(s), eyesLit: sightRange(s, true), ops: opsFactor(s), own, jammers, jamTotal: Math.min(1, own + total), drones, hull: SENSORS.hull * clamp01((SENSORS.hullFast - S.speed) / 5) };
+  return { radar: radarRange(s), eyes: sightRange(s), eyesLit: sightRange(s, true), ops: crewSensors(s), own, jammers, jamTotal: Math.min(1, own + total), drones, hull: SENSORS.hull * clamp01((SENSORS.hullFast - S.speed) / 5) };
 }
 
 /** Jamming on the line from the ship to a place: worst looking towards the jammer. */

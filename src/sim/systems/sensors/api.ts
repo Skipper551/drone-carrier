@@ -64,8 +64,6 @@ export function visibleFrom(s: SimState, from: { x: number; y: number; z: number
   const r = sightRange(s, lit) * size; return r <= 0 ? 0 : clamp01(1 - hypot(at.x - from.x, at.y - from.y, at.z - from.z) / r);
 }
 
-/** How well the operations teams work the plot: 1 = normal. CREW SYSTEM fills this in. */
-export function opsFactor(_s: SimState): number { return 1; }
 
 // ---------------------------------------------------------------- jamming
 
