@@ -6,28 +6,31 @@
 
 ## Now
 
-Step 3 of the brief (sensors, contacts, drone missions) and step 4 (crew, fire, flooding) are being built side by side in worktrees `agent-ac4bc08cb2d308a47` and `sim-crew`. Both land on `main` in small steps.
+- Step 4 (crew, fire, flooding): the simulation runs on `main` and is being finished in the worktree `sim-crew`. The table view of it is being built in the worktree `agent-a80fe3958046e1094`.
+- **Step 5 (ship weapons) is on hold.** The agent building it was stopped by the model provider's usage-policy safeguards at 07:38 UTC on 24 December, on its first step. The message says this sometimes happens with normal requests, and suggests rephrasing in a new session or changing the model. That is for the owner to decide. Its unfinished, unreviewed changes are uncommitted in the worktree `agent-ac4bc08cb2d308a47`; nothing of them is on `main`.
 
 ## Works
 
-- Simulation: ship motion and weather, power, catapults, flight and landing with honest odds, landings in line, deck tows, lifts, reservations, charging, loadouts, repairs, plans. Scenario director with First watch and a sandbox.
-- Table: flight deck and hangar stacked, dragging aircraft, wind dial, power, sea chart, landing stack, launch and landing odds, coach lines, end screen, phone layout (sideways).
+- Simulation: ship motion and weather, power, catapults, flight and landing with honest odds, landings in line, deck tows, lifts, reservations, charging, loadouts, repairs, plans. Contacts that can be late, wrong or false, other vessels and aircraft, drone missions that complete. Fire, smoke, flooding, doors and sixty named people who respond by themselves. Scenario director with First watch and a sandbox.
+- Table: flight deck and hangar stacked, dragging aircraft, wind dial, power, sea chart with contacts, landing stack, launch and landing odds, coach lines, end screen, phone layout (sideways).
 - Bridge: look up from the table without a cut, stations with live displays, crew, sea, sky, deck traffic, sound. On a landing the view goes to the aft glass and follows the drone in.
+- First watch can be won and lost: S-03 has to identify the stranger, N-09 has to stop the runaway drone.
 - The ship is 220 m long since the owner's feedback of 24 December.
-- Step 2 is closed: a fresh player's five worst complaints are fixed (silent end of the watch, two landings blocking each other for good, LAND turning into WAVE OFF under the cursor, charging advice that did nothing, a landing hidden behind a wall).
-- 270 tests: hand checks, honest odds, random decks, random landing groups, impossible-state checks, determinism.
+- More than 330 tests.
 
 ## Broken or missing
 
-- Contacts and hostiles, weapons, crew work, fire and flooding, standing rules, scenarios 2 and 3, endless.
-- Escort, intercept, attack, rescue and deliver only fly to the target so far, so "Runaway drone" in First watch cannot be won yet and costs 45 confidence.
+- Ship weapons (on hold, see above), standing rules, scenarios 2 and 3, endless.
+- Fire, flooding and crew cannot be seen or directed from the table yet.
+- With N-09 ready on the catapult, the runaway drone is stopped every time. Possibly too easy.
+- Attack, escort, rescue and deliver missions are covered by tests, but nobody has played them.
 - Nobody has listened to the sound yet. Rain, fog and night have not been looked at from the bridge. A real touch screen has not been tried.
 
 ## Next
 
-1. Land steps 3 and 4 in the simulation, then show them on the table (contacts, compartments, crew) and the bridge (alarms, smoke, light).
-2. One fresh playtest, fix its five points.
-3. Then steps 5 to 10 and the extras, in the order of the brief.
+1. Finish step 4 on the table, then on the bridge (alarms, smoke, light), then one fresh playtest and its five fixes.
+2. Step 5 when the owner has decided how to go on.
+3. Meanwhile, the parts of the later steps that need no ship weapons: standing rules for the deck, Bad weather, night operations.
 
 ## How to continue from a cold start
 

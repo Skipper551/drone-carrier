@@ -38,6 +38,13 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - The watch ends only when the last drone has stopped.
 - Charging: more power alone does not speed up a slow charge, "Charge fast" does, and the coach teaches it in that order. Fast charging wears the airframe, so it stays the player's choice.
 
+## Contacts and missions
+
+- Radar alone never makes a contact certain. Somebody has to look at it.
+- Drones on patrol or escort look first and act after. A player's order or mark allows them to act earlier. Contacts thought neutral or friendly are refused as targets.
+- Rescued people count only when the lifter has landed.
+- Losing the Corran Light ends First watch as a loss.
+
 ## Bridge
 
 - The bridge is 8 m above the flight deck and the watch sits in a sunken pit. Any higher and the sill hides the landing strip.
