@@ -86,8 +86,8 @@ function mission(c: Ctx, ch: Chart, d: Drone, small: boolean): void {
 }
 function drone(c: Ctx, ch: Chart, d: Drone, small: boolean): void {
   const b = c.b, lost = d.link === 'lost', k = lost ? { x: d.lastKnown.x, y: d.lastKnown.y } : { x: lerp(d.pose.px, d.pose.x, c.alpha), y: lerp(d.pose.py, d.pose.y, c.alpha) }, p = ch.toSheet(k.x, k.y), on = act(c, 'drone', d.id) || sameRef(c.game.ui.hover, { kind: 'drone', id: d.id }), col = on ? C.select : C.ink, dir = d.pose.h - shipHeading(c);
-  if (small) { b.arrow(p.x + Math.cos(dir) * 5, p.y + Math.sin(dir) * 5, dir, 9, col, lost ? 0.4 : 1); if (on) b.text(d.tail, p.x + 8, p.y - 6, col, { size: 10, face: 'bold' }); return; }
+  if (small) { b.arrow(p.x + Math.cos(dir) * 5, p.y + Math.sin(dir) * 5, dir, 9, col, lost ? 0.4 : 1); if (on) { const left = p.x > ch.rect.x + ch.rect.w - 44; b.text(d.tail, p.x + (left ? -8 : 8), Math.max(ch.rect.y + 9, p.y - 6), col, { size: 10, face: 'bold', align: left ? 'r' : 'l' }); } return; }
   drawAirframe(b, { type: d.type, x: p.x, y: p.y, h: dir, s: 1.3, style: lost ? 'dots' : 'solid', fold: 0, units: d.units, color: col, a: lost ? 0.5 : 1 });
-  b.text(d.tail, p.x, p.y + 17, col, { size: 11, face: 'bold', align: 'c' }); if (lost) b.text(`no link ${mmss(c.s.time - (d.linkLostAt ?? c.s.time))}`, p.x, p.y + 30, C.caution, { size: 10, align: 'c' });
+  b.text(d.tail, clamp(p.x, ch.rect.x + 18, ch.rect.x + ch.rect.w - 18), p.y + 17, col, { size: 11, face: 'bold', align: 'c' }); if (lost) b.text(`no link ${mmss(c.s.time - (d.linkLostAt ?? c.s.time))}`, p.x, p.y + 30, C.caution, { size: 10, align: 'c' });
 }
 export { TAU };

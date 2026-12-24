@@ -25,6 +25,8 @@
 
 /* Top bar */
 .dc .top { position: absolute; background: var(--panel); border-bottom: 1px solid #3a484c; pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 0 12px; white-space: nowrap; }
+.dc .top button.look kbd { font: 400 11px "DC Colon", "B612 Mono", monospace; opacity: .62; margin-left: 6px; }
+.dc .slowed { background: var(--caution); }
 .dc .top .name { font-weight: 700; letter-spacing: .12em; font-size: 13px; }
 .dc .seg { display: inline-flex; }
 .dc .seg button { border-radius: 0; margin-left: -1px; padding: 3px 9px; min-width: 30px; text-align: center; }
@@ -40,10 +42,10 @@
 .dc .stackpane .note { font-size: 11px; color: var(--dim); }
 .dc .stackpane .list { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: hidden; }
 .dc .stackpane.q .list { justify-content: flex-end; flex: 1; }
-.dc .srow { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 4px; align-items: center; padding: 3px 4px; border: 1px solid transparent; border-radius: 2px; cursor: grab; pointer-events: auto; touch-action: none; }
+.dc .srow { display: grid; grid-template-columns: 19px 1fr auto; gap: 0 3px; align-items: center; padding: 3px 2px 3px 1px; border: 1px solid transparent; border-radius: 2px; cursor: grab; pointer-events: auto; touch-action: none; }
 .dc .srow:hover { background: #1b272c; } .dc .srow.sel { border-color: var(--select); }
 .dc .srow.next { background: #1f2d33; }
-.dc .srow img { width: 22px; height: 22px; grid-row: 1 / 3; } .dc .srow .tail { white-space: nowrap; font-weight: 700; font-size: 12px; } .dc .srow .left { font-size: 11px; text-align: right; }
+.dc .srow img { width: 19px; height: 19px; grid-row: 1 / 3; } .dc .srow .tail { white-space: nowrap; font-weight: 700; font-size: 12px; } .dc .srow .left { font-size: 11px; text-align: right; white-space: nowrap; word-spacing: -.35em; }
 .dc .bat { grid-column: 2 / 4; height: 4px; display: flex; gap: 1px; } .dc .bat i { flex: 1; background: linear-gradient(to right, var(--c, var(--ink)) var(--f, 100%), #33434a var(--f, 100%)); }
 .dc .srow .doing { grid-column: 2 / 4; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -71,8 +73,8 @@
 .dc .dock .cap { position: absolute; left: 10px; top: 7px; }
 .dc .helm .read { position: absolute; left: 10px; top: 26px; width: 118px; }
 .dc .helm .read .k { font-size: 11px; color: var(--dim); margin-top: 5px; line-height: 1.2; } .dc .helm .read .v { font-family: "DC Colon", "B612 Mono", monospace; font-size: 12px; white-space: nowrap; } .dc .helm .read .v.big { font-size: 17px; }
-.dc .helm .read .k:last-of-type { margin-top: 5px; } .dc .slot { container-type: size; } @container (min-width: 300px) { .dc .mrow > div:first-child { display: flex; gap: 8px; align-items: baseline; } }
-.dc .helm .read .v:last-child { width: 104px; white-space: normal; font-family: inherit; line-height: 1.35; }
+.dc .slot { container-type: size; } @container (min-width: 300px) { .dc .mrow > div:first-child { display: flex; gap: 8px; align-items: baseline; } }
+.dc .helm .read .half { display: inline-block; width: 64px; vertical-align: top; } .dc .helm .read .half + .half { width: 46px; } .dc .helm .read .half .v.big { font-size: 13px; white-space: nowrap; } .dc .helm .read .mini { display: block; width: 106px; height: 16px; margin: 2px 0; } .dc .helm .read .mini + .v { width: 108px; font-size: 12px; white-space: normal; font-family: inherit; line-height: 1.35; }
 .dc .hand { position: absolute; border-radius: 50%; cursor: grab; pointer-events: auto; touch-action: none; }
 .dc canvas.polar { position: absolute; pointer-events: none; z-index: 40; }
 

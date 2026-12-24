@@ -1,11 +1,22 @@
 import type { CrewTask, Drone, Order, Reason, Ref, SimState, Team } from '../../sim/index.ts';
 import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/index.ts';
 import { BUS_NAME, POWER } from '../../sim/data/power.ts';
+import { CHARGE } from '../../sim/data/deck.ts';
+import { chargeSpeed, shareCharge } from '../../sim/systems/deck/work.ts';
 import { CATS, LIFTS } from '../../sim/data/layout.ts';
 import { nameOf } from '../table/actions.ts';
 import { deg3, kn, mmss, stripStatus } from '../table/ctx.ts';
 import { missionText } from '../table/interact.ts';
 
+/** Seconds to full on a slow and on a fast charge, with the power there is now. */
+export function chargeTimes(s: SimState, d: Drone): { slow: number | null; fast: number | null } {
+  const others = s.drones.filter((x) => x.id !== d.id && x.charge > 0), at = d.charge > 0 ? d.chargeAt : Infinity;
+  const t = (rate: 1 | 2): number | null => {
+    const on = [...others, { ...d, charge: rate, chargeAt: at }].sort((a, b) => a.chargeAt - b.chargeAt || a.id - b.id), n = shareCharge(on, s.power.got.charging)[on.findIndex((x) => x.id === d.id)]!, r = n > 0 ? chargeSpeed(d, n) : 0;
+    return r > 0 && (rate === 1 || n > CHARGE[d.type].slow) ? (1 - d.battery) / r : null;
+  };
+  return { slow: t(1), fast: t(2) };
+}
 export const pct = (v: number): string => Math.round(v * 100) + '%';
 export const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 /** Plain words for an odds check: the chance and the one thing that spoils it most. */

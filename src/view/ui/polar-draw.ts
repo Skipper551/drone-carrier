@@ -12,7 +12,7 @@ const TAU = Math.PI * 2, HEADINGS = 96, SPEEDS = 20;
  * The region of courses and speeds that keep one airframe inside its limits. Built north up in
  * units of top speed, so it only has to be made again when the wind or the airframe changes.
  */
-export interface Patch { key: string; mode: Mode; type: DroneTypeId; fill: Path2D; edge: Path2D; empty: boolean; best: { heading: number; speed: number; score: number } | null }
+export interface Patch { key: string; val: Float32Array; mode: Mode; type: DroneTypeId; fill: Path2D; edge: Path2D; empty: boolean; best: { heading: number; speed: number; score: number } | null }
 
 export function buildPatch(s: SimState, mode: Mode, type: DroneTypeId): Patch {
   const top = TOP_KN * KN, val = new Float32Array((HEADINGS + 1) * (SPEEDS + 1)), fill = new Path2D(), edge = new Path2D(); let best: Patch['best'] = null, any = false;
@@ -32,7 +32,21 @@ export function buildPatch(s: SimState, mode: Mode, type: DroneTypeId): Patch {
     for (let k = 0; k < out.length; k++) { const a = out[k]!, b = out[(k + 1) % out.length]!; if (a[2] && b[2]) { edge.moveTo(a[0], a[1]); edge.lineTo(b[0], b[1]); } }
     if (j === SPEEDS - 1 && q[2]![2] > 0 && q[3]![2] > 0) { edge.moveTo(q[2]![0], q[2]![1]); edge.lineTo(q[3]![0], q[3]![1]); }
   }
-  return { key: '', mode, type, fill, edge, empty: !any, best };
+  return { key: '', val, mode, type, fill, edge, empty: !any, best };
+}
+/** A word on the part of the dial it is true for. */
+export interface ZoneLabel { lines: string[]; heading: number; speed: number; quiet: boolean }
+/**
+ * Name the regions, not the patches: where only one job works it says which, where both do it says both.
+ * Running from the wind faster than it blows also brings it over the bow. That far crescent gets its own word.
+ */
+export function zoneLabels(launch: Patch, land: Patch, windFrom: number): ZoneLabel[] {
+  const kinds = [{ lines: ['LAUNCH', '+ LAND'], quiet: false }, { lines: ['LAUNCH'], quiet: false }, { lines: ['LAND'], quiet: false }, { lines: ['faster than', 'the wind'], quiet: true }], sum = kinds.map(() => ({ x: 0, y: 0, w: 0 }));
+  const each = (f: (k: number, x: number, y: number, i: number, j: number) => void): void => { for (let i = 0; i < HEADINGS; i++) for (let j = 1; j <= SPEEDS; j++) { const n = i * (SPEEDS + 1) + j, a = launch.val[n]! > 0, b = land.val[n]! > 0; if (!a && !b) continue; const h = (i / HEADINGS) * TAU, off = Math.abs(Math.atan2(Math.sin(h - windFrom), Math.cos(h - windFrom))); each1(f, off > 1.75 ? 3 : a && b ? 0 : a ? 1 : 2, h, i, j); } };
+  const each1 = (f: (k: number, x: number, y: number, i: number, j: number) => void, k: number, h: number, i: number, j: number): void => f(k, (Math.sin(h) * j) / SPEEDS, (-Math.cos(h) * j) / SPEEDS, i, j);
+  each((k, x, y, _i, j) => { const s = sum[k]!; s.x += x * j; s.y += y * j; s.w += j; }); const total = (HEADINGS * SPEEDS * (SPEEDS + 1)) / 2, near = kinds.map(() => ({ d: 9, i: 0, j: 0 }));
+  each((k, x, y, i, j) => { const s = sum[k]!, d = Math.hypot(x - s.x / s.w, y - s.y / s.w); if (d < near[k]!.d) near[k] = { d, i, j }; });
+  return kinds.map((k, n) => ({ ...k, heading: (near[n]!.i / HEADINGS) * TAU, speed: (near[n]!.j / SPEEDS) * TOP_KN * KN, share: sum[n]!.w / total })).filter((k) => k.share > (k.quiet ? 0.03 : 0.022));
 }
 /** Best course and speed for both jobs at once, if there is one. */
 export function bestForBoth(s: SimState, a: DroneTypeId, b: DroneTypeId): { heading: number; speed: number } | null {
@@ -51,7 +65,7 @@ export interface PolarView {
   vane: { from: number; speed: number };
   /** Between the tabs is good. Centre line of the tabs and half their opening. */
   tabs: { axis: number; half: number; ok: boolean } | null;
-  patches: Patch[]; both: { heading: number; speed: number } | null;
+  patches: Patch[]; labels: ZoneLabel[]; both: { heading: number; speed: number } | null;
   ghost: { heading: number; speed: number; from: number; wind: number; ok: boolean } | null;
   hot: boolean; reversed?: boolean;
 }
@@ -76,7 +90,7 @@ export function drawPolar(g: CanvasRenderingContext2D, v: PolarView): void {
   for (const k of [10, 20]) ring((k / TOP_KN) * R, 1, css(C.deckLine, 0.55), [2, 4]); ring(R, 1, css(C.deckLine, 0.9));
   const lim = kn(v.vmax); if (lim < TOP_KN - 0.4) { ring((lim / TOP_KN) * R, 1.25, css(C.dim, 0.9), [7, 3]); }
   g.fillStyle = css(C.dim); g.font = cssFont('mono', big ? 11 : 9); g.textAlign = 'center';
-  if (big) { const a = Math.PI * 0.78; for (const k of [10, 20, 30]) { const r = (k / TOP_KN) * R - 8; g.fillText(String(k), cx + Math.cos(a) * r, cy + Math.sin(a) * r); } if (lim < TOP_KN - 0.4) { const b = Math.PI * 0.62, r = (lim / TOP_KN) * R + 8; word(g, 'power limit', cx + Math.cos(b) * r, cy + Math.sin(b) * r, C.dim, 10); } }
+  if (big) { const a = Math.PI * 0.78; for (const k of [10, 20, 30]) { const r = (k / TOP_KN) * R - 8; g.fillText(String(k), cx + Math.cos(a) * r, cy + Math.sin(a) * r); } if (lim < TOP_KN - 0.4) { const r = (lim / TOP_KN) * R + 8, clear = (a: number): boolean => v.labels.every((l) => { const [x, y] = pt(l.heading, l.speed); return Math.abs(x - cx - Math.cos(a) * r) > 72 || Math.abs(y - cy - Math.sin(a) * r) > 24; }), b = [0.62, 0.45, 0.8, 0.3, 1.35, 1.6, 1.8].map((a) => a * Math.PI).find(clear) ?? Math.PI * 0.62; word(g, 'power limit', cx + Math.cos(b) * r, cy + Math.sin(b) * r, C.dim, 10); } }
 
   // Compass card, turning under the ship.
   for (let d = 0; d < 360; d += 10) { const a = (d * Math.PI) / 180 - v.frame, major = d % 30 === 0, r0 = R + 2, r1 = R + (major ? 7 : 4); line(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, major ? 1.25 : 1, css(C.edge, major ? 0.9 : 0.5)); }
@@ -103,7 +117,8 @@ export function drawPolar(g: CanvasRenderingContext2D, v: PolarView): void {
   const r = v.ghost ? 9 : v.hot ? 8.5 : 7; g.beginPath(); g.arc(ox, oy, r, 0, TAU); g.fillStyle = v.ghost ? css(C.select) : css(C.ground); g.fill(); g.lineWidth = v.hot || v.ghost ? 2.5 : 2; g.strokeStyle = css(C.select); g.stroke();
   if (v.ghost) { g.beginPath(); g.arc(ox, oy, 3, 0, TAU); g.fillStyle = css(C.ground); g.fill(); } else { g.beginPath(); g.arc(ox, oy, 1.8, 0, TAU); g.fillStyle = css(C.select); g.fill(); }
 
-  if (big) for (const p of v.patches) if (p.best) { const [x, y] = pt(p.best.heading, Math.max(p.best.speed, (p.mode === 'launch' ? 21 : 25) * KN)); if (!v.ghost || Math.hypot(x - ox, y - oy) > 34) word(g, p.mode === 'launch' ? 'LAUNCH' : 'LAND', x, y, C.ink, 10); }
+  const size = big ? 10 : 9, lead = size + 3, put: { x: number; y: number }[] = [{ x: ox, y: oy }];
+  for (const l of v.labels) { const [x, y] = pt(l.heading, l.speed); if (put.some((p) => Math.abs(p.x - x) < 44 && Math.abs(p.y - y) < lead * 1.6)) continue; put.push({ x, y }); l.lines.forEach((t, i) => { word(g, t, x, y + (i - (l.lines.length - 1) / 2) * lead, l.quiet ? C.dim : C.ink, size); }); }
   g.restore();
 }
 

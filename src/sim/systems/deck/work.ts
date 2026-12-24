@@ -47,11 +47,16 @@ export function chargeSpeed(d: Drone, notches: number): number {
   const r = notches <= c.slow ? slow * notches / c.slow : slow + (fast - slow) * Math.min(1, (notches - c.slow) / (c.fast - c.slow));
   return frameOf(d).folds && d.fold > 0.5 ? r * FOLDED_CHARGE : r;
 }
-/** Share out the charging bus: everybody gets a slow charge first, in order of asking, then the fast ones get the rest. */
+/** Notches each one gets, in order of asking: a slow charge for everybody first, then the fast ones share the rest. */
+export function shareCharge(on: readonly Pick<Drone, 'type' | 'charge'>[], notches: number): number[] {
+  let left = notches; const got = on.map((d) => { const n = Math.min(left, CHARGE[d.type].slow); left -= n; return n; });
+  on.forEach((d, i) => { if (d.charge === 2 && got[i]! >= CHARGE[d.type].slow) { const n = Math.min(left, CHARGE[d.type].fast - CHARGE[d.type].slow); left -= n; got[i]! += n; } });
+  return got;
+}
+/** Share out the charging bus and let it flow. */
 export function chargeAll(s: SimState): void {
   const on = s.drones.filter((d) => d.charge > 0).sort((a, b) => a.chargeAt - b.chargeAt || a.id - b.id); if (!on.length) return;
-  let left = s.power.got.charging; const got = on.map((d) => { const n = Math.min(left, CHARGE[d.type].slow); left -= n; return n; });
-  on.forEach((d, i) => { if (d.charge === 2 && got[i]! >= CHARGE[d.type].slow) { const n = Math.min(left, CHARGE[d.type].fast - CHARGE[d.type].slow); left -= n; got[i]! += n; } });
+  const got = shareCharge(on, s.power.got.charging);
   on.forEach((d, i) => {
     const no = chargeRefusal(d); if (no && no.code !== 'full') { setCharge(s, d, 0); if (no.code === 'armed') report(s, 'warn', 'Deck', `${d.tail} is armed, charging stopped.`, { ref: me(d) }); return; }
     d.chargeRate = chargeSpeed(d, got[i]!); const add = Math.min(1 - d.battery, d.chargeRate * DT); d.battery += add;

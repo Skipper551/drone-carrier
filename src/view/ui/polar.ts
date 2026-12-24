@@ -10,7 +10,7 @@ import { C, css } from '../table/theme.ts';
 import { catOf, focusMode, landCraft, launchCraft, margin, windAt, type Craft, type Mode } from './craft.ts';
 import { cue } from './cue.ts';
 import { attr, h, show, style, text } from './dom.ts';
-import { bestForBoth, buildPatch, drawPolar, TOP_KN, type Patch, type PolarView } from './polar-draw.ts';
+import { bestForBoth, buildPatch, drawPolar, TOP_KN, zoneLabels, type Patch, type PolarView, type ZoneLabel } from './polar-draw.ts';
 
 const R1 = 146, CARD1 = 26, W1 = 372, H1 = 474, GROW = 0.14;
 export const side = (c: number): string => Math.abs(kn(c)) < 0.5 ? '' : c > 0 ? ' S' : ' P';
@@ -38,6 +38,7 @@ export class WindPolar {
   private grab: { px: number; py: number; ox: number; oy: number; frame: number; x: number; y: number; moved: boolean; id: number } | null = null;
   private want: { heading: number; speed: number } | null = null; private onBest = false;
   private patches: Patch[] = []; private patchAt = -9; private both: { heading: number; speed: number } | null = null; private vane = new Vane();
+  private labels: ZoneLabel[] = []; private mini = h('canvas', 'mini'); private miniAt = 0;
   private forecast: Forecast | null = null; private hot = false; private frameEase = 0; private drawn = 0;
   private cells: Record<string, HTMLElement> = {};
 
@@ -50,7 +51,8 @@ export class WindPolar {
     e.addEventListener('pointerup', () => this.release()); e.addEventListener('pointercancel', () => this.cancel()); e.addEventListener('lostpointercapture', () => { if (this.grab) this.cancel(); });
     e.addEventListener('pointerenter', () => { this.hot = true; }); e.addEventListener('pointerleave', () => { this.hot = false; }); e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     e.addEventListener('keydown', (ev) => { const d: Record<string, [number, number]> = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 2], ArrowDown: [0, -2] }, k = d[ev.key]; if (k) { act.steer(k[0], k[1]); ev.preventDefault(); ev.stopPropagation(); } });
-    for (const [k, label, big] of [['hdg', 'Heading', 1], ['spd', 'Speed', 1], ['wind', 'True wind', 0], ['cat', 'At the catapults', 0], ['strip', 'Down the strip', 0], ['win', 'Next 90 seconds', 0]] as const) { const v = h('div', 'v' + (big ? ' big' : '')); this.read.append(h('div', 'k', label), v); this.cells[k] = v; }
+    for (const [k, label, big] of [['hdg', 'Heading', 1], ['spd', 'Speed', 1], ['wind', 'True wind', 0], ['cat', 'At the catapults', 0], ['strip', 'Down the strip', 0], ['win', 'Next 90 seconds', 0]] as const) { const v = h('div', 'v' + (big ? ' big' : '')); const box = h('div', big ? 'half' : '', h('div', 'k', label), ...(k === 'win' ? [this.mini] : []), v); this.read.append(box); this.cells[k] = v; }
+    this.mini.width = 212; this.mini.height = 32;
   }
   get held(): boolean { return !!this.grab; }
 
@@ -107,15 +109,15 @@ export class WindPolar {
     if (now - this.patchAt > 0.5) { this.patchAt = now; this.repatch(); }
     const o = this.want ?? { heading: sh.orderedHeading, speed: sh.orderedSpeed }; this.foresee(o, now);
     const c = this.cells, turning = Math.abs(wrapPi(sh.orderedHeading - sh.heading)) > 0.012, speeding = Math.abs(sh.orderedSpeed - sh.speed) > 0.3;
-    text(c.hdg!, deg3(sh.heading) + (turning ? ' > ' + deg3(sh.orderedHeading) : '')); text(c.spd!, Math.round(kn(sh.speed)) + (speeding ? '>' + Math.round(kn(sh.orderedSpeed)) : '') + ' kn'); text(c.wind!, `${deg3(s.env.windFrom)}  ${Math.round(kn(s.env.windSpeed))} kn`);
-    const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip)); const tall = this.L.helm.h > 285 && !this.L.compact; show(c.win!, tall); show(c.win!.previousElementSibling as HTMLElement, tall); if (tall) text(c.win!, this.windowLine().text);
+    text(c.hdg!, deg3(sh.heading) + (turning ? '>' + deg3(sh.orderedHeading) : '')); text(c.spd!, Math.round(kn(sh.speed)) + (speeding ? '>' + Math.round(kn(sh.orderedSpeed)) : ' kn')); text(c.wind!, `${deg3(s.env.windFrom)}  ${Math.round(kn(s.env.windSpeed))} kn`);
+    const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip)); const line = this.windowLine(); text(c.win!, this.L.helm.h > 285 ? line.text : line.brief); this.drawMini();
     attr(this.hand, 'aria-valuetext', `Heading ${deg3(sh.orderedHeading)}, ${Math.round(kn(sh.orderedSpeed))} knots`); style(this.hand, 'cursor', this.grab ? 'none' : 'grab');
     style(this.canvas, 'display', visible ? 'block' : 'none'); if (!visible) return;
     if (this.grown > 0 || now - this.drawn > 0.03) { this.drawn = now; this.paint(o, now); }
   }
   private repatch(): void {
     const s = this.s, ui = this.act.game.ui, a = launchCraft(s, ui).type, b = landCraft(s, ui).type, base = `${s.env.windFrom.toFixed(2)}/${s.env.windSpeed.toFixed(1)}/${s.env.seaState.toFixed(1)}/${s.env.waveFrom.toFixed(1)}`; let fresh = false;
-    this.patches = ([['launch', a], ['land', b]] as const).map(([mode, type], i) => { const key = `${base}/${mode}/${type}`, old = this.patches[i]; if (old?.key === key) return old; fresh = true; return { ...buildPatch(s, mode, type), key }; }); if (fresh) this.both = bestForBoth(s, a, b);
+    this.patches = ([['launch', a], ['land', b]] as const).map(([mode, type], i) => { const key = `${base}/${mode}/${type}`, old = this.patches[i]; if (old?.key === key) return old; fresh = true; return { ...buildPatch(s, mode, type), key }; }); if (fresh) { this.both = bestForBoth(s, a, b); this.labels = zoneLabels(this.patches[0]!, this.patches[1]!, s.env.windFrom); }
   }
   /** Sail the order ahead and see when the deck comes inside its limits. */
   private foresee(o: { heading: number; speed: number }, now: number): void {
@@ -132,11 +134,15 @@ export class WindPolar {
     this.act.track = pv.samples;
   }
   /** One line about the window, also used outside the disc. */
-  windowLine(): { text: string; open: boolean } {
-    const f = this.forecast; if (!f) return { text: '', open: false }; const job = f.mode === 'land' ? 'landing' : 'launch', who = f.craft.name ? `${f.craft.name} ${job}` : job.charAt(0).toUpperCase() + job.slice(1);
-    if (f.stop) return { text: `${who}: ${f.stop}`, open: false };
-    if (f.opens === null) return { text: `${who}: no window in the next 90 s`, open: false };
-    const last = f.closes === null ? 'stays open' : `closes ${mmss(f.closes)}`; return f.opens === 0 ? { text: `${who} open now, ${last}`, open: true } : { text: `${who} opens ${mmss(f.opens)}, ${f.closes === null ? 'stays open' : 'lasts ' + mmss(f.closes - f.opens)}`, open: false };
+  private drawMini(): void {
+    const f = this.forecast; if (!f || f.at === this.miniAt) return; this.miniAt = f.at; const g = this.mini.getContext('2d')!, W = 212, H = 32, bw = W / f.odds.length; g.clearRect(0, 0, W, H);
+    f.odds.forEach((o, i) => { g.fillStyle = css(C.ground); g.fillRect(i * bw, 0, bw - 2, H); g.fillStyle = f.inside[i] && !f.stop ? css(C.ink) : css(C.deckLine, 0.7); const hh = Math.max(2, o * H); g.fillRect(i * bw, H - hh, bw - 2, hh); });
+  }
+  windowLine(): { text: string; brief: string; open: boolean } {
+    const f = this.forecast; if (!f) return { text: '', brief: '', open: false }; const job = f.mode === 'land' ? 'landing' : 'launch', who = f.craft.name ? `${f.craft.name} ${job}` : job.charAt(0).toUpperCase() + job.slice(1);
+    if (f.stop) return { text: `${who}: ${f.stop}`, brief: `${who}: no`, open: false };
+    if (f.opens === null) return { text: `${who}: no window in the next 90 s`, brief: 'no window', open: false };
+    const last = f.closes === null ? 'stays open' : `closes ${mmss(f.closes)}`; return f.opens === 0 ? { text: `${who} open now, ${last}`, brief: `open, ${last}`, open: true } : { text: `${who} opens ${mmss(f.opens)}, ${f.closes === null ? 'stays open' : 'lasts ' + mmss(f.closes - f.opens)}`, brief: `opens ${mmss(f.opens)}`, open: false };
   }
   /** Everything another screen needs to draw the same dial. */
   view(cx: number, cy: number, R: number): PolarView {
@@ -144,7 +150,7 @@ export class WindPolar {
     const w = this.want, g = w ? windAt(s, w.heading, w.speed) : null;
     return {
       cx, cy, R, grown: 0, frame: sh.heading + this.frameEase, heading: sh.heading, speed: sh.speed, ordered: { heading: sh.orderedHeading, speed: sh.orderedSpeed }, vmax: q.maxSpeedFor(s, s.power.got.propulsion), wind: { from: s.env.windFrom, speed: s.env.windSpeed }, vane: { from: this.vane.a, speed: this.vane.speed },
-      tabs: { axis, half: Math.asin(clamp(lim.cross / Math.max(0.5, sh.wod.speed), 0, 1)), ok: Math.abs(dw.cross) <= lim.cross && dw.head > 0 }, patches: this.patches, both: this.both,
+      tabs: { axis, half: Math.asin(clamp(lim.cross / Math.max(0.5, sh.wod.speed), 0, 1)), ok: Math.abs(dw.cross) <= lim.cross && dw.head > 0 }, patches: this.patches, labels: this.labels, both: this.both,
       ghost: w && g ? { heading: w.heading, speed: w.speed, from: g.from, wind: g.speed, ok: margin(s, mode, craft.type, g, w.heading, w.speed) > 0 } : null, hot: this.hot,
     };
   }
