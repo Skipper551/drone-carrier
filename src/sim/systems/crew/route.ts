@@ -15,6 +15,8 @@ export const isRealDoor = (id: string): boolean => !(id === 'FD1-FD2' || id === 
 export interface Way {
   /** Rooms to walk through after the first, ending at the goal. */
   rooms: string[]; seconds: number;
+  /** Seconds until they are through the first door, and until they stand inside the last room. */
+  first: number; inside: number;
   /** Sealed doors on the way, only when looking with `seals: false`. */
   sealed: string[];
   /** The worst room on the way, the goal not counted. */
@@ -28,7 +30,7 @@ function avoid(s: SimState, id: string): number { const c = s.comps[roomIndex[id
 /** Quickest sensible way, or null when every way is sealed. `seals: false` looks through sealed doors, to name the one that is in the way. */
 export function findWay(s: SimState, from: string, at: Vec2, to: string, opts: { pace?: number; seals?: boolean } = {}): Way | null {
   const pace = opts.pace ?? WALK.run, seals = opts.seals ?? true;
-  if (from === to) return { rooms: [], seconds: 0, sealed: [], worst: null };
+  if (from === to) return { rooms: [], seconds: 0, first: 0, inside: 0, sealed: [], worst: null };
   cost.fill(Infinity); done.fill(0); via.fill(-1);
   const enter = (i: number, base: number, prev: number, inRoom: string): void => {
     const d = DOORS[i]!, st = s.doors[i]!.state; if (st === 'sealed' && seals) return;
@@ -43,10 +45,10 @@ export function findWay(s: SimState, from: string, at: Vec2, to: string, opts: {
     if (room[i] === to) {
       const rooms: string[] = [], sealed: string[] = []; let k = i, worst: Way['worst'] = null;
       while (k >= 0) { rooms.unshift(room[k]!); if (s.doors[k]!.state === 'sealed') sealed.unshift(DOORS[k]!.id); k = via[k]!; }
-      let seconds = 0, p = at, here = from;
-      for (const r of rooms) { const d = doorBetween(here, r)!; seconds += hypot(d.x - p.x, d.y - p.y) / pace + (d.ladder ? WALK.ladder : 0) + (s.doors[roomDoor[d.id]!]!.state === 'open' ? 0 : WALK.shut); p = d; here = r; const f = s.comps[roomIndex[r]!]!.fire; if (r !== to && f > (worst?.fire ?? 0)) worst = { comp: r, fire: f }; }
-      const c = compDef(to); seconds += Math.min(12, hypot((c.x0 + c.x1) / 2 - p.x, (c.y0 + c.y1) / 2 - p.y) / pace);
-      return { rooms, seconds, sealed, worst };
+      let seconds = 0, first = 0, p = at, here = from;
+      for (const r of rooms) { const d = doorBetween(here, r)!; seconds += hypot(d.x - p.x, d.y - p.y) / pace + (d.ladder ? WALK.ladder : 0) + (s.doors[roomDoor[d.id]!]!.state === 'open' ? 0 : WALK.shut); first ||= seconds; p = d; here = r; const f = s.comps[roomIndex[r]!]!.fire; if (r !== to && f > (worst?.fire ?? 0)) worst = { comp: r, fire: f }; }
+      const inside = seconds, c = compDef(to); seconds += Math.min(12, hypot((c.x0 + c.x1) / 2 - p.x, (c.y0 + c.y1) / 2 - p.y) / pace);
+      return { rooms, seconds, first, inside, sealed, worst };
     }
     const here = room[i]!; for (const j of OF[here]!) if (!done[j]) enter(j, cost[i]! + hypot(DOORS[j]!.x - DOORS[i]!.x, DOORS[j]!.y - DOORS[i]!.y) / pace, i, here);
   }

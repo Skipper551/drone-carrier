@@ -127,7 +127,12 @@ export const MAGAZINE = {
   end: 6,
   /** Share of the people in and around it who die. */
   killed: 0.7,
-  warn: [0.05, 0.35, 0.7],
+  /** Looked at every this many seconds while something burns. */
+  look: 3,
+  /** A warning comes when the forecast says it goes within this time, and still says so with a crew this much better than it is. */
+  sure: 0.99, within: 240, better: 1.3,
+  /** This close there is no time for second thoughts, and said again at these marks. */
+  near: 95, again: [120, 60, 30],
 };
 
 /** Live weapons on a drone in the fire: seconds to go, and the fire that starts and stops the clock. */

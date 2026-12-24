@@ -14,7 +14,8 @@ import { isRealDoor } from '../crew/route.ts';
 import { footprint, towThrough } from '../deck/api.ts';
 import { finish } from '../director/index.ts';
 import { batter, lowerName, strikeShip } from './api.ts';
-import { conditions, forecast, inFire, magazineEmpty, pumpPower, roomOfDrone } from './forecast.ts';
+import { secondTeam } from './call.ts';
+import { conditions, forecast, inFire, magazineEmpty, magRoom, pumpPower, roomOfDrone, type Forecast } from './forecast.ts';
 import { advanceRooms, leanFor, magazineHeats, roomIndex, ROOMS, waterMoment } from './rooms.ts';
 
 const burning = new Uint8Array(ROOMS), alive = new Float64Array(ROOMS), from: number[] = new Array<number>(ROOMS).fill(-1);
@@ -29,6 +30,8 @@ export function damageSystem(s: SimState): void {
   if (!quiet(s)) { advanceRooms(s.comps, conditions(s), DT, from); for (let i = 0; i < ROOMS; i++) changed(s, i); }
   airframes(s); magazines(s); water(s);
   if (s.tick % SECOND === 7) { settle(s); systems(s); }
+  if (s.tick % (SECOND * MAGAZINE.look) === 8) look(s);
+  if (s.tick % (SECOND * MAGAZINE.look) === 23) calls(s);
 }
 
 function quiet(s: SimState): boolean {
@@ -101,15 +104,33 @@ function magazines(s: SimState): void {
     }
     if (m.flooding >= 1) { if (c.flooding && c.water >= MAGAZINE.water * 0.95) c.flooding = false; m.danger = 0; continue; }
     if (m.danger === 0 && c.heat <= MAGAZINE.from && c.fire === 0) continue;
-    const was = m.danger; m.danger = clamp01(m.danger + magazineHeats(c, DT) * (1 - m.flooding)); if (magazineEmpty(s, m.id)) { m.danger = Math.min(m.danger, 0.04); continue; }
-    if (m.danger > was) MAGAZINE.warn.forEach((w, n) => {
-      if (was >= w || m.danger < w || !tell(s, `mag:${m.id}:${n}`, 90)) return;
-      const t = forecast(s, 600)[m.id]; report(s, 'bad', 'Damage control', `${name} is getting hot, ${Math.round(m.danger * 100)} percent.${t !== null ? ` ${cap(clock(t))} until it goes.` : ''} Kill the fire or flood it.`, { ref, because: c.because ?? (from[i]! >= 0 ? s.comps[from[i]!]!.because : null) });
-    });
+    m.danger = clamp01(m.danger + magazineHeats(c, DT) * (1 - m.flooding)); if (magazineEmpty(s, m.id)) { m.danger = Math.min(m.danger, 0.04); continue; }
     if (m.danger >= 1) { blow(s, i, m); return; }
   }
 }
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Every few seconds while something burns: is a magazine really going to go? */
+function look(s: SimState): void {
+  const told = s.damage.told, fires = s.comps.filter((c) => c.fire > 0); if (s.damage.doom || (!fires.length && s.magazines.every((m) => m.danger === 0 && told[`warn:${m.id}`] === undefined))) return;
+  const f = forecast(s);
+  for (const m of s.magazines) {
+    const key = `warn:${m.id}`, on = told[key] !== undefined, t = f[m.id], comp = magRoom(m.id), c = s.comps[roomIndex[comp]!]!, name = compDef(comp).name, ref = { kind: 'magazine' as const, id: m.id }; if (m.flooding > 0) { delete told[key]; continue; }
+    if (on && t === null) { delete told[key]; report(s, 'good', 'Damage control', `${name} will hold as things stand.`, { ref }); continue; }
+    if (t === null) continue; const from = s.comps[roomIndex[f.spreads.find((x) => x.comp === comp)?.from ?? comp]!]!, because = c.because ?? from.because ?? fires[0]?.because ?? null;
+    if (!on) { if (t > MAGAZINE.within || (t > MAGAZINE.near && forecast(s, MAGAZINE.within + 90, { better: MAGAZINE.better })[m.id] === null)) continue; told[key] = s.time; for (const a of MAGAZINE.again) if (t <= a + 15) told[`${key}:${a}`] = s.time; report(s, 'bad', 'Damage control', `${name} goes up in about ${clock(t)} as things stand. Beat the fire or flood it.`, { ref, because }); continue; }
+    for (const a of MAGAZINE.again) if (t <= a && tell(s, `${key}:${a}`, 150)) { report(s, 'bad', 'Damage control', `${clock(t)} until the ${name.toLowerCase()} goes.`.replace(/^./, (x) => x.toUpperCase()), { ref, because }); break; }
+  }
+}
+/** One fire at a time, and not in the same step as the magazines: asking who could help means looking ahead several times. */
+function calls(s: SimState): void {
+  if (s.damage.doom) return; const told = s.damage.told; let f: Forecast | null = null;
+  for (const c of s.comps) {
+    const key = `second:${c.id}`, was = told[key]; if (c.fire <= 0 || (was !== undefined && s.time - was < CALL_AGAIN) || !s.teams.some((t) => t.task.kind === 'firefight' && t.task.comp === c.id)) continue;
+    const x = secondTeam(s, c.id, (f ??= forecast(s)), was !== undefined); if (!x) continue; told[key] = s.time; report(s, 'warn', x.callsign, x.text, { ref: { kind: 'comp', id: c.id }, because: c.because }); return;
+  }
+}
+const CALL_AGAIN = 60;
 
 /** The end of the ship, and a few seconds to see it. */
 function blow(s: SimState, i: number, m: SimState['magazines'][number]): void {
@@ -142,7 +163,7 @@ function water(s: SimState): void {
 /** Once a second: close what is over, and call the sinking of a hull that is broken. */
 function settle(s: SimState): void {
   for (const c of s.comps) {
-    if (c.because !== null && c.fire === 0 && c.breach === 0 && c.heat < 0.25 && c.water < 0.02 && c.smoke < 0.05) { c.because = null; delete s.damage.told[`out:${c.id}`]; delete s.damage.told[`sent:${c.id}`]; }
+    if (c.because !== null && c.fire === 0 && c.breach === 0 && c.heat < 0.25 && c.water < 0.02 && c.smoke < 0.05) { c.because = null; delete s.damage.told[`out:${c.id}`]; delete s.damage.told[`sent:${c.id}`]; delete s.damage.told[`second:${c.id}`]; }
     if (c.water < 0.1) delete s.damage.told[`wet:${c.id}`];
     if (c.water > 0.35 && c.breach > 0 && tell(s, `wet:${c.id}`)) report(s, 'bad', 'Damage control', `${compDef(c.id).name} is a third under water.`, { ref: { kind: 'comp', id: c.id }, because: c.because });
   }

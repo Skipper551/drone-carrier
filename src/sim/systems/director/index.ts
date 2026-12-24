@@ -1,7 +1,7 @@
 import type { Handlers } from '../../core/orders.ts';
 import { no, OK } from '../../core/orders.ts';
 import { confidence, emit, reason, report } from '../../core/log.ts';
-import { airborne, DT, onBoard } from '../../core/state.ts';
+import { airborne, compDef, DT, onBoard } from '../../core/state.ts';
 import { DIRECTOR } from '../../data/director.ts';
 import type { ScenarioDef } from '../../data/scenario.ts';
 import { SCENARIOS } from '../../data/scenarios/index.ts';
@@ -63,6 +63,21 @@ function countLosses(s: SimState): void {
   }
   let dead = 0; for (const t of s.teams) for (const m of t.members) if (m.state === 'dead') dead++;
   const seen = Number(v['deadSeen'] ?? 0); if (dead > seen) { v['deadSeen'] = dead; s.stats['crewLost'] = dead; confidence(s, C.crewDeath * (dead - seen), dead - seen === 1 ? 'one of the crew killed' : `${dead - seen} of the crew killed`); }
+  // Compartments: a little when one is badly damaged, more when it is lost for the watch.
+  for (const c of s.comps) {
+    if (c.worst > 0.6) continue; const name = compDef(c.id).name.toLowerCase();
+    if (!v[`hit:${c.id}`]) { v[`hit:${c.id}`] = true; confidence(s, C.roomHit, `${name} badly damaged`); }
+    if (c.worst <= 0 && !v[`out:${c.id}`]) { v[`out:${c.id}`] = true; s.stats['roomsLost'] = (s.stats['roomsLost'] ?? 0) + 1; confidence(s, C.roomLost, `${name} lost`); }
+  }
+  const top = 100 + DIRECTOR.scar * scars(s); if (s.confidence > top) s.confidence = Math.max(0, top);
+}
+/** What the dead and the lost rooms have cost so far, a negative number. */
+function scars(s: SimState): number { const C = DIRECTOR.confidence; return C.crewDeath * (s.stats['crewLost'] ?? 0) + C.roomLost * (s.stats['roomsLost'] ?? 0); }
+/** One line for the end screen: the dead, the lost rooms and what the fleet thinks of it. */
+function toll(s: SimState): { t: number; delta: number; text: string } | null {
+  const dead = s.stats['crewLost'] ?? 0, lost = s.comps.filter((c) => c.worst <= 0).map((c) => compDef(c.id).name.toLowerCase()), sum = scars(s); if (!sum) return null;
+  const rooms = lost.length > 3 ? `${lost.length} compartments lost` : lost.length ? `${lost.join(', ')} lost` : '', text = [dead ? (dead === 1 ? 'one of the crew was killed' : `${dead} of the crew were killed`) : '', rooms].filter(Boolean).join(', ');
+  return { t: s.time, delta: Math.max(-100, sum), text: text.charAt(0).toUpperCase() + text.slice(1) };
 }
 
 function runCoach(s: SimState, def: ScenarioDef): void {
@@ -112,26 +127,29 @@ export function finish(s: SimState, won: boolean, title: string, because: number
 
 /** What the fleet minded and liked, with the same thing happening again counted instead of listed again. */
 function tally(s: SimState): { t: number; delta: number; text: string }[] {
-  const out: { t: number; delta: number; text: string }[] = [], hit = { t: 0, delta: 0 }, lost: { t: number; delta: number; names: string[] } = { t: 0, delta: 0, names: [] }, dead = { t: 0, delta: 0, n: 0 }; let hits = 0;
+  const out: { t: number; delta: number; text: string }[] = [], hit = { t: 0, delta: 0 }, lost: { t: number; delta: number; names: string[] } = { t: 0, delta: 0, names: [] }; let hits = 0; const rooms = s.comps.map((c) => `${compDef(c.id).name.toLowerCase()} lost`);
   for (const kind in DIRECTOR.confidence.struck) hits += s.stats[`struck:${kind}`] ?? 0;
   for (const x of s.confidenceLog) {
-    const tail = /^(\S+) lost$/.exec(x.text), died = /^(one|\d+) of the crew killed$/.exec(x.text), into = x.text.startsWith('the ship was hit') ? hit : tail ? lost : died ? dead : null;
-    if (!into) { out.push({ ...x }); continue; } into.t ||= x.t; into.delta += x.delta; if (tail) lost.names.push(tail[1]!); if (died) dead.n += died[1] === 'one' ? 1 : Number(died[1]);
+    // The dead and the lost rooms have their own line, see toll.
+    if (rooms.includes(x.text) || / of the crew killed$/.test(x.text)) continue; const tail = /^(\S+) lost$/.exec(x.text), into = x.text.startsWith('the ship was hit') ? hit : tail ? lost : null;
+    if (!into) { out.push({ ...x }); continue; } into.t ||= x.t; into.delta += x.delta; if (tail) lost.names.push(tail[1]!);
   }
   if (hit.delta) out.push({ ...hit, text: hits === 1 ? 'The ship was hit once' : `The ship was hit ${hits} times` });
   if (lost.names.length) out.push({ t: lost.t, delta: lost.delta, text: lost.names.length > 4 ? `${lost.names.length} airframes lost` : `${lost.names.length > 1 ? `${lost.names.slice(0, -1).join(', ')} and ` : ''}${lost.names.at(-1)} lost` });
-  if (dead.n) out.push({ t: dead.t, delta: dead.delta, text: dead.n === 1 ? 'One of the crew was killed' : `${dead.n} of the crew were killed` });
-  return out;
+  const cost = toll(s); if (cost) out.push(cost); return out;
 }
 /** Walk back through the reports that led here, or list what cost the most confidence. */
 function explain(s: SimState, won: boolean, because: number | null): string[] {
   const out: string[] = [];
   let r = because === null ? null : s.reports.find((x) => x.id === because) ?? null;
   while (r && out.length < 5) { out.unshift(r.text); const b: number | null = r.because; r = b === null ? null : s.reports.find((x) => x.id === b) ?? null; }
-  // What moved the fleet most: first what fits the result, then what went the other way.
-  if (out.length < 2) {
+  const line = (c: { delta: number; text: string }): string => `${c.text} (${c.delta > 0 ? '+' : ''}${Math.round(c.delta * 10) / 10})`, cost = toll(s);
+  // What moved the fleet most: first what fits the result, then what went the other way. The dead and the lost rooms are always named.
+  if (out.length >= 2) { if (cost) out.push(line(cost)); }
+  else {
     const big = tally(s).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.t - b.t), fits = big.filter((x) => (won ? x.delta > 0 : x.delta < 0)), other = big.filter((x) => (won ? x.delta < 0 : x.delta > 0));
-    for (const c of [...fits.slice(0, won ? 3 : 4), ...other.slice(0, 2)]) out.push(`${c.text} (${c.delta > 0 ? '+' : ''}${Math.round(c.delta * 10) / 10})`);
+    for (const c of [...fits.slice(0, won ? 3 : 4), ...other.slice(0, 2)]) out.push(line(c));
+    if (cost && !out.includes(line(cost))) out.push(line(cost));
   }
   return out;
 }

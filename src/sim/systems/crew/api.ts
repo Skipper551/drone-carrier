@@ -1,16 +1,16 @@
 /** What the crew's state means for everything else, and what the interface can ask about them. Pure. */
 import { reason } from '../../core/log.ts';
-import { clamp01, lerp } from '../../core/math.ts';
+import { clamp01, hypot, lerp } from '../../core/math.ts';
 import { compDef, findDrone, mountDef, systemHealth } from '../../core/state.ts';
-import { SKILL, TEAMS, TIRED, WALK } from '../../data/crew.ts';
-import type { CrewTask, DroneJob, Order, Reason, Ref, SimState, Team, TeamKind } from '../../types.ts';
-import { roomIndex, SIZE } from '../damage/rooms.ts';
-import { AIR, FIRE } from '../../data/damage.ts';
+import { GEAR, HURT, SKILL, TEAMS, TIRED, WALK } from '../../data/crew.ts';
+import type { CompState, CrewMember, CrewTask, DroneJob, Order, Reason, Ref, SimState, Team, TeamKind } from '../../types.ts';
+import { isMagazine, roomIndex, SIZE } from '../damage/rooms.ts';
+import { AIR, FIRE, HEAT, MAGAZINE } from '../../data/damage.ts';
 import { brokenGear } from '../damage/gear.ts';
 import { MOUNTS } from '../../data/layout.ts';
 import { compAt } from '../../core/state.ts';
 import { findWay, hasSky, region } from './route.ts';
-import { fitIn, hurtWith, peopleIn, whereIs } from './people.ts';
+import { fitIn, hurtWith, peopleIn, standAt, whereIs } from './people.ts';
 
 export { headcount, peopleIn } from './people.ts';
 
@@ -118,7 +118,7 @@ function fixSeal(s: SimState, t: Team, to: string): { fix?: Order } {
 export function taskRefusal(s: SimState, t: Team, k: CrewTask): Reason | null {
   const room = (id: string): Reason | null => (roomIndex[id] === undefined ? reason('noRoom', 'There is no such compartment') : null);
   switch (k.kind) {
-    case 'firefight': { const r = room(k.comp); if (r) return r; const c = s.comps[roomIndex[k.comp]!]!; return c.fire === 0 && c.heat < 0.3 ? reason('noFire', `Nothing is burning in ${low(k.comp)}`, [{ kind: 'comp', id: k.comp }]) : null; }
+    case 'firefight': { const r = room(k.comp); if (r) return r; const c = s.comps[roomIndex[k.comp]!]!; return c.fire === 0 && c.heat < Math.min(0.3, coolTo(k.comp) + 0.01) ? reason('noFire', `Nothing is burning in ${low(k.comp)}`, [{ kind: 'comp', id: k.comp }]) : null; }
     case 'patch': { const r = room(k.comp); if (r) return r; return s.comps[roomIndex[k.comp]!]!.breach <= 0 ? reason('noHole', `There is no hole in ${low(k.comp)}`, [{ kind: 'comp', id: k.comp }]) : null; }
     case 'fix': {
       const r = room(k.comp); if (r) return r; const c = s.comps[roomIndex[k.comp]!]!;
@@ -135,7 +135,28 @@ export function taskRefusal(s: SimState, t: Team, k: CrewTask): Reason | null {
 /** What burnt out can only be patched up. */
 export const healthCap = (c: { worst: number }): number => 0.5 + 0.5 * c.worst;
 /** Wounded lying there without help. */
-export function woundedAt(s: SimState, comp: string): number { let n = 0; for (const t of s.teams) if (t.comp === comp) n += hurtWith(t); return n; }
+export function woundedAt(s: SimState, comp: string): number { let n = 0; for (const t of s.teams) for (const m of t.members) if (m.state === 'hurt' && m.care === 'team' && whereIs(s, t, m) === comp) n++; return n; }
+
+type Air = Pick<CompState, 'fire' | 'smoke' | 'water' | 'air'>;
+/** Seconds of life a wounded one loses per second on top of the clock, lying in this. `close` is the share of the fire that reaches them. */
+export const bleedRate = (c: Air, close: number): number => c.fire * HURT.fireBleed * close + c.smoke * HURT.smokeBleed + (c.water > 0.5 ? HURT.waterBleed * c.water : 0) + (c.air < AIR.faint ? HURT.airBleed : 0);
+/** Chance per second for one of a team to get hurt in this, by cause. */
+export function harmRate(c: Air, kind: TeamKind, close: number): { fire: number; smoke: number; water: number; faint: number; all: number } {
+  const g = GEAR[kind], fire = HURT.fire * c.fire * c.fire * c.fire * g * 1.6 * close, smoke = HURT.smoke * Math.max(0, c.smoke - HURT.smokeFrom) / (1 - HURT.smokeFrom) * g, water = c.water > HURT.waterFrom ? HURT.water : 0, faint = c.air < AIR.faint ? HURT.faint : 0;
+  return { fire, smoke, water, faint, all: fire + smoke + water + faint };
+}
+/** Share of the fire in a room that reaches somebody standing here: all of it below deck, only near the seat in the hangar and on deck. */
+export function closeTo(s: SimState, comp: string, x: number, y: number): number { const c = s.comps[roomIndex[comp]!]!; return compDef(comp).level === 2 || SIZE[roomIndex[comp]!]! < 2 || hypot(x - c.seat.x, y - c.seat.y) < FIRE.reach + FIRE.spread * c.fire ? 1 : 0.1; }
+/** The same for a wounded one, wherever they lie. */
+export function closeOf(s: SimState, t: Team, m: CrewMember): number {
+  if (m.care === 'team' && !m.at) return t.task.kind === 'firefight' && arrived(t) ? 1 : closeTo(s, t.comp, t.pose.x, t.pose.y);
+  const at = whereIs(s, t, m), by = typeof m.care === 'number' ? s.teams.find((x) => x.id === m.care) : null, p = by ? by.pose : standAt(at, t.id); return closeTo(s, at, p.x, p.y);
+}
+/** Must this team bring its own wounded out before it goes on? */
+export function mustPull(s: SimState, t: Team): boolean {
+  if (!hurtWith(t) || !fitIn(t) || t.task.kind === 'treat' || t.task.kind === 'abandon') return false; const m = t.members.find((x) => x.state === 'hurt' && x.care === 'team' && !x.at)!;
+  return bleedRate(s.comps[roomIndex[t.comp]!]!, closeOf(s, t, m)) > HURT.harmful && refuge(s, t) !== null;
+}
 
 function dangers(s: SimState, t: Team, k: CrewTask, to: string, worst: { comp: string; fire: number } | null): Reason[] {
   const c = s.comps[roomIndex[to]!]!, out: Reason[] = [], ref: Ref = { kind: 'comp', id: to };
@@ -144,7 +165,7 @@ function dangers(s: SimState, t: Team, k: CrewTask, to: string, worst: { comp: s
   if (c.water > 0.6) out.push(reason('deep', `The room is ${Math.round(c.water * 100)} percent under water`, [ref], { actual: Math.round(c.water * 100), limit: 60 }));
   if (c.air < 0.35) out.push(reason('noAir', `Hardly any air left in there, ${Math.round(c.air * 100)} percent`, [ref], { actual: Math.round(c.air * 100), limit: 35 }));
   if (k.kind === 'firefight') { const there = s.teams.filter((x) => x !== t && x.task.kind === 'firefight' && x.task.comp === to).length, room = SIZE[roomIndex[to]!]! > 2 ? FIRE.roomBig : FIRE.room; if (there >= room) out.push(reason('crowded', `Only ${room} teams can work in there at a time`, [ref], { actual: there + 1, limit: room })); }
-  if (hurtWith(t) && k.kind !== 'treat') out.push(reason('carrying', `${count(hurtWith(t))} of ${t.callsign} ${hurtWith(t) === 1 ? 'is' : 'are'} hurt and will be carried along`, [teamRef(t)]));
+  if (hurtWith(t) && k.kind !== 'treat') out.push(reason('carrying', `${count(hurtWith(t))} of ${t.callsign} ${hurtWith(t) === 1 ? 'is' : 'are'} hurt and ${hurtWith(t) === 1 ? 'waits' : 'wait'} here for a stretcher`, [teamRef(t)]));
   if (t.fatigue > 0.7) out.push(reason('worn', `${t.callsign} is worn out and works at ${Math.round(freshness(t) * 100)} percent`, [teamRef(t)], { actual: Math.round(t.fatigue * 100), limit: 70 }));
   if (t.kind === 'engineering' && t.comp === 'RCT' && to !== 'RCT') out.push(reason('reactorAlone', 'Nobody watches the reactor then, it loses about 2 notches', [{ kind: 'comp', id: 'RCT' }]));
   if (t.kind === 'deck' && !['handle', 'service', 'clear', 'standby', 'reload'].includes(k.kind)) out.push(reason('deckShort', 'Tows and loading get slower without this team', [teamRef(t)]));
@@ -158,6 +179,8 @@ function effectOf(s: SimState, t: Team, k: CrewTask): string {
     case 'reload': return 'Reloads the mount at full speed'; case 'service': case 'clear': return 'Speeds up the work there'; case 'handle': return 'Back to moving airframes';
   }
 }
+/** Heat at which a hose team leaves a room that is out. A magazine must not stay warm. */
+export const coolTo = (comp: string): number => (isMagazine(roomIndex[comp]!) ? MAGAZINE.from : HEAT.safe);
 /** Pace in m/s in the room it is in. */
 export function paceOf(s: SimState, t: Team, hurry: boolean): number {
   const c = s.comps[roomIndex[t.comp]!]!; let carried = hurtWith(t); for (const o of s.teams) for (const m of o.members) if (m.care === t.id && m.state === 'hurt') carried++;
@@ -166,7 +189,7 @@ export function paceOf(s: SimState, t: Team, hurry: boolean): number {
 /** Nearest room that is safe to stand in, out in the open for choice. */
 export function refuge(s: SimState, t: Team): string | null {
   let best: string | null = null, sec = Infinity;
-  for (const c of s.comps) { if (c.id === t.comp || c.fire > 0.05 || c.smoke > 0.25 || c.water > 0.25 || c.air < 0.6 || c.heat > 0.45) continue; const w = findWay(s, t.comp, t.pose, c.id, { pace: WALK.run }); if (!w) continue; const k = w.seconds + (w.worst?.fire ?? 0) * 200 + (compDef(c.id).level === 2 ? 15 : 0); if (k < sec) { sec = k; best = c.id; } }
+  for (const c of s.comps) { if (c.id === t.comp || c.fire > 0.05 || c.smoke > 0.25 || c.water > 0.25 || c.air < 0.6 || c.heat > 0.45) continue; const w = findWay(s, t.comp, t.pose, c.id, { pace: WALK.run }); if (!w) continue; const k = w.seconds + (w.worst?.fire ?? 0) * 200 + (compDef(c.id).level === 2 ? 15 : 0) + (isMagazine(roomIndex[c.id]!) ? 60 : 0); if (k < sec) { sec = k; best = c.id; } }
   return best;
 }
 
@@ -187,7 +210,7 @@ export function sealCheck(s: SimState, door: string): Reason | null {
   }
   if (!n) return null;
   const names = cut.map((t) => t.callsign).join(', ');
-  return reason('behindDoor', `${count(n)} ${n === 1 ? 'person has' : 'people have'} no other way out: ${names || 'the wounded in the sick bay'}. Air for ${clock(air)}`, [{ kind: 'door', id: door }, ...cut.map(teamRef)], { actual: n, limit: 0 });
+  return reason('behindDoor', `${count(n)} ${n === 1 ? 'person has' : 'people have'} no other way out: ${names || 'the wounded in there'}. Air for ${clock(air)}`, [{ kind: 'door', id: door }, ...cut.map(teamRef)], { actual: n, limit: 0 });
 }
 const other = (x: string, a: string, b: string): string => (x === a ? b : a);
 /** Seconds until people in a sealed region faint, with the fires that burn there now. */
@@ -202,7 +225,7 @@ export function trappedNow(s: SimState): Trapped[] {
   for (const t of s.teams) {
     if (!t.trapped) continue; const r = region(s, t.comp); let n = 0; for (const id of Object.keys(r)) n += peopleIn(s, id);
     const door = findWay(s, t.comp, t.pose, 'FD2', { seals: false })?.sealed[0] ?? null;
-    out.push({ team: t.id, callsign: t.callsign, comp: t.comp, people: t.members.filter((m) => m.state !== 'dead' && m.care === 'team').length, air: airLeft(s, r, n), door, cause: door ? s.doors.find((d) => d.id === door)!.cause : null });
+    out.push({ team: t.id, callsign: t.callsign, comp: t.comp, people: t.members.filter((m) => m.state !== 'dead' && m.care === 'team' && !m.at).length, air: airLeft(s, r, n), door, cause: door ? s.doors.find((d) => d.id === door)!.cause : null });
   }
   return out;
 }

@@ -146,7 +146,7 @@ const crew: Check = (s, bad) => {
     const size = TEAMS.find((x) => x.id === t.id)?.size; if (t.members.length !== size) bad(`${t.callsign} has ${t.members.length} people, not ${size}`);
     const c = COMPS.find((x) => x.id === t.comp); if (!c) { bad(`${t.callsign} is nowhere, in ${t.comp}`); continue; }
     if (t.pose.x < c.x0 - 1 || t.pose.x > c.x1 + 1 || t.pose.y < c.y0 - 1 || t.pose.y > c.y1 + 1) bad(`${t.callsign} is in ${t.comp} but stands at ${t.pose.x.toFixed(1)}, ${t.pose.y.toFixed(1)}`);
-    for (const m of t.members) { if ((m.state === 'hurt') !== (m.left !== null)) bad(`${m.name} is ${m.state} with ${m.left} seconds left`); if (m.state !== 'hurt' && m.care !== 'team') bad(`${m.name} is ${m.state} and still in care`); }
+    for (const m of t.members) { if ((m.state === 'hurt') !== (m.left !== null)) bad(`${m.name} is ${m.state} with ${m.left} seconds left`); if (m.state !== 'hurt' && m.care !== 'team') bad(`${m.name} is ${m.state} and still in care`); if (m.at && (m.state !== 'hurt' || m.care !== 'team')) bad(`${m.name} is ${m.state}, in care ${m.care}, and still lies in ${m.at}`); }
   }
 };
 

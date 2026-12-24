@@ -29,27 +29,28 @@ export function makeTeams(seed: number): Team[] {
 
 /** People by state, without making lists: this runs for every team in every step. */
 export const fitIn = (t: Team): number => { let n = 0; for (const m of t.members) if (m.state === 'fit') n++; return n; };
-export const hurtWith = (t: Team): number => { let n = 0; for (const m of t.members) if (m.state === 'hurt' && m.care === 'team') n++; return n; };
+/** Wounded beside their own team: they go where it goes. */
+export const hurtWith = (t: Team): number => { let n = 0; for (const m of t.members) if (m.state === 'hurt' && m.care === 'team' && !m.at) n++; return n; };
 export function headcount(s: SimState): { fit: number; hurt: number; dead: number } { const c = { fit: 0, hurt: 0, dead: 0 }; for (const t of s.teams) for (const m of t.members) c[m.state]++; return c; }
 /** Living people in a compartment: its teams, the beds and whoever is being carried. */
 export function peopleIn(s: SimState, comp: string): number {
-  let n = 0; for (const t of s.teams) for (const m of t.members) { if (m.state === 'dead') continue; const at = m.care === 'team' ? t.comp : m.care === 'bed' ? 'SCK' : s.teams.find((x) => x.id === m.care)?.comp; if (at === comp) n++; } return n;
+  let n = 0; for (const t of s.teams) for (const m of t.members) { if (m.state === 'dead') continue; if (whereIs(s, t, m) === comp) n++; } return n;
 }
 /** Where the wounded one is now. */
-export const whereIs = (s: SimState, t: Team, m: CrewMember): string => (m.care === 'team' ? t.comp : m.care === 'bed' ? 'SCK' : s.teams.find((x) => x.id === m.care)?.comp ?? t.comp);
+export const whereIs = (s: SimState, t: Team, m: CrewMember): string => (m.care === 'team' ? m.at ?? t.comp : m.care === 'bed' ? 'SCK' : s.teams.find((x) => x.id === m.care)?.comp ?? t.comp);
 
 const lower = (id: string): string => { const n = compDef(id).name; return n.charAt(0).toLowerCase() + n.slice(1); };
 
 export function wound(s: SimState, t: Team, m: CrewMember, how: string, because: number | null, quiet = false): void {
   if (m.state !== 'fit') return;
-  m.state = 'hurt'; m.hurtAt = s.time; m.care = 'team'; m.left = HURT.bleed[0] + (HURT.bleed[1] - HURT.bleed[0]) * roll(s.seed, 'crew', t.id * 100 + t.members.indexOf(m), s.tick); bump(s, 'wounded');
+  m.state = 'hurt'; m.hurtAt = s.time; m.care = 'team'; m.at = null; m.left = HURT.bleed[0] + (HURT.bleed[1] - HURT.bleed[0]) * roll(s.seed, 'crew', t.id * 100 + t.members.indexOf(m), s.tick); bump(s, 'wounded');
   emit(s, 'hurt', { kind: 'team', id: t.id }, t.pose);
   if (!quiet) report(s, 'warn', t.callsign, `${m.name} is hurt. ${how}, ${lower(t.comp)}.`, { ref: { kind: 'team', id: t.id }, because });
   relead(t);
 }
 export function kill(s: SimState, t: Team, m: CrewMember, how: string, because: number | null, quiet = false): void {
   if (m.state === 'dead') return; const at = whereIs(s, t, m);
-  m.state = 'dead'; m.left = null; m.care = 'team'; if (m.hurtAt === null) m.hurtAt = s.time; bump(s, 'dead');
+  m.state = 'dead'; m.left = null; m.care = 'team'; m.at = null; if (m.hurtAt === null) m.hurtAt = s.time; bump(s, 'dead');
   emit(s, 'death', { kind: 'team', id: t.id }, t.pose);
   if (!quiet) report(s, 'bad', t.callsign, `${m.name} is dead. ${how}, ${lower(at)}.`, { ref: { kind: 'team', id: t.id }, because });
   relead(t);

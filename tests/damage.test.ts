@@ -62,7 +62,7 @@ describe('scenarios', () => {
     run(s, 130); expect(s.comps.filter((c) => c.fire > 0).length).toBeGreaterThan(2); const w = q.magazineWarning(s, 'magAft')!; expect(w.seconds).toBeGreaterThan(60); const at = s.time + w.seconds!;
     run(s, 420); expect(s.outcome?.won).toBe(false); expect(s.outcome!.title).toBe('The aft magazine blew up'); expect(Math.abs(s.outcome!.t - 6 - at)).toBeLessThan(25);
     // Seen coming for minutes, and explained from the first hit on.
-    const first = s.reports.find((r) => /magazine is getting hot/.test(r.text))!; expect(s.outcome!.t - first.t).toBeGreaterThan(150); expect(s.outcome!.why[0]).toMatch(/Missile hit, charger room/); expect(s.outcome!.why.length).toBeGreaterThan(2);
+    const first = s.reports.find((r) => /magazine goes up in about/.test(r.text))!; expect(s.outcome!.t - first.t).toBeGreaterThan(150); expect(s.outcome!.why[0]).toMatch(/Missile hit, charger room/); expect(s.outcome!.why.length).toBeGreaterThan(2);
   });
   test('left alone the crew holds one hit but pays for it, two teams sent at once win it', () => {
     const auto = fresh(); hit(auto, 'CHG'); run(auto, 360); expect(auto.outcome).toBeNull(); expect(auto.comps.every((c) => c.fire === 0)).toBe(true); expect(room(auto, 'LIF').health).toBe(1);

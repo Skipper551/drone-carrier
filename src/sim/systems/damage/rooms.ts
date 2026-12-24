@@ -49,12 +49,16 @@ export interface Conditions {
 }
 
 const dH = new Float64Array(ROOMS), dS = new Float64Array(ROOMS), dW = new Float64Array(ROOMS), dA = new Float64Array(ROOMS), best = new Float64Array(ROOMS), closed = new Uint8Array(ROOMS), doorsOf = new Uint8Array(ROOMS);
+const idle = new Uint8Array(ROOMS);
 
 /** Move everything on by `dt`. `from` receives, per room, the room that heats it most, or -1. */
 export function advanceRooms(r: Room[], c: Conditions, dt: number, from: number[] | null = null): void {
   dH.fill(0); dS.fill(0); dW.fill(0); dA.fill(0); best.fill(0); closed.fill(0); doorsOf.fill(0);
   if (from) for (let i = 0; i < ROOMS; i++) from[i] = -1;
+  for (let i = 0; i < ROOMS; i++) { const x = r[i]!; idle[i] = x.heat === 0 && x.smoke === 0 && x.water === 0 && x.air === 1 ? 1 : 0; }
   for (const l of LINKS) {
+    // Two sound rooms have nothing to give each other. Most of the ship, most of the time.
+    if (idle[l.a] && idle[l.b]) { if (l.door >= 0) { doorsOf[l.a]!++; doorsOf[l.b]!++; if (c.doors[l.door] === 2) { closed[l.a]!++; closed[l.b]!++; } } continue; }
     const A = r[l.a]!, B = r[l.b]!, state = l.door < 0 ? 2 : c.doors[l.door]!, up = COMPS[l.a]!.level !== COMPS[l.b]!.level;
     const hot = A.heat - B.heat;
     if (hot !== 0) {

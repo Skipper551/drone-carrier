@@ -359,6 +359,8 @@ export interface CrewMember {
   left: number | null;
   /** Where the wounded are: with their team, in a bed, or carried by the team with this id. */
   care: 'team' | 'bed' | number;
+  /** Room where their own team laid them down to go on working. Missing or null: beside the team. */
+  at?: string | null;
 }
 
 export interface Team {
@@ -376,6 +378,8 @@ export interface Team {
   trapped: boolean;
   /** Seconds left at a ladder or a shut door before walking on. */
   pause: number;
+  /** Bringing their own wounded out of danger first. The task waits, and they go back to it. */
+  pulling?: boolean;
 }
 
 /** What the whole ship suffers: ballast, pumps, and the last seconds of a ship that is lost. */

@@ -19,7 +19,7 @@ export function troublesNow(s: Readonly<SimState>): Trouble[] {
     if (c.fire > 0.03) out.push({ key: 'fire:' + c.id, lamp: 'fire', text: `Fire, ${name(c.id)}`, ref, grave: false });
     if (!c.flooding && (c.breach > 0.0008 || c.water > 0.3)) out.push({ key: 'flood:' + c.id, lamp: 'flood', text: `Flooding, ${name(c.id)}`, ref, grave: false });
   }
-  for (const m of s.magazines) if (m.danger > 0.04 && m.flooding < 1) { const id = m.id === 'magFwd' ? 'MGF' : 'MGA', hot = m.danger > 0.5; out.push({ key: `mag:${m.id}:${hot ? 2 : 1}`, lamp: 'magazine', text: `${compDef(id).name} ${hot ? 'is about to go' : 'is heating up'}`, ref: { kind: 'comp', id }, grave: true }); }
+  for (const m of s.magazines) if (m.danger > 0.04 && m.flooding < 1) { const id = m.id === 'magFwd' ? 'MGF' : 'MGA', hot = s.damage.told[`warn:${m.id}`] !== undefined; out.push({ key: `mag:${m.id}:${hot ? 2 : 1}`, lamp: 'magazine', text: `${compDef(id).name} ${hot ? 'is about to go' : 'is warm'}`, ref: { kind: 'comp', id }, grave: hot }); }
   const lean = Math.abs(s.ship.list) / DEG, side = s.ship.list > 0 ? 'starboard' : 'port'; for (const at of [4, 9, 15]) if (lean > at) out.push({ key: 'list:' + at, lamp: 'list', text: `${at} degrees of list to ${side}`, ref: { kind: 'ship', id: 0 }, grave: at > 10 });
   if (s.power.scram > 0) out.push({ key: 'scram', lamp: 'power', text: 'Reactor tripped', ref: { kind: 'bus', id: 'propulsion' }, grave: false });
   const at = (x: number, y: number): number => Math.hypot(x - s.ship.x, y - s.ship.y); if (s.contacts.some((c) => c.domain === 'missile' && (c.playerId ?? c.guess) !== 'friendly' && at(c.x, c.y) < 20000)) out.push({ key: 'raid', lamp: 'raid', text: 'Missiles inbound', ref: { kind: 'ship', id: 0 }, grave: true });

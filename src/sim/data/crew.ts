@@ -68,10 +68,20 @@ export const HURT = {
   /** Chance per person and second in a full fire (goes with the cube), in full smoke above `smokeFrom`, under water. */
   fire: 0.006, smoke: 0.0013, smokeFrom: 0.45, water: 0.03, waterFrom: 0.85, faint: 0.03,
   /** Seconds a wounded one has, from and to. Fire, smoke and water around them take them faster. */
-  bleed: [200, 330] as const, fireBleed: 5, smokeBleed: 1.2, waterBleed: 8,
+  bleed: [200, 330] as const, fireBleed: 5, smokeBleed: 1.2, waterBleed: 8, airBleed: 12,
   /** Seconds to get one onto a stretcher, and seconds in bed with a medical team at hand. */
   lift: 10, bed: 110, alone: 0.3,
   stretcher: 0.4,
+  /** Extra seconds lost per second at which a place counts as harmful: their own team brings them out before it goes on. */
+  harmful: 0.45,
+};
+
+/** How the forecast sees the crew. */
+export const AHEAD = {
+  /** Seconds a team is away from the hose for each of its people it has to bring out. */
+  pull: 24,
+  /** Look again for a team for a fire nobody is on, seconds. */
+  again: 10,
 };
 
 /** What the crew does by itself, and when it holds back. */

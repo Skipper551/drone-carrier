@@ -31,7 +31,8 @@ export { launchCheck, landCheck, launchLimits, landLimits, minutesLeft, marginSe
 export { darkDeck, lightSeen, lightTow, nightNow, previewHelm, steadyWind } from './systems/ship/api.ts';
 export { powerAfter, maxSpeedFor, notchesForSpeed } from './systems/power/api.ts';
 export { crewRates, crewSensors, crewReload, bridgeDark, teamPreview, teamNow, teamsNow, trappedNow, sealCheck, headcount, peopleIn } from './systems/crew/api.ts';
-export { forecast, troubles, magazineWarning, LOSS as lossOf } from './systems/damage/forecast.ts';
+export { secondTeam, doorMeans } from './systems/damage/call.ts';
+export { forecast, troubles, magazineWarning, woundedNow, unfought, LOSS as lossOf } from './systems/damage/forecast.ts';
 export { doorRefusal, doorName, counterFloodCheck } from './systems/damage/index.ts';
 /** The picture: what the ship knows about contacts, and how far it sees. Views ask these and never read actors or contactTruth. */
 export { contactById, rangeTo, bearingTo, relativeBearing, speedOf, courseOf, sideOf, sureOf, staleness, secondsToShip, looksName, contactName, rangeText, bearingText, radarRange, radarRangeAt, sightRange } from './systems/sensors/api.ts';

@@ -67,9 +67,9 @@ export function teamDoing(s: SimState, t: Team): string {
   const now = q.teamNow(s, t), shut = watch(s).trapped.find((x) => x.team === t.id); if (now.doing === 'down') return 'Nobody left on their feet'; if (shut) return `Shut in ${roomName(t.comp)}, air for ${mmss(shut.air)}`;
   const at = taskText(s, t.task); return now.doing === 'going' ? `${at}, there in ${mmss(now.seconds)}` : at;
 }
-export function teamShape(t: Team): string {
-  const n = (k: 'hurt' | 'dead'): number => t.members.filter((m) => m.state === k).length, worst = Math.min(...t.members.filter((m) => m.state === 'hurt' && m.left !== null && m.care === 'team').map((m) => m.left!));
-  return [`${fit(t)} of ${t.members.length} fit`, n('hurt') ? `${n('hurt')} hurt${worst < Infinity ? `, ${mmss(worst)} to live without help` : ''}` : '', n('dead') ? `${n('dead')} dead` : '', t.fatigue > 0.7 ? 'worn out' : t.fatigue > 0.4 ? 'tiring' : ''].filter(Boolean).join(', ');
+export function teamShape(s: SimState, t: Team): string {
+  const n = (k: 'hurt' | 'dead'): number => t.members.filter((m) => m.state === k).length, worst = watch(s).lying.find((x) => x.team === t.id);
+  return [`${fit(t)} of ${t.members.length} fit`, n('hurt') ? `${n('hurt')} hurt${worst ? `. ${worst.text}` : ''}` : '', n('dead') ? `${n('dead')} dead` : '', t.fatigue > 0.7 ? 'worn out' : t.fatigue > 0.4 ? 'tiring' : ''].filter(Boolean).join(', ');
 }
 export const fit = (t: Team): number => t.members.filter((m) => m.state === 'fit').length;
 
@@ -99,7 +99,7 @@ export function tipLines(s: SimState, r: Ref): string[] {
       return [nameOf(s, r), bits.join(', '), `${x && !mag ? x.text + '. ' : ''}${people}${air}`];
     }
     case 'door': { const d = s.doors.find((x) => x.id === r.id)!, cut = d.state === 'sealed' ? null : q.sealCheck(s, d.id); return [nameOf(s, r), d.state === 'open' ? 'Open' : d.state === 'shut' ? 'Shut. People can pass' : 'Sealed. Nobody passes', cut ? cut.text : '']; }
-    case 'team': { const t = s.teams.find((x) => x.id === r.id)!, now = q.teamNow(s, t); return [`${t.callsign}  ${t.lead.name}`, `${teamDoing(s, t)}. ${now.why}`, teamShape(t)]; }
+    case 'team': { const t = s.teams.find((x) => x.id === r.id)!, now = q.teamNow(s, t); return [`${t.callsign}  ${t.lead.name}`, `${teamDoing(s, t)}. ${now.why}`, teamShape(s, t)]; }
     case 'mount': { const m = s.mounts.find((x) => x.id === r.id)!; return [nameOf(s, r), m.why?.text ?? (m.ready > 0 ? `${Math.round(m.ready)} ready` : 'Empty')]; }
     case 'tasking': { const t = s.taskings.find((x) => x.id === r.id); return t ? [t.title, t.brief] : []; }
     case 'rule': { const n = q.rulesNow(s).find((x) => x.id === r.id), x = n && s.rules[n.place]; return n && x ? [`${n.place + 1}. ${x.name}`, sentence(x), n.line, n.fired ? `Acted ${n.fired} ${n.fired === 1 ? 'time' : 'times'}, last ${mmss(s.time - n.lastFired!)} ago` : 'Has not acted yet'] : []; }

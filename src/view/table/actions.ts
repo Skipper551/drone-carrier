@@ -52,7 +52,7 @@ function compActions(s: SimState, id: string): Action[] {
   if (mag) { const m = w.mags[id], left = Math.ceil((1 - mag.flooding) * MAGAZINE.flood), lost = `Takes ${left} s and ruins the ammunition`; if (mag.flooding < 1) out.push(c.flooding ? { id: 'flood', label: 'Stop flooding', orders: [{ type: 'floodMag', magazine: mag.id, on: false }], note: `${left} s until it is all under water` } : { id: 'flood', label: 'Flood the magazine', danger: !m, main: !!m && m.seconds !== null, hold: !m, orders: [{ type: 'floodMag', magazine: mag.id, on: true }], note: lost }); }
   if (c.fire > 0 || c.heat > 0.3) send({ kind: 'firefight', comp: id }, c.fire > 0 ? 'to the fire' : 'to cool it', 'Fight the fire');
   if (c.breach > 0) send({ kind: 'patch', comp: id }, 'to the hole', 'Close the hole');
-  if (w.hurt.some((h) => h.comp === id)) send({ kind: 'treat', comp: id }, 'to the wounded', 'Help the wounded');
+  if (w.hurt.some((h) => h.comp === id)) send({ kind: 'treat', comp: id }, 'to carry them out', 'Carry the wounded out');
   if (c.fire <= 0 && c.health < healthCap(c) - 0.005) send({ kind: 'fix', comp: id }, 'to repair it', 'Repair it');
   const open = openDoors(s, id); if (open.length && (c.fire > 0 || c.smoke > 0.2)) out.push({ id: 'doors', label: open.length === 1 ? 'Shut its door' : `Shut its ${open.length} doors`, orders: open.map((door) => ({ type: 'door', door, state: 'shut' }) as Order), note: 'Slows fire and smoke. People still get through' });
   return out;
@@ -60,8 +60,8 @@ function compActions(s: SimState, id: string): Action[] {
 function doorActions(s: SimState, id: string): Action[] {
   const d = s.doors.find((x) => x.id === id); if (!d) return [];
   return (['open', 'shut', 'sealed'] as const).map((state): Action => {
-    const on = d.state === state, off = on ? null : q.doorRefusal(s, id, state), cut = state === 'sealed' && !on ? q.sealCheck(s, id) : null, effect = on ? '' : doorEffect(s, id, state), usual = state === 'open' ? 'Air and people pass freely' : state === 'shut' ? 'People still get through, a little slower' : 'Nobody gets through, and no air';
-    return { id: state, label: state === 'open' ? 'Open' : state === 'shut' ? 'Shut' : 'Seal', on, orders: on ? [] : [{ type: 'door', door: id, state }], main: (d.state === 'open' ? 'shut' : 'open') === state, note: [cut?.text, effect || (cut ? '' : usual)].filter(Boolean).join('. '), ...(off ? { off: off.text } : {}), ...(cut ? { hold: true, danger: true } : {}) };
+    const on = d.state === state, off = on ? null : q.doorRefusal(s, id, state), cut = state === 'sealed' && !on ? q.sealCheck(s, id) : null, effect = on ? '' : doorEffect(s, id, state), means = on ? '' : q.doorMeans(s, id, state);
+    return { id: state, label: state === 'open' ? 'Open' : state === 'shut' ? 'Shut' : 'Seal', on, orders: on ? [] : [{ type: 'door', door: id, state }], main: (d.state === 'open' ? 'shut' : 'open') === state, note: [cut?.text, means, effect].filter(Boolean).join('. '), ...(off ? { off: off.text } : {}), ...(cut ? { hold: true, danger: true } : {}) };
   });
 }
 function teamActions(s: SimState, id: number): Action[] {
