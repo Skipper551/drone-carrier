@@ -29,3 +29,11 @@ export function gauss(state: SimState, stream: RngStream): number {
 }
 /** Stateless hash noise in [0, 1), for per-object variation without touching a stream. */
 export function hash01(a: number, b = 0): number { return mix(Math.imul(a | 0, 0x9e3779b9) ^ Math.imul((b | 0) + 0x51ed27, 0x2545f491)) / 4294967296; }
+
+/**
+ * Stateless roll in [0, 1) for one entity's nth event, so one more drone on the ship does not
+ * reshuffle everyone else's luck. Use for landings, hits and seeker weave.
+ */
+export function roll(seed: number, stream: RngStream, entity: number, n: number): number {
+  return mix(mix((seed >>> 0) ^ Math.imul(STREAMS.indexOf(stream) + 11, 0x9e3779b9)) ^ mix(Math.imul(entity | 0, 0x2545f491) + Math.imul(n | 0, 0x51ed270b))) / 4294967296;
+}

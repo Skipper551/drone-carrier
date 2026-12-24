@@ -15,6 +15,19 @@ export interface Pose {
   px: number; py: number; pz: number; ph: number;
 }
 
+/** Points at one thing in the game. Used by reports, reasons, events, selection and picking. */
+export interface Ref {
+  kind: 'drone' | 'contact' | 'comp' | 'door' | 'tasking' | 'mount' | 'team' | 'lift' | 'spot' | 'strip'
+    | 'cat' | 'bus' | 'move' | 'ship' | 'rule' | 'magazine' | 'env';
+  id: number | string;
+}
+
+/** Why something cannot be done, or is risky. The interface points at `refs` and offers `fix`. */
+export interface Reason {
+  code: string; text: string; refs: Ref[];
+  actual?: number; limit?: number; fix?: Order;
+}
+
 // ---------------------------------------------------------------- identity
 
 export type DroneTypeId =
@@ -59,11 +72,16 @@ export interface ShipState {
   orderedHeading: number; orderedSpeed: number;
   /** Positive roll = starboard down. Positive pitch = bow up. Radians. */
   roll: number; proll: number; rollRate: number;
-  pitch: number; ppitch: number;
+  pitch: number; ppitch: number; pitchRate: number;
+  heave: number; pheave: number;
   /** Static list and trim from flooding. */
   list: number; trim: number;
-  /** Apparent wind in ship axes: velocity of the air over the deck. ahead > 0 = headwind. */
-  wod: { ahead: number; cross: number; speed: number; from: number };
+  /**
+   * Wind over the deck, m/s. `head` > 0 blows from ahead, `cross` > 0 blows from starboard.
+   * `from` is the angle it comes from relative to the bow, clockwise.
+   * The strip is angled about 10 degrees to port, so it feels a different wind from the catapults.
+   */
+  wod: { speed: number; from: number; cat: { head: number; cross: number }; strip: { head: number; cross: number } };
   /** Recent peak deck motion 0..1, used by launch and landing limits. */
   deckMotion: number;
   hull: number;
@@ -82,6 +100,10 @@ export interface PowerState {
   /** Highest priority first. */
   priority: BusId[];
   push: boolean; heat: number; scram: number;
+  /** Least capacitor charge the railgun must leave for the catapults, 0..1. */
+  capReserve: number;
+  /** Set while notches are being shed, with what was cut. */
+  shed: { bus: BusId; cause: OrderSource }[];
   /** Catapult and railgun capacitor bank, 0..1. */
   capacitor: number;
 }
@@ -95,16 +117,17 @@ export interface LiftState {
   /** 0 = flush with flight deck, 1 = flush with hangar deck. Between = moving. */
   pos: number; ppos: number; target: 0 | 1;
   health: number;
-  drone: number | null;
+  /** The move that owns the lift from grant until its drone is off the platform. */
+  claim: number | null;
+  cause: OrderSource | null;
 }
 
 export interface CatState {
   id: 'C1' | 'C2';
   health: number;
   /** Idle, charging for a waiting drone, firing. */
-  phase: 'idle' | 'tension' | 'firing';
+  phase: 'idle' | 'tension' | 'firing' | 'reset';
   t: number;
-  drone: number | null;
 }
 
 export interface TowBot {
@@ -113,36 +136,47 @@ export interface TowBot {
   health: number;
 }
 
-/** A tow in progress or waiting. Multi-level trips are split into legs by the deck system. */
+/** One leg of a trip, on one level. */
+export interface MoveLeg { level: 0 | 1; to: SpotId; path: Vec2[]; length: number }
+
+/**
+ * A drone's trip across the deck. A waiting move holds nothing. When granted it gets its robot,
+ * corridor, destination, lift and strip token together, and then it always finishes.
+ */
 export interface Move {
-  id: number; drone: number;
-  to: SpotId; finalTo: SpotId; via: LiftId | null;
+  id: number; drone: number; from: SpotId | null; to: SpotId; via: LiftId | null;
   source: OrderSource;
-  phase: 'waiting' | 'botTravel' | 'coupling' | 'towing' | 'uncoupling';
+  phase: 'waiting' | 'botTravel' | 'coupling' | 'towing' | 'uncoupling' | 'liftWait' | 'liftRide';
   bot: number | null;
-  path: Vec2[]; dist: number; length: number; t: number;
-  /** Why it is waiting, for the player. */
-  blockedBy: number[]; blockedWhy: string | null;
-  priority: number; createdAt: number;
+  legs: MoveLeg[]; leg: number;
+  /** Distance travelled along the current leg. */
+  dist: number; t: number;
+  radius: number;
+  blockers: Ref[]; why: Reason | null;
+  priority: number; createdAt: number; waited: number;
 }
 
 export interface StripState {
   health: number;
-  /** Drone currently cleared to land or rolling out. */
-  user: number | null;
-  /** Things fouling the strip right now: drone ids. */
-  foul: number[];
-  closedWhy: string | null;
+  /** One owner at a time: a drone cleared to land, or a tow crossing it. */
+  claim: { by: 'land' | 'tow'; id: number } | null;
+  /** Things fouling the strip right now. */
+  foul: Ref[];
+  closed: Reason | null;
 }
 
+/** Patches of deck that are unsafe for a while: missile exhaust, downwash, debris. */
+export interface Hazard { id: number; kind: 'exhaust' | 'downwash' | 'debris' | 'net'; level: 0 | 1; x: number; y: number; r: number; until: number; ref: Ref | null }
+
 export interface DeckState {
+  /** Goes up whenever occupancy changes, so waiting moves know when to look again. */
+  rev: number;
   lifts: LiftState[]; cats: CatState[]; strip: StripState;
-  bots: TowBot[]; moves: Move[];
-  /** Spots out of action: id -> reason. */
-  closedSpots: Record<SpotId, string>;
-  /** Marshal stack, first in line first. Drone ids. */
+  bots: TowBot[]; moves: Move[]; hazards: Hazard[];
+  /** Spots out of action. */
+  closedSpots: Record<SpotId, Reason>;
+  /** Marshal stack, next to land first. Drone ids. */
   stack: number[];
-  autoLand: boolean;
 }
 
 // ---------------------------------------------------------------- drones
@@ -151,12 +185,16 @@ export type DronePlace =
   | { kind: 'spot'; spot: SpotId }
   | { kind: 'tow'; move: number }
   | { kind: 'strip' }
+  /** Stranded away from any spot. An obstacle that can be towed. */
+  | { kind: 'loose' }
+  /** Cannot be towed. A deck team has to clear it. */
+  | { kind: 'wreck'; clear: number }
   | { kind: 'air' }
   | { kind: 'gone'; how: string; at: number };
 
 export type FlightPhase =
   | 'none' | 'launch' | 'transit' | 'station' | 'return'
-  | 'marshal' | 'final' | 'rollout' | 'lost';
+  | 'marshal' | 'final' | 'rollout' | 'bolter' | 'waveOff' | 'hover';
 
 export type LoadoutId = string;
 
@@ -171,6 +209,14 @@ export type Mission =
   | { kind: 'listen'; x: number; y: number; r: number }
   | { kind: 'rescue'; contact: number }
   | { kind: 'deliver'; target: number };
+
+/** Queued intentions, shown as chips under the tail number. */
+export type PlanStep =
+  | { do: 'load'; loadout: LoadoutId }
+  | { do: 'repair' }
+  | { do: 'charge'; until: number }
+  | { do: 'goto'; to: SpotId; via: LiftId | null }
+  | { do: 'launch' };
 
 export interface DroneJob {
   /** Hands-on work at a spot that needs people or a charger. */
@@ -193,20 +239,39 @@ export interface Drone {
   /** Live weapons on board. Dangerous near fire. */
   armed: boolean;
   job: DroneJob | null;
-  charging: boolean;
+  /** Charging request: 0 off, 1 slow, 2 fast. `chargeRate` is what it really gets, battery per second. */
+  charge: 0 | 1 | 2; chargeRate: number;
   phase: FlightPhase; phaseT: number;
   mission: Mission | null;
+  /** Orders given while out of link, delivered when contact returns. */
+  pendingMission: Mission | 'recall' | null;
+  plan: PlanStep[];
+  /** Spot promised for after the trap, so the strip clears at once. */
+  recoverTo: SpotId | null;
+  /** True after a direct player order: rules leave this drone alone until it is done or released. */
+  manual: boolean; manualUntil: number;
+  lashed: boolean;
+  /** Seconds left before live weapons cook off, null when safe. */
+  cookoff: number | null;
+  hotUntil: number;
+  /** Last or current recovery. */
+  landing: { odds: Odds; wire: number; offset: number; factors: Reason[] } | null;
   waypoint: Vec2 | null;
   bolters: number;
   link: 'good' | 'weak' | 'lost'; linkLostAt: number | null;
+  /** Relay carrying the link, or null when direct. */
+  linkVia: number | null;
   lastKnown: { x: number; y: number; z: number; h: number; t: number; battery: number };
   /** Swarm racks: small units still in this group. 1 for ordinary airframes. */
-  units: number;
+  units: number; unitsHome: number;
   /** Rule or default currently driving this drone. */
   cause: OrderSource | null;
   sorties: number; hours: number; kills: number;
   history: { t: number; text: string }[];
 }
+
+/** Outcome chances for one recovery or launch. They add up to 1. */
+export interface Odds { good: number; bolter: number; hard: number; crash: number }
 
 // ---------------------------------------------------------------- compartments and crew
 
@@ -225,7 +290,7 @@ export interface CompState {
   flooding: boolean;
 }
 
-export interface DoorState { id: string; sealed: boolean; }
+export interface DoorState { id: string; state: 'open' | 'shut' | 'sealed'; cause: OrderSource | null }
 
 export type TeamKind = 'deck' | 'repair' | 'engineering' | 'medical' | 'operations';
 
@@ -270,12 +335,18 @@ export interface MountState {
   health: number; ready: number; reload: number;
   heat: number;
   /** Where it points now, ship frame. */
-  aim: number;
-  target: number | null;
+  aim: number; paim: number; elev: number;
+  /** Contacts in priority order. `pinned` ones were chosen by the player. */
+  targets: { contact: number; pinned: boolean }[];
+  /** A salvo or burst in progress: rounds left per contact. */
+  burst: { left: number; next: number; split: { contact: number; count: number }[] } | null;
   /** Set when mode is 'ask' and the mount wants permission. */
-  request: { contact: number; since: number } | null;
+  request: { contact: number; since: number; expires: number } | null;
   firing: boolean;
-  why: string | null;
+  reloadTeam: number | null;
+  /** Why it is not firing, for the player. */
+  why: Reason | null;
+  cause: OrderSource | null;
 }
 
 export type ProjectileKind = 'round' | 'sam' | 'seeker' | 'slug' | 'torpedo' | 'decoy' | 'missile' | 'bomb';
@@ -286,7 +357,12 @@ export interface Projectile {
   /** Truth id this seeker is chasing: actor id, drone id, or 0 for the ship. */
   target: number | null; targetKind: 'actor' | 'drone' | 'ship' | 'decoy' | 'none';
   salvo: number; seed: number; age: number; life: number; damage: number;
+  mount: MountId | null; shooter: Ref | null;
 }
+
+/** Decoy, jamming and smoke clouds, and listening buoys. World frame. */
+export interface Cloud { id: number; kind: 'decoy' | 'jam' | 'smoke'; x: number; y: number; z: number; r: number; until: number; side: 'own' | 'hostile' }
+export interface Buoy { id: number; x: number; y: number; until: number; drone: number }
 
 // ---------------------------------------------------------------- other vessels, aircraft and the picture
 
@@ -306,10 +382,8 @@ export interface Actor {
 
 export interface Contact {
   id: number;
-  /** Truth behind it. Views and rules must not read this; null for false echoes. */
-  truth: { kind: 'actor' | 'drone' | 'projectile' | 'none'; id: number };
   domain: 'air' | 'surface' | 'sub' | 'missile';
-  x: number; y: number; z: number; vx: number; vy: number;
+  x: number; y: number; z: number; px: number; py: number; vx: number; vy: number;
   err: number;
   guess: 'unknown' | 'friendly' | 'neutral' | 'hostile'; confidence: number;
   label: string; playerId: 'friendly' | 'neutral' | 'hostile' | null;
@@ -330,77 +404,132 @@ export interface Tasking {
   data: Record<string, number | string | boolean>;
 }
 
-export interface RuleChip { kind: string; op?: '<' | '>' | 'is' | 'not'; value?: number | string }
+/** One dropdown chip in a rule. The vocabulary lives in systems/rules. */
+export interface RuleChip { kind: string; not?: boolean; args: Record<string, number | string> }
 
-export interface Rule {
-  id: number; name: string; enabled: boolean;
-  /** Which drones or things it speaks about. */
-  scope: RuleChip;
-  when: RuleChip; ifs: RuleChip[];
-  then: RuleChip; else: RuleChip | null;
-  fired: number; lastFired: number | null; overridden: number;
+/** What the player writes. */
+export interface RuleDef {
+  name: string; enabled: boolean;
+  scope: RuleChip; when: RuleChip; ifs: RuleChip[];
+  /** Tried in order until one is accepted. "send to the nearest free charger, else park aft". */
+  then: RuleChip[];
+  cooldown: number;
 }
+export interface Rule extends RuleDef {
+  id: number;
+  fired: number; lastFired: number | null; overridden: number;
+  /** Things the trigger is currently true for, so it fires once per event. */
+  latched: string[];
+}
+/** Two rules, or a rule and the player, wanted the same thing. */
+export interface RuleClash { t: number; winner: number | 'player'; loser: number; ref: Ref; text: string }
 
 export interface Report {
   id: number; t: number;
   level: 'info' | 'good' | 'warn' | 'bad';
   from: string; text: string;
   cause: OrderSource | null;
-  ref: { kind: 'drone' | 'contact' | 'comp' | 'tasking' | 'mount' | 'team' | 'lift'; id: number | string } | null;
+  /** The earlier report that led to this one. The loss screen walks this chain. */
+  because: number | null;
+  ref: Ref | null;
 }
+
+/** Things that just happened, for sound, shake and flashes. Ring of the last 256. */
+export type EventKind =
+  | 'order' | 'refused' | 'couple' | 'uncouple' | 'liftStart' | 'liftStop' | 'fold'
+  | 'catTension' | 'catFire' | 'catEnd' | 'airborne' | 'ball' | 'touch' | 'wire' | 'stopped' | 'bolter' | 'waveOff' | 'hardLanding' | 'crash' | 'ditch'
+  | 'chargeStart' | 'chargeDone' | 'jobDone' | 'power' | 'scram'
+  | 'gun' | 'laser' | 'launchSam' | 'salvo' | 'seeker' | 'rail' | 'decoy' | 'hit' | 'kill' | 'intercept' | 'shipHit' | 'explosion'
+  | 'fire' | 'fireOut' | 'flood' | 'door' | 'hurt' | 'death'
+  | 'contact' | 'identified' | 'tasking' | 'taskDone' | 'taskFail' | 'rule' | 'clash' | 'coach' | 'outcome';
+export interface SimEvent { n: number; tick: number; kind: EventKind; ref: Ref | null; mag: number; x: number; y: number; z: number; frame: 'ship' | 'world' }
+
+export interface CoachLine { id: string; line: string; anchor: Ref | null; gesture: 'click' | 'drag' | 'hold' | 'none'; to: Ref | null }
 
 export interface Outcome { won: boolean; title: string; why: string[]; score: number; t: number }
 
 export interface SimState {
-  version: number; seed: number; tick: number; time: number; nextId: number;
+  version: number; seed: number;
+  /** `time` is always tick * DT, never accumulated. Ids start at 1; 0 means the ship. */
+  tick: number; time: number; nextId: number;
   rng: Record<RngStream, number>;
-  scenario: { id: string; vars: Record<string, number | string | boolean>; fired: string[]; coach: string | null };
+  scenario: { id: string; vars: Record<string, number | string | boolean>; fired: string[]; coach: CoachLine | null };
   outcome: Outcome | null;
-  confidence: number; score: number;
-  env: EnvState; ship: ShipState; power: PowerState; deck: DeckState;
+  confidence: number; confidenceLog: { t: number; delta: number; text: string }[]; score: number;
+  stats: Record<string, number>;
+  env: EnvState; ship: ShipState; power: PowerState;
+  sensors: { radar: 'on' | 'silent'; jam: boolean; signature: number };
+  deck: DeckState;
   drones: Drone[];
   comps: CompState[]; doors: DoorState[]; teams: Team[];
-  mounts: MountState[]; magazines: { id: 'magFwd' | 'magAft'; stores: Record<string, number>; flooded: boolean; danger: number }[];
-  projectiles: Projectile[]; actors: Actor[]; contacts: Contact[];
-  taskings: Tasking[]; rules: Rule[]; reports: Report[];
+  mounts: MountState[];
+  magazines: { id: 'magFwd' | 'magAft'; stores: Record<string, number>; flooding: number; danger: number }[];
+  projectiles: Projectile[]; clouds: Cloud[]; buoys: Buoy[];
+  /** Truth. Only the simulation, the window view and the tests may read it. */
+  actors: Actor[];
+  /** The picture. Everything the player and the rules know. */
+  contacts: Contact[];
+  /** Which truth is behind each contact. Same readers as `actors`. */
+  contactTruth: Record<number, { kind: 'actor' | 'drone' | 'projectile' | 'none'; id: number }>;
+  taskings: Tasking[];
+  rules: Rule[]; clashes: RuleClash[]; ruleLoad: { capacity: number; delay: number };
+  reports: Report[]; events: SimEvent[]; eventSeq: number;
 }
 
 // ---------------------------------------------------------------- orders
 
 export type Order =
+  // Airframes. `move` replaces any trip in progress; to an occupied spot it queues.
   | { type: 'move'; drone: number; to: SpotId; via?: LiftId }
-  | { type: 'cancelMove'; drone: number }
-  | { type: 'launch'; drone: number }
+  | { type: 'cancel'; drone: number }
+  | { type: 'plan'; drone: number; plan: PlanStep[] }
+  /** On a catapult or pad: launch. Elsewhere: plan the trip to a catapult and stop there ready. */
+  | { type: 'launch'; drone: number; cat?: 'C1' | 'C2' | 'PAD'; force?: boolean }
   | { type: 'abortLaunch'; drone: number }
   | { type: 'mission'; drone: number; mission: Mission | null }
+  /** Drop a drone on a tasking: mission, loadout and trip to a catapult in one order. */
+  | { type: 'sortie'; drone: number; tasking: number }
   | { type: 'recall'; drone: number }
-  | { type: 'land'; drone: number }
+  | { type: 'land'; drone: number; force?: boolean }
   | { type: 'waveOff'; drone: number }
+  | { type: 'recoverTo'; drone: number; to: SpotId | null }
   | { type: 'stack'; drone: number; index: number }
-  | { type: 'autoLand'; on: boolean }
-  | { type: 'charge'; drone: number; on: boolean }
+  | { type: 'charge'; drone: number; rate: 0 | 1 | 2 }
   | { type: 'loadout'; drone: number; loadout: LoadoutId }
+  | { type: 'cancelJob'; drone: number }
   | { type: 'repair'; drone: number }
   | { type: 'fold'; drone: number; folded: boolean }
-  | { type: 'jettison'; drone: number }
-  | { type: 'abandon'; drone: number }
+  | { type: 'lash'; drone: number; on: boolean }
+  | { type: 'dropStores'; drone: number }
+  | { type: 'pushOverboard'; drone: number }
+  | { type: 'abandon'; drone: number; units?: number }
+  | { type: 'releaseManual'; drone: number }
   | { type: 'liftSend'; lift: LiftId; level: 0 | 1 }
+  // Ship
   | { type: 'helm'; heading?: number; speed?: number }
   | { type: 'power'; bus: BusId; notches: number }
   | { type: 'powerPriority'; priority: BusId[] }
+  | { type: 'capReserve'; level: number }
   | { type: 'push'; on: boolean }
+  | { type: 'radar'; mode: 'on' | 'silent' }
+  | { type: 'jam'; on: boolean }
+  // People and compartments
   | { type: 'team'; team: number; task: CrewTask }
-  | { type: 'door'; door: string; sealed: boolean }
-  | { type: 'floodMag'; magazine: 'magFwd' | 'magAft' }
+  | { type: 'door'; door: string; state: 'open' | 'shut' | 'sealed' }
+  | { type: 'floodMag'; magazine: 'magFwd' | 'magAft'; on: boolean }
+  // Weapons
   | { type: 'fireMode'; mount: MountId; mode: FireMode }
-  | { type: 'target'; mount: MountId; contact: number | null }
-  | { type: 'salvo'; mount: MountId; split: { contact: number; count: number }[] }
-  | { type: 'answer'; mount: MountId; yes: boolean }
-  | { type: 'decoy'; mount: MountId }
+  | { type: 'target'; mount: MountId; contact: number; on: boolean }
+  | { type: 'salvo'; mount: MountId; split: { contact: number; count: number }[]; force?: boolean }
+  | { type: 'answer'; mount: MountId; contact: number; yes: boolean }
+  | { type: 'decoy' }
   | { type: 'identify'; contact: number; as: 'friendly' | 'neutral' | 'hostile' | null }
+  // Taskings and rules
   | { type: 'tasking'; tasking: number; accept: boolean }
-  | { type: 'ruleSet'; rule: Rule }
+  | { type: 'ruleAdd'; def: RuleDef; index?: number }
+  | { type: 'ruleEdit'; rule: number; def: RuleDef }
   | { type: 'ruleDelete'; rule: number }
   | { type: 'ruleOrder'; ids: number[] };
 
-export type OrderResult = { ok: true } | { ok: false; reason: string };
+export type OrderOf<K extends Order['type']> = Extract<Order, { type: K }>;
+export type OrderResult = { ok: true } | { ok: false; reason: Reason };

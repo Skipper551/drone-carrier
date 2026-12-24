@@ -55,7 +55,8 @@ export function asin(x: number): number { const c = clamp(x, -1, 1); return atan
 export function acos(x: number): number { return HALF_PI - asin(x); }
 
 export function exp(x: number): number {
-  if (x < -700) return 0;
+  if (!(x > -700)) return 0;
+  if (x > 709) return 1.7976931348623157e308;
   const n = Math.round(x / 0.6931471805599453), r = x - n * 0.6931471805599453;
   let s = 1; for (let k = 16; k >= 1; k--) s = 1 + (r / k) * s;
   let p = 1, b = n < 0 ? 0.5 : 2, e = Math.abs(n);
@@ -63,7 +64,8 @@ export function exp(x: number): number {
   return s * p;
 }
 export function ln(x: number): number {
-  if (x <= 0) return -Infinity;
+  if (!(x > 0)) return -1.7976931348623157e308;
+  if (x > 1.7e308) return 709;
   let n = 0; while (x > 1.5) { x /= 2; n++; } while (x < 0.75) { x *= 2; n--; }
   const y = (x - 1) / (x + 1), z = y * y; let s = 0;
   for (let k = 31; k >= 1; k -= 2) s = 1 / k + z * s;

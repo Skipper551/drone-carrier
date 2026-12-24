@@ -5,7 +5,7 @@ export const DECK = {
   x0: -84, x1: 84, y0: -27, y1: 27,
   /** Flight deck outline, clockwise from port quarter. */
   outline: [
-    [-84, -10], [-60, -17], [-30, -24], [0, -27], [66, -27], [80, -20], [84, -14],
+    [-84, -15], [-72, -23.5], [-30, -25.5], [0, -27], [66, -27], [80, -20], [84, -14],
     [84, 12], [78, 24], [66, 27], [-78, 27], [-84, 23],
   ] as [number, number][],
   /** Metres above the waterline. */
@@ -19,7 +19,7 @@ export const STRIP = {
   from: { x: -83, y: 3 } as Vec2, to: { x: 28, y: -17 } as Vec2,
   width: 14,
   /** Distance along the strip where the hook should catch, and where rollout ends. */
-  touchdown: 26, stop: 72,
+  touchdown: 24, stop: 90,
 };
 
 export const CATS = {
@@ -50,28 +50,28 @@ const bay = (id: string, x: number, y: number, h: number, charger: boolean, work
 const S = -Math.PI / 2, P = Math.PI / 2;
 
 export const SPOTS: SpotDef[] = [
-  // Aft park, starboard quarter. A1 to A3 are only reachable across the strip's edge.
-  park('A1', -77, 20.5, S, false), park('A2', -65, 20.5, S, false), park('A3', -53, 20.5, S, false),
-  park('A4', -41, 20.5, S, true), park('A5', -29, 20.5, S, true),
-  // The street, starboard bow. Reached across catapult 2.
-  park('S1', 51, 20.5, S, true), park('S2', 63, 20.5, S, true), park('S3', 75, 18, S, false),
-  // Port bow. Reached across catapult 1.
-  park('P1', 46, -21, P, false), park('P2', 58, -21, P, false),
-  // In the junction. Handy, and blocks the only fore-aft lane.
-  park('J1', 8, 11.5, 0, false, 'Blocks the fore-aft lane'), park('J2', 20, 11.5, 0, false, 'Blocks the fore-aft lane'),
+  // Aft park, starboard quarter. A1 to A3 foul the strip when the row ahead of them is full.
+  park('A1', -75.4, 20.25, S, false), park('A2', -63.8, 20.25, S, false), park('A3', -52.2, 20.25, S, false),
+  park('A4', -40.6, 20.25, S, true), park('A5', -29, 20.25, S, true),
+  // The street, starboard bow. Last in, first out: a drone in S1 leaves only catapult 2 as the way to S2 and S3.
+  park('S1', 50, 20, S, true), park('S2', 61.5, 20, S, true), park('S3', 73, 17, S, false),
+  // Port bow. Reached across catapult 1 or the strip end, and under the path of a bolter.
+  park('P1', 47, -20, P, false, 'Under the bolter path'), park('P2', 58.5, -20, P, false, 'Under the bolter path'),
+  // In the junction. Handy, and pushes other traffic over the strip.
+  park('J1', 8, 11.5, 0, false, 'Pushes traffic over the strip'), park('J2', 20, 11.5, 0, false, 'Pushes traffic over the strip'),
   { id: 'C1', level: 0, kind: 'cat', x: 38, y: -10, h: 0, charger: false, workshop: false, name: 'Catapult 1' },
   { id: 'C2', level: 0, kind: 'cat', x: 38, y: 5, h: 0, charger: false, workshop: false, name: 'Catapult 2' },
   { id: 'PAD', level: 0, kind: 'pad', x: 58, y: 5, h: 0, charger: false, workshop: false, name: 'Pad', note: 'Covers catapult 2' },
   { id: 'L1', level: 0, kind: 'lift', x: 36, y: 20, h: 0, charger: false, workshop: false, name: 'Lift 1' },
   { id: 'L2', level: 0, kind: 'lift', x: -12, y: 17, h: 0, charger: false, workshop: false, name: 'Lift 2' },
   // Hangar, port row.
-  bay('H1', -62, -15, P, true, true), bay('H2', -50, -15, P, true, true), bay('H3', -38, -15, P, false, true),
-  bay('H4', -26, -15, P, false, true), bay('H5', -14, -15, P, true, true), bay('H6', -2, -15, P, true, true),
-  bay('H7', 10, -15, P, false, true), bay('H8', 22, -15, P, false, true), bay('H9', 34, -15, P, false, false),
+  bay('H1', -62, -15.25, P, true, true), bay('H2', -50, -15.25, P, true, true), bay('H3', -38, -15.25, P, false, true),
+  bay('H4', -26, -15.25, P, false, true), bay('H5', -14, -15.25, P, true, true), bay('H6', -2, -15.25, P, true, true),
+  bay('H7', 10, -15.25, P, false, true), bay('H8', 22, -15.25, P, false, true), bay('H9', 34, -15.25, P, false, false),
   // Hangar, starboard row, around the lifts.
   bay('H10', 8, 17, S, false, false), bay('H11', 20, 17, S, false, false),
-  { id: 'HV1', level: 1, kind: 'heavy', x: -36, y: 15, h: S, charger: true, workshop: true, name: 'Heavy bay 1' },
-  { id: 'HV2', level: 1, kind: 'heavy', x: -58, y: 15, h: S, charger: true, workshop: true, name: 'Heavy bay 2' },
+  { id: 'HV1', level: 1, kind: 'heavy', x: -41.5, y: 17, h: S, charger: true, workshop: true, name: 'Heavy bay 1' },
+  { id: 'HV2', level: 1, kind: 'heavy', x: -60.5, y: 17, h: S, charger: true, workshop: true, name: 'Heavy bay 2' },
 ];
 
 export const HANGAR = { x0: -70, x1: 50, y0: -22, y1: 26 };
@@ -93,10 +93,10 @@ export const COMPS: CompDef[] = [
   c('FD1', 'Deck aft', 0, -84, -27, -30, 27, 'deck', 0.35),
   c('FD2', 'Deck midships', 0, -30, -27, 30, 27, 'deck', 0.35),
   c('FD3', 'Deck forward', 0, 30, -27, 84, 27, 'deck', 0.35),
-  c('HG1', 'Hangar aft', 1, -70, -22, -26, 26, 'hangar', 0.6),
-  c('HG2', 'Hangar midships', 1, -26, -22, 14, 26, 'hangar', 0.6),
-  c('HG3', 'Hangar forward', 1, 14, -22, 50, 26, 'hangar', 0.6),
-  c('WKS', 'Workshop', 1, -82, -18, -70, 22, 'workshop', 0.7),
+  c('HG1', 'Hangar aft', 1, -70, -22, -32, 26, 'hangar', 0.6),
+  c('HG2', 'Hangar midships', 1, -32, -22, 16, 26, 'hangar', 0.6),
+  c('HG3', 'Hangar forward', 1, 16, -22, 50, 26, 'hangar', 0.6),
+  c('WKS', 'Workshop', 1, -82, -14, -70, 22, 'workshop', 0.7),
   c('SEN', 'Sensor room', 1, 50, -18, 64, 18, 'sensors', 0.4),
   c('CAT', 'Capacitor bank', 1, 64, -14, 80, 14, 'capacitors', 0.5),
   c('STG', 'Steering gear', 2, -80, -12, -66, 12, 'steering', 0.4),
@@ -120,8 +120,9 @@ export interface DoorDef { id: string; a: string; b: string; x: number; y: numbe
 const d = (a: string, b: string, x: number, y: number, ladder = false): DoorDef => ({ id: `${a}-${b}`, a, b, x, y, ladder });
 
 export const DOORS: DoorDef[] = [
+  // The flight deck is open: these two are not real doors and cannot be shut.
   d('FD1', 'FD2', -30, 10), d('FD2', 'FD3', 30, 10),
-  d('WKS', 'HG1', -70, 0), d('HG1', 'HG2', -26, 0), d('HG2', 'HG3', 14, 0), d('HG3', 'SEN', 50, 0), d('SEN', 'CAT', 64, 0),
+  d('WKS', 'HG1', -70, 0), d('HG1', 'HG2', -32, 0), d('HG2', 'HG3', 16, 0), d('HG3', 'SEN', 50, 0), d('SEN', 'CAT', 64, 0),
   d('STG', 'ENP', -66, -6), d('STG', 'ENS', -66, 6), d('ENP', 'ENS', -53, 0),
   d('ENP', 'RCT', -40, -5), d('ENS', 'RCT', -40, 5), d('ENP', 'PMP', -40, -15), d('ENS', 'CHG', -40, 15),
   d('PMP', 'RCT', -31, -10), d('CHG', 'RCT', -31, 10),
@@ -129,8 +130,8 @@ export const DOORS: DoorDef[] = [
   d('MGA', 'LIF', -13, -2), d('MGA', 'SCK', -4, -12), d('LIF', 'OPS', -4, 11),
   d('SCK', 'OPS', 5, 0), d('SCK', 'QTR', 14, -10), d('OPS', 'QTR', 14, 10),
   d('QTR', 'MGF', 34, 0), d('MGF', 'STR', 50, 0),
-  d('FD2', 'HG2', 0, 23, true), d('FD1', 'HG1', -68, 24, true), d('FD3', 'HG3', 46, 24, true),
-  d('HG1', 'ENS', -46, 18, true), d('HG2', 'OPS', 6, 20, true), d('HG3', 'QTR', 28, -18, true), d('CAT', 'STR', 70, 0, true),
+  d('FD2', 'HG2', 0, 23, true), d('FD1', 'HG1', -69.6, 24.5, true), d('FD3', 'HG3', 44.2, 24.5, true),
+  d('HG1', 'ENS', -51, 10, true), d('HG2', 'OPS', 0.5, 13, true), d('HG3', 'QTR', 28, -18, true), d('CAT', 'STR', 70, 0, true),
 ];
 
 // ---------------------------------------------------------------- weapon mounts
@@ -145,12 +146,12 @@ export interface MountDef {
 
 const deg = Math.PI / 180;
 export const MOUNTS: MountDef[] = [
-  { id: 'GP', name: 'Port gun', kind: 'gun', x: -34, y: -25, z: 1, arc: -90 * deg, half: 80 * deg, magazine: 'magAft' },
-  { id: 'GS', name: 'Starboard gun', kind: 'gun', x: 30, y: 27, z: 1, arc: 90 * deg, half: 80 * deg, magazine: 'magFwd' },
+  { id: 'GP', name: 'Port gun', kind: 'gun', x: -34, y: -27, z: 1, arc: -90 * deg, half: 65 * deg, magazine: 'magAft' },
+  { id: 'GS', name: 'Starboard gun', kind: 'gun', x: 30, y: 27, z: 1, arc: 90 * deg, half: 65 * deg, magazine: 'magFwd' },
   { id: 'LS', name: 'Laser turret', kind: 'laser', x: 14, y: 23, z: 22, arc: 0, half: 155 * deg, magazine: 'magFwd' },
   { id: 'VL', name: 'Interceptor cells', kind: 'sam', x: 72, y: -21, z: 0, arc: 0, half: 180 * deg, magazine: 'magFwd' },
-  { id: 'SP', name: 'Port swarm rack', kind: 'swarm', x: 6, y: -27, z: -1, arc: -90 * deg, half: 85 * deg, magazine: 'magAft' },
-  { id: 'SS', name: 'Starboard swarm rack', kind: 'swarm', x: -22, y: 27, z: -1, arc: 90 * deg, half: 85 * deg, magazine: 'magAft' },
+  { id: 'SP', name: 'Port swarm rack', kind: 'swarm', x: 6, y: -27, z: -1, arc: -90 * deg, half: 55 * deg, magazine: 'magAft' },
+  { id: 'SS', name: 'Starboard swarm rack', kind: 'swarm', x: -22, y: 27, z: -1, arc: 90 * deg, half: 55 * deg, magazine: 'magAft' },
   { id: 'RG', name: 'Railgun', kind: 'rail', x: 82, y: -2, z: -2, arc: 0, half: 12 * deg, magazine: 'magFwd' },
   { id: 'DC', name: 'Decoy launchers', kind: 'decoy', x: 26, y: 24, z: 6, arc: 0, half: 180 * deg, magazine: 'magFwd' },
 ];

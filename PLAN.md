@@ -1,6 +1,6 @@
 # Plan
 
-Source of truth for *what*: `BRIEF.md`. This file is the source of truth for *how*. Choices made along the way go in `DECISIONS.md`, status in `PROGRESS.md`.
+Source of truth for *what*: `BRIEF.md`. This file is the source of truth for *how*. It was attacked by three independent reviewers before any building; their full reports are in `docs/` and are adopted as the detailed design: `docs/game-design.md` (mechanics, numbers, rule vocabulary, scenario beats), `docs/ui-spec.md` (screen layout, colours, grammar, choreography, coach lines, bridge), `docs/tech-review.md` (geometry, reservation rules, state, rendering, tests). Choices made along the way go in `DECISIONS.md`, status in `PROGRESS.md`.
 
 ## 1. The game in one paragraph
 
@@ -13,7 +13,7 @@ You command the drone carrier *Halcyon* from a holographic table. Orders are few
 3. **There is always a way out of a deck jam**, even an expensive one (push it overboard).
 4. **Show the consequence while the player is still dragging.** Route, blockers, wind on the new heading, power left over.
 5. **Every automatic action says who caused it**: the player, a named rule, or a safety default.
-6. **Two seconds.** Colour is reserved for state. Cyan = fine, amber = needs attention, red = bad, white = selected. Nothing decorative uses those.
+6. **Two seconds.** Fine has no colour. Hue only for: needs a decision (caution), loss under way (bad), wind and water, selection. Every hue has a second channel, pattern or shape.
 7. **Nothing takes 60 seconds with no decision in it** at 1x. If it does, shorten it or give it a side effect.
 
 ## 2. Architecture
@@ -60,7 +60,9 @@ tests/                vitest
 
 One WebGL renderer, one camera. The bridge interior sits at its true place on the ship's island, in ship coordinates. Two render passes per frame with the same camera pose: outside (near 1 m, far 40 km), clear depth, inside (near 0.02 m, far 60 m). The outside pass is skipped when no window is in view. The hologram on the table is aligned with the real ship: right on the table is the bow, and right out of the window is also the bow. The player stands on the starboard side of the table facing port, so looking up shows the landing strip through the port windows and the catapults to the right.
 
-The table is drawn by an immediate-mode vector batch (`HoloBatch`): `poly, rect, line, dashed, arc, ring, text, icon` in ship metres, written each frame to dynamic buffers. Two or three draw calls, sharp at any zoom, picking by ray to table plane and then ship-metre geometry. Panels with text and buttons are DOM over the canvas; they fade when the camera leaves the table.
+**The sheet.** The table glass is a flat sheet measured in CSS pixels, the same size as the window. In table view sheet pixels and screen pixels coincide. The plan is drawn by an immediate-mode vector batch (`HoloBatch`), the panels are DOM, and both are laid out in sheet pixels. The app glues the DOM layer to the table with a CSS `matrix3d` as the camera moves. Table code never thinks in 3D. Contracts: `src/view/contracts.ts`.
+
+Two cameras share one eye: the inside scene is in ship coordinates with the ship still; the outside pose is the interpolated ship attitude times the inside pose. Frames are pinned once: ship (x, y, z) is three (x, z, y); world (x, y, z) is three (x, z, -y).
 
 ### 2.4 Performance budget (tracked, not frame rate)
 
@@ -90,9 +92,11 @@ Low quality: half-resolution sea, no shadows, pixel ratio 1.
 
 Deliberate trouble in the layout:
 
-- A1 to A3 can only be reached by crossing the strip's edge, which fouls it.
-- S spots are reached across catapult 2, P spots across catapult 1.
-- J spots are handy and block the only fore-aft lane.
+- A1 to A3 foul the strip when the row ahead of them is full.
+- S is a last-in-first-out street: with S1 taken, S2 and S3 are reached only across catapult 2.
+- P spots are reached across catapult 1 or the strip end, and lie under the path of a bolter.
+- J spots are handy and push other traffic over the strip.
+- A scout spreads 18 m. From catapult 1 it needs P1 and P2 empty.
 - The heavy lifter's pad covers catapult 2. Only lift 2 can carry a heavy lifter.
 - Chargers exist at some spots only. Loadouts change only in hangar bays.
 - A lift that is down is a hole in the deck; a lift that is up is a missing piece of hangar floor.
