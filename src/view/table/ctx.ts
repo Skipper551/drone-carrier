@@ -4,6 +4,7 @@ import type { Game } from '../../game/game.ts';
 import { wrapPi } from '../../sim/core/math.ts';
 import { STRIP } from '../../sim/data/layout.ts';
 import type { HoloBatch } from './batch.ts';
+import { C } from './theme.ts';
 import type { Layout, LevelView } from './layout.ts';
 import type { Interact } from './interact.ts';
 
@@ -55,7 +56,11 @@ export function stripStatus(s: SimState): { status: StripStatus; culprits: Ref[]
   return { status: st.claim ? 'use' : 'clear', culprits: [] };
 }
 /** Rules go by their place in the book, the number the player sees there. */
-export const causeFlag = (s: SimState, c: OrderSource | null): string => { if (!c || c.by === 'player') return ''; if (c.by !== 'rule') return c.by === 'auto' ? 'AUTO' : ''; const n = s.rules.findIndex((r) => r.id === c.ruleId) + 1; return n ? `R${n}` : ''; };
+export const causeFlag = (s: SimState, c: OrderSource | null): string => { if (!c || c.by === 'player') return ''; if (c.by !== 'rule') return c.by === 'auto' ? 'AUTO' : ''; const n = s.rules.findIndex((r) => r.id === c.ruleId) + 1; return n ? `Rule ${n}` : ''; };
+/** Is this the rule the player points at in the list? Then its flags stand out. */
+export const ruleLit = (c: Ctx, w: OrderSource | null): boolean => w?.by === 'rule' && [c.game.ui.hover, ...c.game.ui.selection].some((r) => r?.kind === 'rule' && r.id === w.ruleId);
+/** The flag beside whatever a rule has set going. Spelled out, because R3 is also a repair team. */
+export function flagAt(c: Ctx, w: OrderSource | null, x: number, y: number, a = 1): void { const f = causeFlag(c.s, w); if (!f) return; const on = ruleLit(c, w); c.b.plate(f, x, y, C.ink, { size: on ? 11 : 9, face: 'bold', edge: on ? C.select : C.dim, pad: on ? 3 : 2, a }); }
 
 export const mmss = (sec: number): string => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 export const deg3 = (rad: number): string => { let d = Math.round((rad * 180) / Math.PI) % 360; if (d < 0) d += 360; return String(d).padStart(3, '0'); };

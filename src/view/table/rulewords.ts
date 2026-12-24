@@ -1,4 +1,4 @@
-import type { Order, Ref, Rule, RuleChip, RuleDef, SimState } from '../../sim/index.ts';
+import type { Order, OrderSource, Ref, Rule, RuleChip, RuleDef, SimState } from '../../sim/index.ts';
 import { q } from '../../sim/index.ts';
 import { ACTIONS, CONDITIONS, RULES, SCOPES, STARTER_RULES, TRIGGERS, type RuleArg, type RuleWord, type RuleWords, type SubjectKind } from '../../sim/data/rules.ts';
 
@@ -104,4 +104,5 @@ export const starterLeft = (s: SimState): RuleDef[] => STARTER_RULES.filter((r) 
 export const starterOrders = (s: SimState): Order[] => starterLeft(s).map((def) => ({ type: 'ruleAdd', def }));
 /** "Rule 3: When any drone ..., call it home." for whatever a rule has in its hands. */
 export function ruleLine(s: SimState, ref: Ref): string { const r = ref.kind === 'rule' ? null : q.ruleDriving(s, ref); return r ? `Rule ${placeOf(s, r.id)}: ${sentence(r)}` : ''; }
-export const ruleOf = (s: SimState, id: number): Rule | null => s.rules.find((r) => r.id === id) ?? null;
+/** "Rule 3, Keep her upright", empty for anybody else's order. */
+export const ruleShort = (s: SimState, w: OrderSource | null): string => { const r = w?.by === 'rule' ? s.rules.find((x) => x.id === w.ruleId) : null; return r ? `Rule ${placeOf(s, r.id)}, ${r.name}` : ''; };

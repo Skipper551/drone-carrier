@@ -1,7 +1,7 @@
 import type { Order, Ref, SimState } from '../../sim/index.ts';
 import { secondsToTouch } from '../../sim/systems/flight/api.ts';
 import { findDrone, q } from '../../sim/index.ts';
-import { CATS, DECK } from '../../sim/data/layout.ts';
+import { CATS, COMPS, DECK, DOORS } from '../../sim/data/layout.ts';
 import { watch } from '../table/damage.ts';
 import { actionsFor, nameOf } from '../table/actions.ts';
 import { numbered, placeOf, ruleLine } from '../table/rulewords.ts';
@@ -82,6 +82,8 @@ export class Overlay {
       case 'spot': case 'cat': { const sp = act.spotPoint(String(r.id)); return sp; } case 'lift': return act.spotPoint(String(r.id));
       case 'strip': { const v = V[0]; return { x: v.x - 40 * v.s, y: v.y - 5 * v.s }; } case 'env': case 'ship': return this.dial?.handleAt() ?? { x: L.helm.x + L.helm.w - 104, y: L.helm.y + L.helm.h / 2 };
       case 'bus': { const e = document.querySelector<HTMLElement>(`[data-bus="${r.id}"]`); return e ? this.mid(e) : null; } case 'tasking': { const e = document.querySelector<HTMLElement>(`[data-tasking="${r.id}"]`); return e ? this.mid(e) : null; } case 'mount': { const e = document.querySelector<HTMLElement>(`[data-mount="${r.id}"]`); return e ? this.mid(e) : null; }
+      case 'door': { const d = DOORS.find((x) => x.id === r.id), l = d && act.doorLevels(d.a, d.b).find((x) => V[x as 0].a > 0.5); if (!d || l === undefined) return null; const v = V[l as 0]; return { x: v.x + d.x * v.s, y: v.y + d.y * v.s }; }
+      case 'comp': { const c = COMPS.find((x) => x.id === r.id), v = c && V[c.level]; return c && v && v.a > 0.5 ? { x: v.x + ((c.x0 + c.x1) / 2) * v.s, y: v.y + ((c.y0 + c.y1) / 2) * v.s } : null; }
       case 'team': return act.teamAt(Number(r.id)); case 'contact': { const c = act.s.contacts.find((x) => x.id === r.id), ch = act.game.ui.layer === 'sea' ? act.chart : act.inset; return c && ch ? ch.toSheet(c.x, c.y) : null; } default: return null;
     }
   }
@@ -89,7 +91,8 @@ export class Overlay {
   private clash = [0, 1, 2].map(() => { const o = { el: button('', 'float clashmark', () => this.act.openRule(o.loser)), loser: 0 }; return o; });
   private quarrels(s: SimState): void {
     const seen = new Set<string>(), list = s.clashes.filter((c) => c.winner !== 'player' && s.time - c.t < 12).reverse().filter((c) => { const k = c.ref.kind + c.ref.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
-    this.clash.forEach((o, i) => { const c = list[i], a = c && placeOf(s, c.winner as number), z = c && placeOf(s, c.loser), p = c && a && z ? this.anchor(c.ref) : null; show(o.el, !!p); if (!c || !p) return; o.loser = c.loser; text(o.el, `R${a} over R${z}`); attr(o.el, 'title', numbered(s.rules, c.text)); at(o.el, clamp(p.x + 18, 4, this.L.W - 90), clamp(p.y - 34 - i * 2, 44, this.L.H - 24)); });
+    this.clash.forEach((o, i) => { const c = list[i], a = c && placeOf(s, c.winner as number), z = c && placeOf(s, c.loser), p = c && a && z ? this.anchor(c.ref) : null; show(o.el, !!p); if (!c || !p) return; o.loser = c.loser; text(o.el, `Rule ${a} over ${z}`); attr(o.el, 'title', numbered(s.rules, c.text)); // On the power panel it stays in its own row, everywhere else it sits above the thing.
+      const row = c.ref.kind === 'bus'; at(o.el, clamp(p.x + (row ? 62 : 18), 4, this.L.W - 110), clamp(row ? p.y - 9 : p.y - 34 - i * 2, 44, this.L.H - 24)); });
   }
   private mid(e: HTMLElement): { x: number; y: number } { let x = e.offsetWidth / 2, y = e.offsetHeight / 2, n: HTMLElement | null = e; while (n && !n.classList.contains('dc')) { x += n.offsetLeft - n.scrollLeft; y += n.offsetTop - n.scrollTop; n = n.offsetParent as HTMLElement | null; } return { x, y }; }
 

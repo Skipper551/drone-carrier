@@ -3,7 +3,7 @@ import type { CompState, Ref, Team } from '../../../sim/index.ts';
 import { compDef } from '../../../sim/index.ts';
 import { BULKHEADS, CATS, COMPS, DOORS, HANGAR, LIFTS, type DoorDef } from '../../../sim/data/layout.ts';
 import { gearOn } from '../../../sim/systems/damage/gear.ts';
-import { clamp, mmss, sameRef, type Ctx } from '../ctx.ts';
+import { clamp, flagAt, mmss, sameRef, type Ctx } from '../ctx.ts';
 import { roomName, watch, type Watch } from '../damage.ts';
 import type { LevelView } from '../layout.ts';
 import { C } from '../theme.ts';
@@ -97,6 +97,7 @@ function doors(c: Ctx, w: Watch): void {
       const v = c.V[l as 0 | 1 | 2]; if (v.a < 0.5) continue; const x = v.x + d.x * v.s, y = v.y + d.y * v.s, k = d.ladder ? 5 : 6;
       if (d.ladder) { b.rect(x - 5, y - 6, 10, 12, C.ground); if (st.state === 'open') { b.line(x - 4, y - 6, x - 4, y + 6, 1.25, col); b.line(x + 4, y - 6, x + 4, y + 6, 1.25, col); for (const i of [-3.5, 0, 3.5]) b.line(x - 4, y + i, x + 4, y + i, 1, col); } else b.rect(x - 5, y - 6, 10, 12, col); }
       else { const vert = upright(d), t = st.state === 'open' ? 6 : 4, q0 = (along: number, across: number): [number, number, number, number] => vert ? [x - across / 2, y - along / 2, across, along] : [x - along / 2, y - across / 2, along, across]; b.rect(...q0(k * 2 + 2, t + 3), C.ground); if (st.state === 'open') { for (const i of [-k - 1, k + 1]) if (vert) b.line(x - 4, y + i, x + 4, y + i, 2, col); else b.line(x + i, y - 4, x + i, y + 4, 2, col); } else b.rect(...q0(k * 2 + 2, t), col); }
+      if (st.cause?.by === 'rule') flagAt(c, st.cause, x + 11, y);
       if (st.state === 'sealed') b.frame(x - 9, y - 9, 18, 18, 2, col); else if (hot) b.ring(x, y, 11, 1.5, C.select);
     }
   }
@@ -115,7 +116,7 @@ function crew(c: Ctx): void {
   for (const t of c.s.teams) {
     const p = c.act.teamAt(t.id); if (!p) continue; const ref: Ref = { kind: 'team', id: t.id }, on = c.act.selected(ref), hot = sameRef(c.game.ui.hover, ref); if (c.game.ui.layer !== 'comps' && !on && !hot && !BUSY.includes(t.task.kind) && !t.trapped) continue;
     const busy = BUSY.includes(t.task.kind), held = c.act.drag?.kind === 'team' && c.act.drag.ids[0] === t.id; if (t.route.length && !held) walk(c, t.comp, p, t.route, on || hot ? C.select : C.ink, on || hot ? 1 : busy ? 0.6 : 0.3, false);
-    token(c, p.x, p.y, code(t), { busy, on: on || hot, trapped: t.trapped, a: held ? 0.35 : 1 }); const hurt = t.members.filter((m) => m.state === 'hurt' && m.care === 'team').length; if (hurt) b.plate(`${hurt} hurt`, p.x, p.y + 15, C.caution, { size: 9, face: 'bold', align: 'c' });
+    token(c, p.x, p.y, code(t), { busy, on: on || hot, trapped: t.trapped, a: held ? 0.35 : 1 }); if (t.taskSource.by === 'rule' && !held) flagAt(c, t.taskSource, p.x + 13, p.y); const hurt = t.members.filter((m) => m.state === 'hurt' && m.care === 'team').length; if (hurt) b.plate(`${hurt} hurt`, p.x, p.y + 15, C.caution, { size: 9, face: 'bold', align: 'c' });
   }
 }
 export function token(c: Ctx, x: number, y: number, name: string, o: { busy: boolean; on: boolean; trapped: boolean; a?: number }): void {

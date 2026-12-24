@@ -28,7 +28,7 @@ export function newChip(s: SimState, words: RuleWords, kind: string): RuleChip {
 }
 
 function chipRefusal(s: SimState, words: RuleWords, c: RuleChip | null | undefined, what: string): Reason | null {
-  const w = c && typeof c === 'object' && typeof c.kind === 'string' && Object.hasOwn(words, c.kind) ? words[c.kind]! : null; if (!w || !c) return reason('badWord', `The rule needs a ${what} the crew knows`);
+  const w = c && typeof c === 'object' && typeof c.kind === 'string' && Object.hasOwn(words, c.kind) ? words[c.kind]! : null; if (!w || !c) return reason('badWord', `The rule needs ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what} the crew knows`);
   if (!c.args || typeof c.args !== 'object') return reason('badArgs', `"${w.label}" is not filled in`);
   for (const a of w.args) {
     const v = c.args[a.name];

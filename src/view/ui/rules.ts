@@ -8,9 +8,12 @@ import { cue } from './cue.ts';
 import { attr, button, h, holdButton, Rows, show, text, toggle } from './dom.ts';
 
 /** What a rule is up to, short enough for a list, and how loudly to say it. */
-export function moodOf(n: RuleNow): { word: string; line: string; tone: '' | 'on' | 'warn' | 'ask' } {
-  switch (n.mood) {
-    case 'off': return { word: 'off', line: '', tone: '' }; case 'ready': return { word: 'ready', line: '', tone: '' };
+/** "N-07: N-07 is busy" says the name twice, and "The ship: turn" says nothing the rule has not said. */
+const brief = (t: string): string => t.replace(/^The ship: /, '').replace(/^(\S+): (?=\1\b)/, '');
+export function moodOf(m: RuleNow, now = Infinity): { word: string; line: string; tone: '' | 'on' | 'warn' | 'ask' } {
+  const n = { ...m, line: brief(m.line) }, ago = m.lastFired === null ? Infinity : now - m.lastFired; switch (n.mood) {
+    case 'off': return { word: 'off', line: '', tone: '' }; // What it did a moment ago is what the player is wondering about.
+    case 'ready': return n.lastText && ago < 120 ? { word: `${brief(n.lastText)}, ${Math.floor(ago / 60)}:${String(Math.floor(ago % 60)).padStart(2, '0')} ago`, line: '', tone: '' } : { word: 'ready', line: '', tone: '' };
     case 'acting': return { word: n.line, line: n.line, tone: 'on' }; case 'asking': return { word: 'asks you', line: n.line, tone: 'ask' };
     case 'waiting': return { word: n.line, line: `Waits. ${n.line}`, tone: '' }; case 'overridden': return { word: 'overruled', line: n.line, tone: 'warn' };
     case 'refused': return { word: n.line, line: `Cannot. ${n.line}`, tone: 'warn' }; case 'resting': return { word: 'stands down', line: n.line, tone: 'warn' };
@@ -19,10 +22,11 @@ export function moodOf(n: RuleNow): { word: string; line: string; tone: '' | 'on
 
 /** Rows that can be taken up and put down elsewhere. The page follows the hand, the order goes out at the end. */
 function sortable(list: HTMLElement, onOrder: (ids: number[]) => void, onTap: (id: number) => void): { busy: () => boolean } {
-  let held: { el: HTMLElement; y: number; id: number } | null = null, moving = false; const ids = (): number[] => [...list.children].map((e) => Number((e as HTMLElement).dataset.rule));
-  list.addEventListener('pointerdown', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-rule]'); if (!el || e.button || (e.target as HTMLElement).closest('button')) return; held = { el, y: e.clientY, id: e.pointerId }; moving = false; });
+  let held: { el: HTMLElement; y: number; id: number; grip: boolean } | null = null, moving = false; const ids = (): number[] => [...list.children].map((e) => Number((e as HTMLElement).dataset.rule));
+  list.addEventListener('pointerdown', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-rule]'); if (!el || e.button || (e.target as HTMLElement).closest('button')) return; // A finger on the row scrolls the list, a finger on the number takes the rule along.
+    held = { el, y: e.clientY, id: e.pointerId, grip: e.pointerType !== 'touch' || (e.target as HTMLElement).tagName === 'B' }; moving = false; });
   list.addEventListener('pointermove', (e) => {
-    if (!held || e.pointerId !== held.id) return; if (!moving) { if (Math.abs(e.clientY - held.y) < 5) return; moving = true; list.setPointerCapture(e.pointerId); held.el.classList.add('held'); cue('press'); }
+    if (!held || e.pointerId !== held.id) return; if (!moving) { if (Math.abs(e.clientY - held.y) < 5) return; if (!held.grip) { held = null; return; } moving = true; list.setPointerCapture(e.pointerId); held.el.classList.add('held'); cue('press'); }
     const box = list.parentElement!, b = box.getBoundingClientRect(); if (e.clientY < b.top + 24) box.scrollTop -= 8; else if (e.clientY > b.bottom - 24) box.scrollTop += 8;
     for (const o of list.children) { if (o === held.el) continue; const r = o.getBoundingClientRect(), before = !!(held.el.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_PRECEDING), mid = r.top + r.height / 2; if (before ? e.clientY < mid : e.clientY > mid) { if (before) { list.insertBefore(held.el, o); break; } o.after(held.el); cue('notch'); } }
   });
@@ -38,7 +42,7 @@ export function rulePanel(act: Interact, open: (id: number | null) => void): { e
   const el = h('div', 'rulepane'), list = h('div', 'rlist'), none = h('p', 'dim', 'No standing rules yet. A rule lets the crew do a routine job by itself.'), load = button('Load the starter book', 'go', () => { act.orders(starterOrders(act.s)); }), edit = button('Open the rule book', 'openbook', () => open(null), 'Key B. Time stands still while it is open'), foot = h('div', 'row', load); el.append(none, list, foot);
   type R = { el: HTMLElement; n: HTMLElement; name: HTMLElement; mood: HTMLElement; sw: HTMLButtonElement };
   const rows = new Rows<RuleNow, R>(list, (r) => String(r.id), (r) => { const id = r.id, o: R = { el: h('div', 'rrow'), n: h('b', 'mono'), name: h('span', 'rname'), mood: h('span', 'rmood'), sw: toggleButton(() => { const x = act.s.rules.find((y) => y.id === id); if (x) act.order({ type: 'ruleSwitch', rule: id, on: !x.enabled }); }) }; o.el.dataset.rule = String(id); o.el.append(o.n, o.name, o.mood, o.sw); const ref = { kind: 'rule' as const, id }; o.el.addEventListener('pointerenter', () => { act.game.ui.hover = ref; }); o.el.addEventListener('pointerleave', () => { act.game.ui.hover = null; }); return o; },
-    (o, r) => { const m = moodOf(r); text(o.n, String(r.place + 1)); text(o.name, r.name); text(o.mood, m.word); for (const t of ['on', 'warn', 'ask'] as const) toggle(o.mood, t, m.tone === t); toggle(o.el, 'dimmed', !r.enabled); setSwitch(o.sw, r.enabled); toggle(o.el, 'sel', act.selected({ kind: 'rule', id: r.id })); const x = act.s.rules[r.place]; attr(o.el, 'title', `${x ? sentence(x) : ''}${m.line ? `\n${m.line}` : ''}\nDrag up or down: the higher rule wins`); });
+    (o, r) => { const m = moodOf(r, act.s.time); text(o.n, String(r.place + 1)); text(o.name, r.name); text(o.mood, m.word); for (const t of ['on', 'warn', 'ask'] as const) toggle(o.mood, t, m.tone === t); toggle(o.el, 'dimmed', !r.enabled); setSwitch(o.sw, r.enabled); toggle(o.el, 'sel', act.selected({ kind: 'rule', id: r.id })); const x = act.s.rules[r.place]; attr(o.el, 'title', `${x ? sentence(x) : ''}${m.line ? `\n${m.line}` : ''}\nDrag up or down: the higher rule wins`); });
   const sort = sortable(list, (ids) => { if (orderOf(act.s, ids)) act.order({ type: 'ruleOrder', ids }); }, (id) => { act.select({ kind: 'rule', id }); cue('select'); });
   return { el, edit, update: (s) => { if (!sort.busy()) rows.set(q.rulesNow(s)); show(none, !s.rules.length); show(load, !s.rules.length); text(edit, s.rules.length ? 'Open the rule book' : 'Write a rule'); } };
 }
@@ -46,7 +50,7 @@ export function rulePanel(act: Interact, open: (id: number | null) => void): { e
 /** Questions from rules that ask first. */
 export function askCards(act: Interact, box: HTMLElement): (s: SimState) => void {
   type A = SimState['ruleAsks'][number]; type R = { el: HTMLElement; title: HTMLElement; time: HTMLElement; what: HTMLElement; bar: HTMLElement };
-  const rows = new Rows<A, R>(box, (a) => String(a.id), (a) => { const id = a.id, bar = h('i'), r: R = { el: h('div', 'panel card ask'), title: h('h3', 'grow'), time: h('span', 'mono'), what: h('p'), bar }; const ans = (yes: boolean) => (): void => { act.order({ type: 'ruleAnswer', ask: id, yes }); }; r.el.append(h('div', 'row', r.title, r.time), r.what, h('div', 'bar', bar), h('div', 'acts', button('Yes', 'go', ans(true)), button('No', '', ans(false)), button('See the rule', 'quiet', () => { const x = act.s.ruleAsks.find((y) => y.id === id); if (x) act.openRule(x.rule); }))); r.el.addEventListener('pointerenter', () => { act.game.ui.hover = act.s.ruleAsks.find((y) => y.id === id)?.ref ?? null; }); r.el.addEventListener('pointerleave', () => { act.game.ui.hover = null; }); return r; },
+  const rows = new Rows<A, R>(box, (a) => String(a.id), (a) => { const id = a.id, bar = h('i'), r: R = { el: h('div', 'panel card askcard'), title: h('h3', 'grow'), time: h('span', 'mono'), what: h('p'), bar }; const ans = (yes: boolean) => (): void => { act.order({ type: 'ruleAnswer', ask: id, yes }); }; r.el.append(h('div', 'row', r.title, r.time), r.what, h('div', 'bar', bar), h('div', 'acts', button('Yes', 'go', ans(true)), button('No', '', ans(false)), button('See the rule', 'quiet', () => { const x = act.s.ruleAsks.find((y) => y.id === id); if (x) act.openRule(x.rule); }))); r.el.addEventListener('pointerenter', () => { act.game.ui.hover = act.s.ruleAsks.find((y) => y.id === id)?.ref ?? null; }); r.el.addEventListener('pointerleave', () => { act.game.ui.hover = null; }); return r; },
     (r, a) => { const s = act.s, left = Math.max(0, a.until - s.time), name = s.rules.find((x) => x.id === a.rule)?.name ?? 'A rule'; text(r.title, `Rule ${placeOf(s, a.rule)} asks: ${a.text}?`); text(r.time, `${Math.ceil(left)} s`); text(r.what, `${name}. No answer means no.`); r.bar.style.width = `${(left / RULES.ask) * 100}%`; });
   return (s) => rows.set(s.ruleAsks);
 }
@@ -65,7 +69,7 @@ export class RuleBook {
       (o, r) => { const x = act.s.rules[r.place]!, m = moodOf(r), key = r.name + sentence(x); text(o.n, String(r.place + 1)); if (o.body.dataset.k !== key) { o.body.dataset.k = key; o.body.replaceChildren(h('b', '', r.name), h('span', '', sentence(x))); } text(o.mood, m.line); show(o.mood, !!m.line); for (const t of ['on', 'warn', 'ask'] as const) toggle(o.mood, t, m.tone === t); toggle(o.el, 'dimmed', !r.enabled); toggle(o.el, 'sel', this.draft?.id === r.id); setSwitch(o.sw, r.enabled); });
     this.sort = sortable(this.list, (ids) => { if (orderOf(act.s, ids)) act.order({ type: 'ruleOrder', ids }); if (this.draft?.id != null) this.draft.index = placeOf(act.s, this.draft.id) - 1; this.draw(); }, (id) => this.edit(id));
     this.nameIn.maxLength = RULES.nameLength; this.nameIn.addEventListener('input', () => { if (this.draft) { this.draft.name = this.nameIn.value; this.check(); } });
-    this.el.append(h('div', 'panel', this.head, h('div', 'cols', h('div', 'left', h('p', 'dim hint', 'The higher rule wins. Drag a rule up or down.'), this.list), this.pane))); this.el.hidden = true; root.append(this.el);
+    this.el.append(h('div', 'panel', this.head, h('div', 'cols', h('div', 'left', h('p', 'dim hint', 'The higher rule wins. Drag a rule up or down, with a finger by its number.'), this.list), this.pane))); this.el.hidden = true; root.append(this.el);
     this.el.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === this.el) this.close(); }); for (const k of ['wheel', 'dblclick', 'contextmenu'] as const) this.el.addEventListener(k, (e) => e.stopPropagation());
   }
   /** Time stands still while the book is open. A half written rule waits for the next visit. */
@@ -86,7 +90,7 @@ export class RuleBook {
     const id = d.id ?? this.act.s.rules.find((r) => !was.has(r.id))?.id ?? 0; this.draft = null; this.kept = null; this.said = `In the book as rule ${placeOf(this.act.s, id)}. ${sentence(def)}`; this.draw(); this.rows.get(String(id))?.el.scrollIntoView({ block: 'nearest' });
   }
   update(s: SimState): void { if (this.isOpen && s.outcome) this.close(); if (this.isOpen && !this.sort.busy()) this.fill(s); }
-  private fill(s: SimState): void { this.rows.set(q.rulesNow(s)); const on = s.rules.filter((r) => r.enabled).length, cap = s.ruleLoad.capacity; text(this.count, s.rules.length ? `${on} on. The operations teams can follow ${cap}.` : ''); toggle(this.count, 'warn', on > cap); show(this.load, starterLeft(s).length > 0 && s.rules.length < 8); }
+  private fill(s: SimState): void { this.rows.set(q.rulesNow(s)); const on = s.rules.filter((r) => r.enabled).length, cap = s.ruleLoad.capacity; text(this.count, s.rules.length ? `${on} on. The operations teams can follow ${cap}.` : ''); toggle(this.count, 'warn', on > cap); const left = starterLeft(s).length; show(this.load, left > 0 && s.rules.length + left <= RULES.most); text(this.load, left === 8 ? 'Load the starter book' : `Add ${left} starter ${left === 1 ? 'rule' : 'rules'}`); }
 
   // ---- drawing ---------------------------------------------------------------------------------
 
