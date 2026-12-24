@@ -3,7 +3,7 @@ import { crewTow } from '../crew/api.ts';
 import { reason } from '../../core/log.ts';
 import { cos, sin } from '../../core/math.ts';
 import { findDrone, frameOf, hasSpot, isLift, spotDef } from '../../core/state.ts';
-import { LIFT_LIST, LIFT_TIME, QUEUE, TOW } from '../../data/deck.ts';
+import { LIFT_LIST, liftSeconds, QUEUE, TOW } from '../../data/deck.ts';
 import { BULKHEADS, LIFTS, SPOTS, STRIP } from '../../data/layout.ts';
 import type { Drone, LiftId, LiftState, Move, MoveLeg, Reason, Ref, SimState, SpotId, TowBot, Vec2 } from '../../types.ts';
 import type { MovePreview } from '../../queries.ts';
@@ -236,7 +236,7 @@ export function planTrip(s: SimState, d: Drone, ask: TripAsk): Trip {
     if (onLift && !ask.standing) { const l = liftOf(s, onLift); if (l.pos !== here.level) stop(reason('liftMoving', `${LIFTS[onLift].name} is still moving`, [{ kind: 'lift', id: onLift }])); }
   } else {
     const usable = LIFT_IDS.filter((l) => (!frameOf(d).big || LIFTS[l].big) && (!ask.via || l === ask.via) && (!onLift || l === onLift));
-    const reach = (l: LiftId): number => { const L = LIFTS[l], a = Math.abs(here.x - L.x) + Math.abs(here.y - L.y), b = Math.abs(target.x - L.x) + Math.abs(target.y - L.y); return a + b + (liftOf(s, l).pos === here.level ? 0 : 8) + LIFT_TIME[l]; };
+    const reach = (l: LiftId): number => { const L = LIFTS[l], a = Math.abs(here.x - L.x) + Math.abs(here.y - L.y), b = Math.abs(target.x - L.x) + Math.abs(target.y - L.y); return a + b + (liftOf(s, l).pos === here.level ? 0 : 8) + liftSeconds(liftOf(s, l)); };
     usable.sort((a, b) => reach(a) - reach(b) || (a < b ? -1 : 1));
     let first: Trip | null = null;
     for (const l of usable) {
@@ -270,9 +270,9 @@ export function planTrip(s: SimState, d: Drone, ask: TripAsk): Trip {
   const botDist = out.bot ? pathLength(out.bot.path) : near;
   out.seconds = out.legs.length ? legSeconds(s, d, out.legs[0]!.length, ask.bot ? null : botDist) : 0;
   if (out.legs.length > 1) {
-    const l = liftOf(s, out.via!), away = Math.abs(l.pos - here.level) * LIFT_TIME[l.id];
+    const l = liftOf(s, out.via!), away = Math.abs(l.pos - here.level) * liftSeconds(l);
     const bot2 = Math.min(...s.deck.bots.filter((b) => b.level === target.level).map((b) => Math.abs(b.pose.x - LIFTS[l.id].x) + Math.abs(b.pose.y - LIFTS[l.id].y) * 0.5), 60);
-    out.seconds += Math.max(0, away - out.seconds + TOW.uncouple) + 1.5 + LIFT_TIME[l.id] + legSeconds(s, { ...d, lashed: false, fold: 1, foldTarget: 1 }, out.legs[1]!.length, bot2);
+    out.seconds += Math.max(0, away - out.seconds + TOW.uncouple) + 1.5 + liftSeconds(l) + legSeconds(s, { ...d, lashed: false, fold: 1, foldTarget: 1 }, out.legs[1]!.length, bot2);
   }
   return out;
 }

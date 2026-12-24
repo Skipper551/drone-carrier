@@ -11,12 +11,12 @@ import { capacitorRate } from '../src/sim/systems/power/api.ts';
 import { closure, fromStrip, toStrip } from '../src/sim/systems/flight/geometry.ts';
 
 const player = { by: 'player' } as const;
-interface World { windFrom?: number; wind?: number; sea?: number; heading?: number; kn?: number; group?: AirgroupEntry[]; seed?: number; catapults?: number }
+interface World { windFrom?: number; wind?: number; sea?: number; heading?: number; kn?: number; group?: AirgroupEntry[]; seed?: number; catapults?: number; wires?: number }
 /** By default: heading where both the catapults and the strip are happy. */
 function world(w: World = {}): SimState {
   const d = JSON.parse(JSON.stringify(SCENARIOS.sandbox)) as ScenarioDef; d.airgroup = w.group ?? [];
   d.env = { ...d.env, windFrom: w.windFrom ?? 60, windSpeed: w.wind ?? 14, seaState: w.sea ?? 0.5 }; d.ship = { heading: w.heading ?? 45, speed: w.kn ?? 10 };
-  d.power = { propulsion: 5, catapults: w.catapults ?? 3, charging: 0, sensors: 2, weapons: 0, life: 2 }; return createState(d, w.seed ?? 1);
+  d.power = { propulsion: 5, catapults: w.catapults ?? 3, charging: 0, sensors: 2, weapons: 0, life: 2 }; const s = createState(d, w.seed ?? 1); s.deck.strip.health = w.wires ?? 1; return s;
 }
 const only = (s: SimState): Drone => s.drones[0]!;
 const run = (s: SimState, seconds: number, each?: () => boolean | void): void => { for (let i = Math.round(seconds * 10); i > 0; i--) { step(s); if (each?.()) return; } };
@@ -106,6 +106,7 @@ describe('landing odds are honest', () => {
   const cases: [string, World, DroneTypeId, Partial<AirgroupEntry>][] = [
     ['good wind', {}, 'scout', {}],
     ['crosswind', { heading: 0 }, 'scout', {}],
+    ['worn wires', { wires: 0.5 }, 'scout', {}],
     ['rough sea, damaged', { sea: 6, kn: 18, heading: 60 }, 'interceptor', { hull: 0.4 }],
   ];
   test.each(cases)('%s: 1500 landings match what was shown', (_n, w, type, extra) => {
@@ -127,6 +128,13 @@ describe('landing odds are honest', () => {
       run(s, 9, () => { if (d.place.kind === 'air') return true; o = q.launchCheck(s, d.id, 'C1').odds.crash; return undefined; }); told += o / N; if (d.leg === 3) lost++;
     }
     expect(told).toBeGreaterThan(0.1); expect(Math.abs(lost / N - told)).toBeLessThan(3 * Math.sqrt((told * (1 - told)) / N) + 0.002);
+  });
+  test('half broken gear is worse than sound gear, and says so', () => {
+    const s = world({ group: [{ type: 'scout', num: 3, spot: 'C1', spread: true }] }), d = only(s), cat = s.deck.cats[0]!, home = onFinal(s, 'relay', 10);
+    const good = q.launchCheck(s, d.id, 'C1').odds.good, land = q.landCheck(s, home.id).odds; cat.health = 0.5; s.deck.strip.health = 0.5;
+    const c = q.launchCheck(s, d.id, 'C1'), w = q.landCheck(s, home.id); expect(good - c.odds.good).toBeGreaterThan(0.1); expect(c.factors.map((f) => f.text)).toContain('Catapult 1 damaged, at 50 percent');
+    expect(w.odds.bolter - land.bolter).toBeGreaterThan(0.15); expect(w.factors.map((f) => f.text)).toContain('Wires damaged, at 50 percent');
+    expect(q.launchCheck(s, d.id, 'C2').factors.some((f) => f.code === 'worn')).toBe(false);
   });
   test('odds always add up to one and trouble never helps', () => {
     for (let k = 0; k < 400; k++) {

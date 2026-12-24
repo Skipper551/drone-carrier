@@ -39,6 +39,8 @@ export const QUEUE = {
 
 /** Seconds from flush to flush. */
 export const LIFT_TIME: Record<LiftId, number> = { L1: 10, L2: 14 };
+/** One way, slower when damaged: at half health it takes 1.4 times as long. */
+export const liftSeconds = (l: { id: LiftId; health: number }): number => LIFT_TIME[l.id] / Math.min(1, 0.45 + 0.6 * Math.max(0, l.health));
 /** Lifts stop when the ship lists more than this. */
 export const LIFT_LIST = 6 * 0.017453292519943295;
 

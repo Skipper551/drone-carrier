@@ -6,7 +6,7 @@ import { convexOverlap } from '../../core/geom.ts';
 import { emit, reason, report } from '../../core/log.ts';
 import { approach, atan2, clamp, cos, HALF_PI, PI, sin, wrapPi, wrapTau } from '../../core/math.ts';
 import { DT, findDrone, frameOf, isLift, keepPrev, onBoard, spotDef } from '../../core/state.ts';
-import { LIFT_TIME, QUEUE, TOW } from '../../data/deck.ts';
+import { liftSeconds, QUEUE, TOW } from '../../data/deck.ts';
 import { BOT_HOMES, HANGAR_DROP, LIFTS } from '../../data/layout.ts';
 import type { Drone, LiftId, LiftState, Move, OrderSource, Reason, SimState, SpotId, TowBot } from '../../types.ts';
 import { footprint, setPlace } from './api.ts';
@@ -272,7 +272,7 @@ export function advanceLifts(s: SimState): void {
       const rest = l.pos === 0 || l.pos === 1;
       if (!rest || !liftObstructed(s, l)) {
         if (rest) { s.deck.rev++; emit(s, 'liftStart', { kind: 'lift', id: l.id }, LIFTS[l.id]); }
-        l.pos = approach(l.pos, l.target, DT / LIFT_TIME[l.id]); if (Math.abs(l.pos - l.target) < 1e-9) l.pos = l.target;
+        l.pos = approach(l.pos, l.target, DT / liftSeconds(l)); if (Math.abs(l.pos - l.target) < 1e-9) l.pos = l.target;
         const d = rider(s, l); if (d) { d.pose.z = -HANGAR_DROP * l.pos; d.level = l.pos < 0.5 ? 0 : 1; }
         if (l.pos === l.target) { s.deck.rev++; emit(s, 'liftStop', { kind: 'lift', id: l.id }, LIFTS[l.id]); }
       }

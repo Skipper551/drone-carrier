@@ -1,7 +1,7 @@
 import { reason } from '../../core/log.ts';
 import { DEG, KN } from '../../core/math.ts';
 import { findDrone, onBoard, spotDef } from '../../core/state.ts';
-import { AIR, FLIGHT, ODDS } from '../../data/flight.ts';
+import { AIR, FLIGHT, ODDS, WORN } from '../../data/flight.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
 import { STRIP } from '../../data/layout.ts';
 import { SHIP } from '../../data/ship.ts';
@@ -51,6 +51,7 @@ const headReason = (v: number, need: number): Reason => reason('headwind', v < 0
 const motionReason = (v: number, limit: number): Reason => reason('motion', `Deck moving ${v.toFixed(1)} degrees, limit ${limit.toFixed(1)}`, [SHIPREF], { actual: v, limit });
 const listReason = (v: number): Reason => reason('list', `Ship lists ${v.toFixed(1)} degrees`, [SHIPREF], { actual: v, limit: 1 });
 const turnReason = (v: number): Reason => reason('turning', `Ship is still turning, ${v.toFixed(1)} degrees a second`, [SHIPREF], { actual: v, limit: 0.3 });
+const wornReason = (name: string, health: number, ref: Ref): Reason => reason('worn', `${name} damaged, at ${Math.round(health * 100)} percent`, [ref], { actual: health * 100, limit: WORN * 100 });
 const hullReason = (d: Drone): Reason => reason('hull', `${d.tail} is damaged, hull ${Math.round(d.hull * 100)} percent`, [{ kind: 'drone', id: d.id }], { actual: d.hull * 100, limit: 70 });
 
 /** Chances for a landing now, or on another course. The simulation rolls against exactly these numbers. */
@@ -73,6 +74,7 @@ export function landCheck(s: SimState, drone: number, at?: At): Check {
   else {
     const strip = s.deck.strip; if (strip.closed) blocked.push(strip.closed);
     if (strip.health <= 0.2) blocked.push(reason('stripBroken', 'The wires are out of action', [{ kind: 'strip', id: 'strip' }]));
+    else sum.add(K.wires, WORN - strip.health, wornReason('Wires', strip.health, { kind: 'strip', id: 'strip' }));
     const core = stripFoul(s, STRIP.width - 2, d.id); if (core.length) blocked.push(foulReason(s, core));
     const span = AIRFRAMES[d.type].span;
     for (const r of stripFoul(s, span, d.id)) if (!core.some((x) => x.id === r.id)) sum.add(K.wing, 1, reason('wing', `${tailOf(s, r)} is inside the span of ${d.tail}`, [r]));
@@ -113,7 +115,7 @@ export function launchCost(s: SimState, d: Drone, at?: At): number {
 }
 
 /** Chances for a launch. `lane` is what stands in the way, worked out by the caller. */
-export function launchOdds(s: SimState, d: Drone, blocked: Reason[], at?: At): Check {
+export function launchOdds(s: SimState, d: Drone, from: string, blocked: Reason[], at?: At): Check {
   const f = FLIGHT[d.type], K = ODDS.launch, up = AIRFRAMES[d.type].vertical, c = conditions(s, 'cat', at), sum = new Sum();
   const split = (k: number): Risk => ({ bolter: 0, hard: k * (1 - K.crash), crash: k * K.crash });
   const cross = up ? c.total : c.cross, crossMax = f.launch.cross / KN, headMin = f.launch.head / KN, motionMax = f.launch.pitch / DEG;
@@ -124,6 +126,7 @@ export function launchOdds(s: SimState, d: Drone, blocked: Reason[], at?: At): C
   sum.add(split(K.list), c.list - 1, listReason(c.list));
   sum.add(split(K.turning), c.turning - 0.6, turnReason(c.turning));
   sum.add(split(K.hull), 0.7 - d.hull, hullReason(d));
+  const cat = s.deck.cats.find((c) => c.id === from); if (cat && cat.health > 0.2) sum.add(split(K.worn), WORN - cat.health, wornReason(spotDef(from).name, cat.health, { kind: 'cat', id: from }));
   if (up) for (const o of inDownwash(s)) sum.note(reason('downwash', `${o.tail} on ${o.place.kind === 'spot' ? spotDef(o.place.spot).name : 'deck'} is not lashed, the downwash will shove it`, [{ kind: 'drone', id: o.id }], { fix: { type: 'lash', drone: o.id, on: true } }));
   return sum.done(blocked);
 }

@@ -1,4 +1,4 @@
-import { AIR, FLIGHT, ODDS } from '../../data/flight.ts';
+import { AIR, FLIGHT, ODDS, WORN } from '../../data/flight.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
 import { CATS, DECK } from '../../data/layout.ts';
 import { convexOverlap } from '../../core/geom.ts';
@@ -46,7 +46,7 @@ export function launchBlocks(s: SimState, d: Drone, from: From): Reason[] {
   return out;
 }
 
-export function checkLaunch(s: SimState, d: Drone, from: From, at?: At): Check { return launchOdds(s, d, launchBlocks(s, d, from), at); }
+export function checkLaunch(s: SimState, d: Drone, from: From, at?: At): Check { return launchOdds(s, d, from, launchBlocks(s, d, from), at); }
 
 export function startLaunch(s: SimState, d: Drone, from: From): void {
   d.phase = 'launch'; d.leg = 0; d.phaseT = 0; d.charge = 0; d.chargeRate = 0; if (AIRFRAMES[d.type].folds) d.foldTarget = 0;
@@ -67,7 +67,7 @@ export function stopLaunch(s: SimState, d: Drone): void {
 export function stepCatapults(s: SimState): void {
   for (const c of s.deck.cats) {
     c.t += DT;
-    if (c.phase === 'reset' && c.t >= AIR.launch.reset) { c.phase = 'idle'; c.t = 0; }
+    if (c.phase === 'reset' && c.t >= AIR.launch.reset / Math.min(1, Math.max(0.3, c.health + 1 - WORN))) { c.phase = 'idle'; c.t = 0; }
     // Nobody left to fire: a drone was pushed off or stood down some other way.
     if ((c.phase === 'tension' || c.phase === 'firing') && !s.drones.some((d) => d.phase === 'launch' && d.place.kind === 'spot' && d.place.spot === c.id)) { c.phase = c.phase === 'firing' ? 'reset' : 'idle'; c.t = 0; }
   }

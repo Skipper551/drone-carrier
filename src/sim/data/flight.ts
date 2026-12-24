@@ -119,6 +119,8 @@ export const AIR = {
  * What each trouble adds to the chances, per unit beyond its limit. Wind in knots, motion and list
  * in degrees. Every number here is shown to the player through landCheck and launchCheck.
  */
+/** Gear works as new above this health. */
+export const WORN = 0.9;
 export const ODDS = {
   /** Refuse without `force` above this chance of a crash. */
   refuse: 0.25,
@@ -138,10 +140,14 @@ export const ODDS = {
     dry: { bolter: 0, hard: 0, crash: 2 },
     weakLink: { bolter: 0.15, hard: 0, crash: 0 },
     wing: { bolter: 0, hard: 0.08, crash: 0.15 },
+    /** Fewer wires: at half health every fifth landing misses them. */
+    wires: { bolter: 0.5, hard: 0.02, crash: 0 },
   },
   launch: {
     base: 0.005,
     head: 0.01, cross: 0.03, motion: 0.06, list: 0.02, turning: 0.02, hull: 0.35,
+    /** A worn catapult: at half health one launch in seven goes wrong. */
+    worn: 0.35,
     /** Share of launch trouble that loses the airframe. The rest only hurts it. */
     crash: 0.6,
   },

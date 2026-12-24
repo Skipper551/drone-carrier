@@ -38,6 +38,14 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - The watch ends only when the last drone has stopped.
 - Charging: more power alone does not speed up a slow charge, "Charge fast" does, and the coach teaches it in that order. Fast charging wears the airframe, so it stays the player's choice.
 
+## Table
+
+- Chart, inset and wind dial keep the bow to the right, like the deck, with a north arrow. Turning the ship turns the sea, not the deck.
+- Speed drops to 1x on a red alarm.
+- A launch plate that shows a reason hides the limits. WAVE OFF appears only on final and is held, not clicked.
+- Sealing a door on people has to be held. The menu names them first.
+- The coach stays quiet while the ship burns, floods or somebody is trapped.
+
 ## Contacts and missions
 
 - Radar alone never makes a contact certain. Somebody has to look at it.
@@ -51,6 +59,7 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - People leave a deadly room by themselves. A team on a direct order stays, says so, and can die there.
 - The fire party shuts small doors by itself, never the two big hangar doors, because those stop the tows.
 - Repairs at sea stop short of 100 percent. The rest needs a yard.
+- Damaged gear works worse, not just until it dies: a catapult at half health spoils one launch in seven and resets more slowly, half the wires means every fifth landing misses, a damaged lift is slower. Above 90 percent nothing changes.
 - A sinking ship ends the watch with the real cause, not with lost confidence.
 - Without steering she holds her course. The rudder does not jam in a turn.
 - A single hit handled well takes about two minutes plus repairs, handled by the crew alone about five. To be judged in play before it is changed (`WORKING.hose` in `data/crew.ts`).

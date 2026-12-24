@@ -11,6 +11,10 @@ const EVERY_SPOT = SPOTS.filter((s) => s.kind === 'park' || s.kind === 'bay' || 
 const lift = (s: ReturnType<typeof deck>, id: 'L1' | 'L2') => s.deck.lifts.find((l) => l.id === id)!;
 
 describe('a tow', () => {
+  test('a damaged lift is slower, and the promised time knows it', () => {
+    const time = (health: number): [number, number] => { const s = deck(['H5', 'scout']); for (const l of s.deck.lifts) l.health = health; const d = on(s, 'H5'), told = q.previewMove(s, d.id, 'C1').seconds; must(s, { type: 'move', drone: d.id, to: 'C1' }); let t = 0; while (!(d.place.kind === 'spot' && d.place.spot === 'C1') && t < 300) { run(s, 1); t++; } return [told, t]; };
+    const [a, x] = time(1), [b, y] = time(0.4); expect(b).toBeGreaterThan(a + 3); expect(y).toBeGreaterThan(x + 3); expect(Math.abs(b - y)).toBeLessThan(12);
+  });
   test('goes from bay to catapult by lift in about a minute, and the preview says so', () => {
     const s = deck('H8'), d = on(s, 'H8'), p = q.previewMove(s, d.id, 'C2'); expect(p.ok).toBe(true); expect(p.via).toBe('L1'); expect(p.legs.length).toBe(2);
     must(s, { type: 'move', drone: d.id, to: 'C2' }); const t = run(s, 150, () => idle(s));
