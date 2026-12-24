@@ -1,9 +1,11 @@
 import type { Ref, SimState } from '../../sim/index.ts';
 import { airborne, compDef, q } from '../../sim/index.ts';
+import type { Inbound } from '../../sim/queries.ts';
 import { MAGAZINE } from '../../sim/data/damage.ts';
 import { DEG } from '../../sim/core/math.ts';
 import { actionsFor, type Action } from '../table/actions.ts';
 import { mmss } from '../table/ctx.ts';
+import { spotDef } from '../../sim/core/state.ts';
 import { roomName, watch } from '../table/damage.ts';
 
 /** A loss that is under way. Decisions that can wait never come here. */
@@ -43,6 +45,23 @@ function aboard(s: SimState): Crisis[] {
   return out;
 }
 
+const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+/** Hostile drones on their way in, one card for each direction, with the fighter that could meet the next one soonest. */
+function raids(s: SimState): Crisis[] {
+  const groups: { at: number; list: Inbound[] }[] = [], sent = (id: number): string[] => s.drones.filter((d) => d.mission && 'contact' in d.mission && d.mission.contact === id && d.place.kind !== 'gone').map((d) => d.tail);
+  for (const x of q.inbound(s)) { if (x.c.domain !== 'air' || x.t > 260) continue; const b = q.bearingTo(s, x.c), g = groups.find((o) => Math.abs(((b - o.at + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.6); if (g) g.list.push(x); else groups.push({ at: b, list: [x] }); }
+  const taken = new Set<number>();
+  return groups.map((g): Crisis => {
+    const n = g.list.length, first = g.list[0]!, open = g.list.filter((x) => !sent(x.c.id).length), on = [...new Set(g.list.flatMap((x) => sent(x.c.id)))], acts: Action[] = [];
+    if (open.length) {
+      const c = open[0]!.c, best = s.drones.filter((d) => d.type === 'interceptor' && q.shotsLeft(d) > 0 && d.battery > 0.25 && !d.job && !taken.has(d.id) && !(d.mission && 'contact' in d.mission) && (airborne(d) ? d.phase === 'transit' || d.phase === 'station' : d.place.kind === 'spot')).map((d) => ({ d, t: q.secondsToReach(s, d, c) ?? Infinity })).filter((o) => o.t < Infinity).sort((a, b) => a.t - b.t)[0];
+      if (best) { taken.add(best.d.id); acts.push({ id: `send${best.d.id}`, label: `Send ${best.d.tail}`, note: `There in ${mmss(best.t)}`, orders: [{ type: 'mission', drone: best.d.id, mission: { kind: 'intercept', contact: c.id } }, ...(airborne(best.d) || (best.d.place.kind === 'spot' && spotDef(best.d.place.spot).kind === 'cat') ? [] : [{ type: 'launch' as const, drone: best.d.id }])] }); }
+    }
+    const where = POINTS[Math.round(g.at / (Math.PI / 4)) % 8]!, after = on.length ? `${on.join(', ')} ${on.length > 1 ? 'are' : 'is'} on it. ` : '';
+    return { key: `raid${where}`, kind: 'threat', place: `${n === 1 ? 'Hostile drone' : `${n} hostile drones`} from the ${where}`, what: `${after}${!open.length ? '' : open.length === n ? 'Nobody is after them.' : `Nobody is after ${open.length === 1 ? 'one of them' : `${open.length} of them`}.`}${open.length && !acts.length ? ' No interceptor is free.' : ''}`.replace('after them', n === 1 ? 'after it' : 'after them'), left: first.t, ref: { kind: 'contact', id: (open[0] ?? first).c.id }, acts, weight: open.length ? first.t * 0.6 : 300 + first.t };
+  });
+}
+
 export function findCrises(s: SimState): Crisis[] {
   const out: Crisis[] = aboard(s);
   for (const d of s.drones) {
@@ -50,6 +69,7 @@ export function findCrises(s: SimState): Crisis[] {
     if (d.cookoff !== null) out.push({ key: 'cook' + d.id, kind: 'fire', place: `${d.tail} is about to cook off`, what: 'Live weapons in the heat.', left: d.cookoff, ref, acts: pick(s, ref, ['drop', 'over']), weight: d.cookoff });
     if (airborne(d) && d.phase !== 'final' && d.phase !== 'rollout') { const m = q.marginSeconds(s, d); if (m < 45) out.push({ key: 'dry' + d.id, kind: 'air', place: m < 0 ? `${d.tail} will not make it home` : `${d.tail} is running dry`, what: m < 0 ? 'The battery ends short of the strip. A shorter way helps: turn the ship towards it.' : d.phase === 'marshal' || d.phase === 'return' ? 'It needs the strip next.' : 'It is still on its mission.', left: Math.max(0, m), ref, acts: pick(s, ref, d.phase === 'marshal' || d.phase === 'return' ? ['land'] : ['recall']), weight: Math.max(0, m) }); }
   }
+  out.push(...raids(s));
   const inbound = s.contacts.filter((c) => c.domain === 'missile' && (c.playerId ?? c.guess) !== 'friendly');
   if (inbound.length) {
     let t = Infinity, id = inbound[0]!.id; for (const c of inbound) { const dx = s.ship.x - c.x, dy = s.ship.y - c.y, r = Math.hypot(dx, dy), v = (c.vx * dx + c.vy * dy) / Math.max(1, r); if (v > 5 && r / v < t) { t = r / v; id = c.id; } }

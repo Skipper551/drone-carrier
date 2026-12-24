@@ -119,6 +119,7 @@ export function runTaskings(s: SimState, dt: number): void {
       case 'intercept': case 'strike': case 'hunt': {
         // Gone because it got through is not the same as gone because we stopped it.
         if (a?.stores.struck) { settle(s, k, false, 'it got through.'); break; }
+        if (k.kind === 'strike' && a && a.orders.kind === 'leave') { settle(s, k, true, 'driven off.'); break; }
         if (!a || a.dead) { settle(s, k, true, k.kind === 'intercept' ? 'threat down.' : 'target destroyed.'); break; }
         guide(s, k, a);
         break;

@@ -6,10 +6,10 @@
 
 ## Now
 
-- Step 4 (crew, fire, flooding) is on `main`: simulation, table, bridge and outside. A fresh playtest of it is running; its five worst points come next.
-- Step 6 (standing rules) is on `main` without the weapon part: engine, editor (key B), flags where rules act, starter book.
+- Step 4 (crew, fire, flooding) is on `main` and playtested. The table side of its worst points is fixed; the crew side (wound clocks, magazine warnings, calls for a second team) is being built in the worktree `sim-crew2`.
+- Step 6 (standing rules) is on `main`: engine, editor (key B), flags where rules act, starter book. New: a rule can send the quickest interceptor at a hostile contact.
 - The outside view (step 10) is being built in the worktree `agent-af9d3d11a2e334cf8`.
-- Step 7: Bad weather and the bot players are on `main`, last touches in the worktree `agent-ab12747bed7d4a4ef`.
+- Step 7: First watch, Bad weather and Saturation are on `main` with bot players. A fresh player is trying Bad weather. Endless comes next.
 - **Step 5 is now "defend with drones"**, the owner's decision of 24 December: no weapons on the hull, the interceptors are the defence. Reason: the usage-policy safeguards of the AI models refused to build the ship weapons twice (07:38 and 12:23 UTC). Do not retry that with other wording or models unless the owner asks. Nothing of it is on `main`; about 250 unreviewed lines lie uncommitted in the worktree `agent-ac4bc08cb2d308a47`. Design: `docs/game-design.md`, scenario 3 and Endless.
 
 ## Works
@@ -21,11 +21,13 @@
 - The ship is 220 m long since the owner's feedback of 24 December.
 - Fire, flooding, doors and crew teams on the table, with crisis cards. Damaged gear works worse.
 - Standing rules for deck, flight, power, helm and crew: written as a sentence, no typing. Conflicts are shown while writing and where they happen.
-- More than 500 tests.
+- Bad weather (search and rescue in a front) and Saturation (three waves, one catapult, a fire below, a corvette) can be won and lost. Raids show as one card for each direction with the fighter that gets there first.
+- Bots over 24 games each: Saturation careful about 45 percent, reckless 33, standing rules alone about 8, doing nothing 0. Numbers for the others: `npx tsx scripts/bots.ts 200`.
+- More than 540 tests, and every landing opens all scenarios in a browser.
 
 ## Broken or missing
 
-- Ship weapons (left out, see above), Saturation, Endless. The jammer, submarine hunter and swarm drones have no missions of their own yet.
+- Ship weapons (left out, see above), Endless. The jammer, submarine hunter and swarm drones have no missions of their own yet.
 - With N-09 ready on the catapult, the runaway drone is stopped every time. Possibly too easy.
 - Attack, escort, rescue and deliver missions are covered by tests, but nobody has played them.
 - Nobody has listened to the sound yet. A real touch screen has not been tried.
@@ -33,11 +35,10 @@
 
 ## Next
 
-1. Fix the five worst points of the playtest of fire and flooding.
-2. Saturation with interceptors as the defence, tuned with the bots.
-3. Endless.
-4. The outside view, then art, sound and performance.
-5. Night operations, linked patrol, scenario editor.
+1. Fix the worst points of the Bad weather playtest, then a fresh playtest of Saturation.
+2. Endless.
+3. The outside view, then art, sound and performance.
+4. Night operations, linked patrol, scenario editor.
 
 ## How to continue from a cold start
 

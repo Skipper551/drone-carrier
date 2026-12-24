@@ -162,6 +162,7 @@ export const ACTIONS: RuleWords = {
   open: { label: 'Open its doors', group: 'Crew', args: [], say: 'open every door around it', about: ['comp'], keep: true },
   accept: { label: 'Accept it', group: 'Fleet', args: [], say: 'accept it', about: ['tasking'] },
   sortie: { label: 'Give it to the best drone', group: 'Fleet', args: [], say: 'send the best drone that is free', about: ['tasking'] },
+  meet: { label: 'Send an interceptor', group: 'Fleet', args: [], say: 'send the interceptor that gets there first', about: ['contact'], hint: 'One for each contact, never against something we take for friendly or neutral.' },
   alert: { label: 'Tell me', group: 'You', args: [], say: 'tell you', about: ALL },
   pause: { label: 'Stop the clock', group: 'You', args: [], say: 'stop the clock and tell you', about: ALL },
 };
@@ -210,5 +211,6 @@ export const STARTER_RULES: RuleDef[] = [
   rule('Charged scouts make room', false, chip('type', { type: 'scout' }), chip('batteryAbove', { value: 95 }), [chip('zone', { zone: 'plug' })], [chip('go', { group: 'ready' })]),
   rule('Second team near a magazine', true, chip('comp'), chip('fire'), [chip('nearMagazine', { rooms: 1 })], [chip('team', { task: 'firefight', count: 2 })]),
   rule('Keep her upright', true, SHIP, chip('list', { degrees: 4 }), [], [chip('counterFlood')]),
+  rule('Meet hostile drones', false, chip('domain', { domain: 'air' }), chip('hostile'), [chip('range', { cmp: 'below', km: 12 })], [chip('meet')]),
   rule('Into the wind for landings', false, SHIP, chip('stackOf', { count: 1 }), [], [chip('intoWind', { for: 'land' })]),
 ];

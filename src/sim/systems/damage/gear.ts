@@ -29,7 +29,7 @@ export function gearOn(s: SimState, level: 0 | 1 | 2): Gear[] {
   return out;
 }
 /** Broken gear a team standing in this compartment can repair, worst first. */
-export function brokenGear(s: SimState, comp: string, level: 0 | 1 | 2): Gear[] { return gearOn(s, level).filter((g) => g.health < 0.999 && g.comps.includes(comp)).sort((a, b) => a.health - b.health); }
+export function brokenGear(s: SimState, comp: string, level: 0 | 1 | 2): Gear[] { return gearOn(s, level).filter((g) => g.health < 0.999 && g.comps.includes(comp) && !(g.ref.kind === 'cat' && s.deck.cats.some((c) => c.wrecked && c.id === g.ref.id))).sort((a, b) => a.health - b.health); }
 
 /** Break what is in reach. Returns the names of what stopped working. */
 export function breakGear(s: SimState, level: 0 | 1 | 2, x: number, y: number, radius: number, much: number): { name: string; ref: Ref }[] {

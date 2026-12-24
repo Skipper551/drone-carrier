@@ -35,6 +35,7 @@ export { forecast, troubles, magazineWarning, LOSS as lossOf } from './systems/d
 export { doorRefusal, doorName, counterFloodCheck } from './systems/damage/index.ts';
 /** The picture: what the ship knows about contacts, and how far it sees. Views ask these and never read actors or contactTruth. */
 export { contactById, rangeTo, bearingTo, relativeBearing, speedOf, courseOf, sideOf, sureOf, staleness, secondsToShip, looksName, contactName, rangeText, bearingText, radarRange, radarRangeAt, sightRange } from './systems/sensors/api.ts';
+export { inbound, type Inbound } from './systems/sensors/raid.ts';
 /** Shots: chance and flight time of a round fired now, flown in advance. */
 export { shotOdds } from './systems/weapons/projectiles.ts';
 /** Missions: what a drone would do about a tasking, what it must load first, and what it still has to shoot with. */

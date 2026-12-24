@@ -8,7 +8,7 @@ import { roll } from '../../core/rng.ts';
 import { airborne, findDrone, onBoard } from '../../core/state.ts';
 import type { AirgroupEntry, Act, Cond } from '../../data/scenario.ts';
 import { makeDrone } from '../../create.ts';
-import { spawnActor } from '../hostiles/api.ts';
+import { spawnActor, spawnRaid } from '../hostiles/api.ts';
 import { landCheck, launchCheck } from '../flight/api.ts';
 import { setWeather } from '../ship/api.ts';
 import type { Actor, ActorKind, CompState, Drone, RuleDef, SimState } from '../../types.ts';
@@ -103,6 +103,7 @@ export const CONDS: Record<string, CondDef> = {
   },
   compartment: { label: 'a compartment has', args: [arg('comp', 'comp', 'compartment'), arg('what', 'choice', 'of', { options: ['fire', 'smoke', 'water', 'damage'] }), arg('above', 'number', 'above')], test: (s, a) => { const c = comp(s, t(a, 'comp')); return !!c && (a['what'] === 'damage' ? 1 - c.health : (c as unknown as Record<string, number>)[t(a, 'what')]!) > n(a, 'above'); } },
   rules: { label: 'standing rules in use', args: [arg('count', 'number', 'at least')], test: (s, a) => s.rules.filter((r) => r.enabled).length >= n(a, 'count', 1) },
+  raidOver: { label: 'no hostile is coming any more', args: [], test: (s) => s.actors.every((x) => x.side !== 'hostile' || x.dead || x.orders.kind === 'leave' || x.kind === 'jamDrone' || x.kind === 'recon') && !s.projectiles.some((p) => p.side === 'hostile') },
   hostilesLeft: { label: 'hostiles left at most', args: [arg('count', 'number', 'at most')], test: (s, a) => s.actors.filter((x) => x.side === 'hostile' && !x.dead).length <= n(a, 'count') },
 };
 
@@ -147,6 +148,10 @@ export const ACTS: Record<string, ActDef> = {
       }
     },
   },
+  raid: {
+    label: 'a wave of hostiles comes', args: [arg('key', 'text', 'key'), arg('kind', 'text', 'kind'), arg('count', 'number', 'how many'), arg('bait', 'number', 'of them decoys', { optional: true }), arg('bearing', 'number', 'from, degrees'), arg('range', 'number', 'metres away'), arg('spread', 'number', 'metres apart', { optional: true })],
+    run: (s, a) => { spawnRaid(s, { kind: t(a, 'kind', 'loiter') as ActorKind, count: n(a, 'count', 1), bearing: n(a, 'bearing') * DEG, range: n(a, 'range', 15000), spread: n(a, 'spread', 700), bait: n(a, 'bait') }).forEach((x, i) => { if (a['key']) s.scenario.vars[`actor:${t(a, 'key')}${i ? i + 1 : ''}`] = x.id; }); },
+  },
   weather: { label: 'the weather changes', args: [arg('windFrom', 'number', 'wind from', { optional: true }), arg('windSpeed', 'number', 'wind, knots', { optional: true }), arg('seaState', 'number', 'waves, metres', { optional: true }), arg('rain', 'number', 'rain 0 to 1', { optional: true }), arg('fog', 'number', 'fog 0 to 1', { optional: true }), arg('over', 'number', 'over seconds')], run: (s, a) => { setWeather(s, a as Parameters<typeof setWeather>[1], n(a, 'over', 60)); } },
   damage: {
     label: 'a compartment is hurt', args: [arg('comp', 'comp', 'compartment'), arg('fire', 'number', 'fire 0 to 1', { optional: true }), arg('smoke', 'number', 'smoke 0 to 1', { optional: true }), arg('breach', 'number', 'hole 0 to 1', { optional: true }), arg('health', 'number', 'health left', { optional: true }), arg('text', 'text', 'report', { optional: true })],
@@ -166,7 +171,7 @@ export const ACTS: Record<string, ActDef> = {
     },
   },
   closeStrip: { label: 'the strip is closed for a while', args: [arg('seconds', 'number', 'seconds'), arg('text', 'text', 'why')], run: (s, a) => { s.deck.strip.closed = reason('closed', t(a, 'text', 'Strip closed')); s.scenario.vars['stripOpensAt'] = s.time + n(a, 'seconds', 30); s.deck.rev++; } },
-  catapult: { label: 'a catapult breaks', args: [arg('id', 'choice', 'catapult', { options: ['C1', 'C2'] }), arg('health', 'number', 'health')], run: (s, a) => { const c = s.deck.cats.find((x) => x.id === a['id']); if (c) c.health = n(a, 'health'); s.deck.rev++; } },
+  catapult: { label: 'a catapult breaks', args: [arg('id', 'choice', 'catapult', { options: ['C1', 'C2'] }), arg('health', 'number', 'health'), arg('wrecked', 'flag', 'for good', { optional: true })], run: (s, a) => { const c = s.deck.cats.find((x) => x.id === a['id']); if (c) { c.health = n(a, 'health'); if (a['wrecked']) c.wrecked = true; } s.deck.rev++; } },
   lift: { label: 'a lift breaks', args: [arg('id', 'choice', 'lift', { options: ['L1', 'L2'] }), arg('health', 'number', 'health')], run: (s, a) => { const c = s.deck.lifts.find((x) => x.id === a['id']); if (c) c.health = n(a, 'health'); s.deck.rev++; } },
   door: { label: 'a door is set', args: [arg('id', 'text', 'door'), arg('state', 'choice', 'state', { options: ['open', 'shut', 'sealed'] })], run: (s, a) => { const d = s.doors.find((x) => x.id === a['id']); if (d) { d.state = t(a, 'state', 'shut') as 'shut'; d.cause = { by: 'scenario' }; s.deck.rev++; } } },
   var: { label: 'set a variable', args: [arg('name', 'text', 'name'), arg('value', 'text', 'value')], run: (s, a) => { s.scenario.vars[t(a, 'name')] = a['value'] as string; } },

@@ -54,6 +54,10 @@ function countLosses(s: SimState): void {
     v[`lost:${d.id}`] = true; s.stats['dronesLost'] = (s.stats['dronesLost'] ?? 0) + 1;
     confidence(s, d.type === 'swarm' ? C.unitAbandoned * d.units : C.droneLost, `${d.tail} lost`);
   }
+  for (const kind in C.struck) {
+    const n = s.stats[`struck:${kind}`] ?? 0, told = Number(v[`struck:${kind}`] ?? 0); if (n <= told) continue; v[`struck:${kind}`] = n;
+    confidence(s, C.struck[kind]! * (n - told), n - told === 1 ? 'the ship was hit' : `the ship was hit ${n - told} times`);
+  }
   let dead = 0; for (const t of s.teams) for (const m of t.members) if (m.state === 'dead') dead++;
   const seen = Number(v['deadSeen'] ?? 0); if (dead > seen) { v['deadSeen'] = dead; s.stats['crewLost'] = dead; confidence(s, C.crewDeath * (dead - seen), dead - seen === 1 ? 'one of the crew killed' : `${dead - seen} of the crew killed`); }
 }
@@ -103,6 +107,19 @@ export function finish(s: SimState, won: boolean, title: string, because: number
   s.outcome = o; emit(s, 'outcome', null, { x: 0, y: 0, mag: won ? 1 : -1 });
 }
 
+/** What the fleet minded and liked, with the same thing happening again counted instead of listed again. */
+function tally(s: SimState): { t: number; delta: number; text: string }[] {
+  const out: { t: number; delta: number; text: string }[] = [], hit = { t: 0, delta: 0 }, lost: { t: number; delta: number; names: string[] } = { t: 0, delta: 0, names: [] }, dead = { t: 0, delta: 0, n: 0 }; let hits = 0;
+  for (const kind in DIRECTOR.confidence.struck) hits += s.stats[`struck:${kind}`] ?? 0;
+  for (const x of s.confidenceLog) {
+    const tail = /^(\S+) lost$/.exec(x.text), died = /^(one|\d+) of the crew killed$/.exec(x.text), into = x.text.startsWith('the ship was hit') ? hit : tail ? lost : died ? dead : null;
+    if (!into) { out.push({ ...x }); continue; } into.t ||= x.t; into.delta += x.delta; if (tail) lost.names.push(tail[1]!); if (died) dead.n += died[1] === 'one' ? 1 : Number(died[1]);
+  }
+  if (hit.delta) out.push({ ...hit, text: hits === 1 ? 'The ship was hit once' : `The ship was hit ${hits} times` });
+  if (lost.names.length) out.push({ t: lost.t, delta: lost.delta, text: lost.names.length > 4 ? `${lost.names.length} airframes lost` : `${lost.names.length > 1 ? `${lost.names.slice(0, -1).join(', ')} and ` : ''}${lost.names.at(-1)} lost` });
+  if (dead.n) out.push({ t: dead.t, delta: dead.delta, text: dead.n === 1 ? 'One of the crew was killed' : `${dead.n} of the crew were killed` });
+  return out;
+}
 /** Walk back through the reports that led here, or list what cost the most confidence. */
 function explain(s: SimState, won: boolean, because: number | null): string[] {
   const out: string[] = [];
@@ -110,7 +127,7 @@ function explain(s: SimState, won: boolean, because: number | null): string[] {
   while (r && out.length < 5) { out.unshift(r.text); const b: number | null = r.because; r = b === null ? null : s.reports.find((x) => x.id === b) ?? null; }
   // What moved the fleet most: first what fits the result, then what went the other way.
   if (out.length < 2) {
-    const big = [...s.confidenceLog].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.t - b.t), fits = big.filter((x) => (won ? x.delta > 0 : x.delta < 0)), other = big.filter((x) => (won ? x.delta < 0 : x.delta > 0));
+    const big = tally(s).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.t - b.t), fits = big.filter((x) => (won ? x.delta > 0 : x.delta < 0)), other = big.filter((x) => (won ? x.delta < 0 : x.delta > 0));
     for (const c of [...fits.slice(0, won ? 3 : 4), ...other.slice(0, 2)]) out.push(`${c.text} (${c.delta > 0 ? '+' : ''}${Math.round(c.delta * 10) / 10})`);
   }
   return out;

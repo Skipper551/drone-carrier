@@ -198,7 +198,7 @@ export function planTrip(s: SimState, d: Drone, ask: TripAsk): Trip {
   const move = ask.move ?? null, target = spotDef(ask.to), here = ask.from ?? { x: d.pose.x, y: d.pose.y, level: d.level };
   const onLift = d.place.kind === 'spot' && isLift(d.place.spot) ? d.place.spot : move && (move.phase === 'liftWait' || move.phase === 'liftRide') ? (move.legs[0]!.to as LiftId) : null;
   // A tow that is being turned round may still stand partly on the lift it has claimed.
-  const mine: (LiftId | null)[] = [onLift, ...LIFT_IDS.filter((l) => move && liftOf(s, l).claim === move.id && liftOf(s, l).pos === here.level && liftOf(s, l).target === here.level && nearLift(l, here, towRadius(d) + TOW.clearance))];
+  const mine: (LiftId | null)[] = [onLift, ...LIFT_IDS.filter((l) => ((move && liftOf(s, l).claim === move.id) || (d.place.kind === 'loose' && liftOf(s, l).claim === null)) && liftOf(s, l).pos === here.level && liftOf(s, l).target === here.level && nearLift(l, here, towRadius(d) + TOW.clearance))];
   const out: Trip = { ready: false, why: null, blockers: [], legs: [], via: null, foulsStrip: false, bot: null, seconds: 0 };
   const stop = (why: Reason, blockers: Ref[] = why.refs): void => { if (!out.why) { out.why = why; out.blockers = blockers; } };
   if (!ask.standing) {

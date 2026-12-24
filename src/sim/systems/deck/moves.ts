@@ -4,7 +4,7 @@
  */
 import { convexOverlap } from '../../core/geom.ts';
 import { emit, reason, report } from '../../core/log.ts';
-import { approach, atan2, clamp, cos, HALF_PI, PI, sin, wrapPi, wrapTau } from '../../core/math.ts';
+import { HALF_PI, PI, approach, atan2, clamp, cos, hypot, sin, wrapPi, wrapTau } from '../../core/math.ts';
 import { DT, findDrone, frameOf, isLift, keepPrev, onBoard, spotDef } from '../../core/state.ts';
 import { liftSeconds, QUEUE, TOW } from '../../data/deck.ts';
 import { BOT_HOMES, HANGAR_DROP, LIFTS } from '../../data/layout.ts';
@@ -85,9 +85,9 @@ export function cancelMove(s: SimState, m: Move, d: Drone, source: OrderSource):
   for (const to of [back, nearestFree(s, d)]) if (to && redirect(s, m, d, to, null, source)) { m.onward = null; return true; }
   return false;
 }
-/** The tow cannot go on: the airframe is left standing where it is. */
+/** The tow cannot go on: the airframe is left standing where it is. Halfway off a lift is not on the lift, and the lift waits for it either way. */
 export function strand(s: SimState, m: Move, d: Drone, text: string): void {
-  const on = (Object.keys(LIFTS) as LiftId[]).find((l) => nearLift(l, d.pose, 0) && !occupant(s, l));
+  const on = (Object.keys(LIFTS) as LiftId[]).find((l) => hypot(d.pose.x - LIFTS[l].x, d.pose.y - LIFTS[l].y) < 0.9 && !occupant(s, l));
   dropMove(s, m); d.speed = 0; setPlace(s, d, on ? { kind: 'spot', spot: on } : { kind: 'loose' });
   report(s, 'warn', 'Deck', text, { ref: { kind: 'drone', id: d.id } });
 }

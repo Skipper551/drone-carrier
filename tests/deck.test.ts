@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { hashState, q, step } from '../src/sim/index.ts';
+import { applyOrder, checkInvariants, hashState, q, step } from '../src/sim/index.ts';
 import { clearFromStrip, claimStrip, launchLane, reserveRecovery, setPlace, towThrough } from '../src/sim/systems/deck/api.ts';
 import { KN } from '../src/sim/core/math.ts';
 import { LIFTS, SPOTS } from '../src/sim/data/layout.ts';
@@ -167,6 +167,13 @@ describe('review, reservation rules', () => {
   test('7. a lost robot strands the airframe where it is, and another robot can fetch it', () => {
     const s = deck('A5'), a = on(s, 'A5'); must(s, { type: 'move', drone: a.id, to: 'A1' }); run(s, 60, () => a.place.kind === 'tow' && moveFor(s, a)!.dist > 15); s.deck.bots.find((b) => b.id === moveFor(s, a)!.bot)!.health = 0; run(s, 0.2);
     expect(a.place.kind).toBe('loose'); expect(idle(s)).toBe(true); must(s, { type: 'move', drone: a.id, to: 'A2' }); run(s, 120, () => idle(s)); expect(spotOf(a)).toBe('A2');
+  });
+  test('7. a robot lost halfway off a lift leaves the airframe where it stands, not on the lift, and the lift waits for it', () => {
+    const s = deck('H8'), a = on(s, 'H8'); must(s, { type: 'move', drone: a.id, to: 'A5', via: 'L2' }); const l = LIFTS.L2, off = () => Math.hypot(a.pose.x - l.x, a.pose.y - l.y);
+    run(s, 300, () => a.level === 0 && moveFor(s, a)?.phase === 'towing' && off() > 4); expect(off()).toBeGreaterThan(3.9); expect(off()).toBeLessThan(6);
+    s.deck.bots.find((b) => b.id === moveFor(s, a)!.bot)!.health = 0; run(s, 0.2); expect(a.place.kind).toBe('loose'); expect(checkInvariants(s)).toEqual([]);
+    expect(applyOrder(s, { type: 'liftSend', lift: 'L2', level: 1 }, { by: 'player' }).ok && (run(s, 5), s.deck.lifts.find((x) => x.id === 'L2')!.pos > 0.05)).toBe(false);
+    must(s, { type: 'move', drone: a.id, to: 'A5' }); run(s, 160, () => idle(s)); expect(spotOf(a)).toBe('A5');
   });
   test('8. a shut hangar bulkhead stops tows, is named, and opening it is the fix', () => {
     const s = deck('H1'), d = on(s, 'H1'); s.doors.find((x) => x.id === 'HG1-HG2')!.state = 'sealed'; must(s, { type: 'move', drone: d.id, to: 'H9' }); const m = moveFor(s, d)!;

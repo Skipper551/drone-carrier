@@ -45,7 +45,7 @@ export const lowerName = (id: string): string => { const n = compDef(id).name; r
 export function strikeShip(s: SimState, h: StrikeSpec): number {
   const k = STRIKES[h.kind], e = clamp(h.energy, 0.05, 6), n = ++s.damage.hits, room = roomAt(h.level, h.x, h.y), x = clamp(h.x, room.x0 + 0.5, room.x1 - 0.5), y = clamp(h.y, room.y0 + 0.5, room.y1 - 0.5);
   const c = roomOf(s, room.id), hole = h.level === 2 ? k.hole * e : 0, luck = 0.85 + 0.3 * roll(s.seed, 'damage', n, 0);
-  s.ship.hull = clamp01(s.ship.hull - k.hull * e);
+  s.ship.hull = clamp01(s.ship.hull - k.hull * e); if (h.kind !== 'crash' && h.kind !== 'cookoff') s.stats[`struck:${h.kind}`] = (s.stats[`struck:${h.kind}`] ?? 0) + 1;
   emit(s, h.kind === 'cookoff' ? 'explosion' : 'shipHit', { kind: 'comp', id: room.id }, { x, y, z: -8 * h.level, mag: e });
   const fire = k.fire * Math.min(1.6, Math.sqrt(e)) * luck;
   const what = [fire > 0.03 ? 'Fire' : '', hole > 0 ? (hole > 0.01 ? 'a big hole below the waterline' : 'a hole below the waterline') : ''].filter(Boolean).join(' and ');

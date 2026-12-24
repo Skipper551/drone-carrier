@@ -132,6 +132,8 @@ export interface CatState {
   /** Idle, charging for a waiting drone, firing. */
   phase: 'idle' | 'tension' | 'firing' | 'reset';
   t: number;
+  /** Beyond what the crew can mend at sea. */
+  wrecked?: boolean;
 }
 
 export interface TowBot {

@@ -15,6 +15,8 @@ import { teamPreview } from '../crew/api.ts';
 import { doorsOf, isRealDoor } from '../crew/route.ts';
 import { nearestFree, occupantOf } from '../deck/api.ts';
 import { loaded, loadoutOf, sound } from '../deck/work.ts';
+import { secondsToReach } from '../flight/reach.ts';
+import { shotsLeft } from '../flight/tasks.ts';
 import { maxSpeedFor } from '../power/api.ts';
 import { steadyWind } from '../ship/api.ts';
 import { landCheck, loadoutFor, minutesLeft, missionForTasking } from './reads.ts';
@@ -191,6 +193,18 @@ export const ACTION: Record<string, Act> = {
       const v = d.battery + (loadoutFor(d, m) ? -0.5 : 0) + (onCatapult(d) ? 0.4 : d.level === 0 ? 0.2 : 0); if (v > score) { score = v; best = d; }
     }
     return best ? step(`${best.tail} for ${k.title}`, me(best), [want(`trip:${best.id}`, 'launch', 'trip')], [{ type: 'sortie', drone: best.id, tasking: k.id }]) : why ?? reason('noDrone', `Nobody is free for ${k.title}`, [x.ref]);
+  },
+  meet(s, x) {
+    const c = x.contact!, after = s.drones.find((d) => d.mission && 'contact' in d.mission && d.mission.contact === c.id && d.place.kind !== 'gone' && !HOME.includes(d.phase)); if (after) return step(`${after.tail} is after ${c.label}`, me(after), []);
+    if ((c.playerId ?? c.guess) !== 'hostile') return reason('notHostile', `${c.label} does not look hostile`, [x.ref]);
+    let best: Drone | null = null, soon = Infinity;
+    for (const d of s.drones) {
+      if (d.type !== 'interceptor' || d.manual || d.job || shotsLeft(d) === 0 || (d.mission && 'contact' in d.mission)) continue;
+      if (airborne(d) ? (d.phase !== 'transit' && d.phase !== 'station') || d.link === 'lost' || minutesLeft(s, d) < RULES.lastMinutes * 0.5 : !at(d) || d.battery < RULES.fitToFly) continue;
+      const t = secondsToReach(s, d, c); if (t !== null && t < soon) { soon = t; best = d; }
+    }
+    if (!best) return reason('noDrone', `No interceptor is free for ${c.label}`, [x.ref]); const order: Order = { type: 'mission', drone: best.id, mission: { kind: 'intercept', contact: c.id } };
+    return airborne(best) ? step(`${best.tail} after ${c.label}`, me(best), [], [order]) : step(`${best.tail} up against ${c.label}`, me(best), [want(`trip:${best.id}`, 'launch', 'trip'), want(`launch:${best.id}`, 'go', 'launch')], [order, { type: 'launch', drone: best.id }]);
   },
   alert: (_s, x) => step(`Look at ${x.name}`, x.ref, [], [], { tell: 'alert' }),
   pause: (_s, x) => step(`Clock stopped. Look at ${x.name}`, x.ref, [], [], { tell: 'pause' }),

@@ -23,6 +23,7 @@ export const RULES_ONLY: RuleDef[] = [
   rule('Say yes to the fleet', chip('tasking'), chip('offered'), [], [chip('accept')]),
   rule('Somebody goes', chip('tasking'), chip('unmanned'), [], [chip('sortie')], 30),
   rule('With a mission, go', ANY, chip('ready'), [chip('mission')], [chip('launch')]),
+  starter('Meet hostile drones'),
   starter('After landing, plug in'),
 ];
 /** Nobody asks for anything: scouts and interceptors fly round after round, to work the deck. */

@@ -137,3 +137,12 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Strip angle is 9.1 degrees, was 10.2, so crosswind on landing is slightly lower for the same heading.
 - Wire positions, the lifter's pad and the wreck stop in `data/flight.ts`, the hull outlines, the wake and the bridge room now follow `data/layout.ts`. They were separate copies. A test ties them together.
 - The table is limited by width now (4.4 px per metre at 1440 x 900, was 5.76). The height this frees goes to the dock.
+
+## Saturation
+
+- **Being hit costs confidence.** Minus 5 for a drone, 7 for a missile, 2 for a seeker, 8 for a torpedo. Before this a captain who did nothing could win by surviving fifteen hits. The end screen counts them together ("The ship was hit 11 times").
+- **Catapult 1 is wrecked, not damaged.** Otherwise the repair team has it back in three minutes and the scenario loses its point. The flag is on the catapult, repairs skip it.
+- **Raids are one card for each direction**, not one for each drone. The card offers one fighter for the soonest drone nobody is after. Decoys are not marked: somebody has to go and look, or spend a dart.
+- **Meeting raids can be left to a standing rule** ("Meet hostile drones" in the starter book, off). It sends one interceptor to each hostile contact but does not think about who is charged next, so rules alone lose nine games in ten.
+- **The corvette counts as beaten when she turns away**, by damage or because she has fired everything. Sinking her is not asked for.
+- An airframe whose tow robot is lost halfway off a lift is loose on deck, not on the lift, and can be fetched from there.
