@@ -1,6 +1,6 @@
 import { AIRFRAMES, type Airframe } from '../data/airframes.ts';
 import { COMPS, DOORS, LIFTS, MOUNTS, SPOTS, type CompDef, type DoorDef, type MountDef, type SpotDef } from '../data/layout.ts';
-import type { Drone, DroneTypeId, LiftId, Pose, SimState, SpotId } from '../types.ts';
+import type { Drone, DroneTypeId, LiftId, Pose, SimState, SpotId, SystemId } from '../types.ts';
 
 export const DT = 0.1;
 
@@ -28,4 +28,11 @@ export function keepPrev(p: Pose): void { p.px = p.x; p.py = p.y; p.pz = p.z; p.
 export function compAt(level: 0 | 1 | 2, x: number, y: number): CompDef | null {
   for (const c of COMPS) if (c.level === level && x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1) return c;
   return null;
+}
+
+/** Mean health of the compartments that house a system, 0..1. */
+export function systemHealth(s: SimState, id: SystemId): number {
+  let sum = 0, n = 0;
+  for (const c of s.comps) if (COMP_BY[c.id]?.system === id) { sum += c.health; n++; }
+  return n ? sum / n : 1;
 }

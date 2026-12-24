@@ -4,6 +4,8 @@ import type { AirgroupEntry, ScenarioDef } from './data/scenario.ts';
 import { DEG, KN } from './core/math.ts';
 import { seedStreams } from './core/rng.ts';
 import { pose, spotDef } from './core/state.ts';
+import { allocate } from './systems/power/api.ts';
+import { steadyWind } from './systems/ship/api.ts';
 import type { BusId, Drone, LiftId, SimState } from './types.ts';
 
 export const STATE_VERSION = 1;
@@ -22,7 +24,7 @@ export function makeDrone(id: number, e: AirgroupEntry): Drone {
     fold, foldTarget: fold === 1 ? 1 : 0,
     loadout: load.id, stores: { ...load.stores }, armed: load.armed,
     job: null, charge: 0, chargeRate: 0,
-    phase: spot ? 'none' : air?.phase ?? 'station', phaseT: 0,
+    phase: spot ? 'none' : air?.phase ?? 'station', phaseT: 0, leg: 0, cleared: false, calls: 0,
     mission: e.mission ?? null, pendingMission: null, plan: [], recoverTo: null,
     manual: false, manualUntil: 0, lashed: false, cookoff: null, hotUntil: 0, landing: null,
     waypoint: null, bolters: 0, link: 'good', linkLostAt: null, linkVia: null,
@@ -44,10 +46,11 @@ export function createState(def: ScenarioDef, seed: number): SimState {
       windFrom: from, windSpeed: wind, windFromTarget: from, windSpeedTarget: wind, gust: 0,
       seaState: def.env.seaState, seaStateTarget: def.env.seaState, waveFrom: (def.env.waveFrom ?? def.env.windFrom) * DEG,
       rain: def.env.rain ?? 0, rainTarget: def.env.rain ?? 0, fog: def.env.fog ?? 0, fogTarget: def.env.fog ?? 0, hour: def.env.hour ?? 10,
+      rate: { windFrom: 0, windSpeed: 0, seaState: 0, rain: 0, fog: 0 },
     },
     ship: {
       x: 0, y: 0, px: 0, py: 0, heading: h, pheading: h, speed: u, yawRate: 0, rudder: 0, orderedHeading: h, orderedSpeed: u,
-      roll: 0, proll: 0, rollRate: 0, pitch: 0, ppitch: 0, pitchRate: 0, heave: 0, pheave: 0, list: 0, trim: 0,
+      roll: 0, proll: 0, rollRate: 0, pitch: 0, ppitch: 0, pitchRate: 0, heave: 0, pheave: 0, list: 0, trim: 0, swell: [0, 2.1, 4.4],
       wod: { speed: 0, from: 0, cat: { head: 0, cross: 0 }, strip: { head: 0, cross: 0 } }, deckMotion: 0, hull: 1,
     },
     power: {
@@ -76,5 +79,8 @@ export function createState(def: ScenarioDef, seed: number): SimState {
   }
   for (const e of def.airgroup) s.drones.push(makeDrone(s.nextId++, e));
   for (const r of def.rules ?? []) s.rules.push({ ...JSON.parse(JSON.stringify(r)), id: s.nextId++, fired: 0, lastFired: null, overridden: 0, latched: [] });
+  // Views may look before the first step, so power and wind must already be right.
+  s.power.got = allocate(s.power.available, s.power.want, s.power.priority);
+  s.ship.wod = steadyWind(s, h, u);
   return s;
 }

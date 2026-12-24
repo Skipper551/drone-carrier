@@ -63,6 +63,8 @@ export interface EnvState {
   fog: number; fogTarget: number;
   /** 0..24 local clock, drives light. */
   hour: number;
+  /** How fast each value moves to its target, per second. Set by setWeather. */
+  rate: { windFrom: number; windSpeed: number; seaState: number; rain: number; fog: number };
 }
 
 export interface ShipState {
@@ -76,6 +78,8 @@ export interface ShipState {
   heave: number; pheave: number;
   /** Static list and trim from flooding. */
   list: number; trim: number;
+  /** Phases of the three swells the ship is riding, radians, as she meets them. */
+  swell: number[];
   /**
    * Wind over the deck, m/s. `head` > 0 blows from ahead, `cross` > 0 blows from starboard.
    * `from` is the angle it comes from relative to the bow, clockwise.
@@ -242,6 +246,12 @@ export interface Drone {
   /** Charging request: 0 off, 1 slow, 2 fast. `chargeRate` is what it really gets, battery per second. */
   charge: 0 | 1 | 2; chargeRate: number;
   phase: FlightPhase; phaseT: number;
+  /** Stage within the phase, see systems/flight/index.ts. `phaseT` counts seconds in the stage. */
+  leg: number;
+  /** Cleared to land: leaves the stack by itself as soon as there is room behind the one ahead. */
+  cleared: boolean;
+  /** Low battery calls made on this flight: 0 none, 1 low, 2 heading home, 3 last call. */
+  calls: number;
   mission: Mission | null;
   /** Orders given while out of link, delivered when contact returns. */
   pendingMission: Mission | 'recall' | null;

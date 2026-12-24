@@ -2,7 +2,7 @@ import { convexOverlap, placePoly, polyRadius, segPoly, type Poly } from '../../
 import { cos, shipToWorld, sin, wrapTau, worldToShip } from '../../core/math.ts';
 import { reason } from '../../core/log.ts';
 import { frameOf, onBoard, spotDef } from '../../core/state.ts';
-import { CATS, STRIP } from '../../data/layout.ts';
+import { CATS, DECK, STRIP } from '../../data/layout.ts';
 import type { Drone, DronePlace, LiftId, Move, Reason, Ref, SimState, SpotId, Vec2 } from '../../types.ts';
 import type { MovePreview } from '../../queries.ts';
 
@@ -43,16 +43,16 @@ export function claimStrip(s: SimState, by: 'land' | 'tow', id: number): boolean
 }
 export function releaseStrip(s: SimState, id: number): void { if (s.deck.strip.claim?.id === id) { s.deck.strip.claim = null; s.deck.rev++; } }
 
-/** Change frames without a jump: the previous pose is converted too. */
+/** Change frames without a jump: the previous pose is converted too. World heights are above the sea, ship heights above the deck. */
 export function toWorldFrame(s: SimState, d: Drone): void {
   if (d.frame === 'world') return; const p = d.pose, S = s.ship;
   const a = shipToWorld(p.x, p.y, S.x, S.y, S.heading), b = shipToWorld(p.px, p.py, S.px, S.py, S.pheading);
-  d.pose = { x: a.x, y: a.y, z: p.z, h: wrapTau(p.h + S.heading), px: b.x, py: b.y, pz: p.pz, ph: wrapTau(p.ph + S.pheading) }; d.frame = 'world';
+  d.pose = { x: a.x, y: a.y, z: p.z + DECK.height, h: wrapTau(p.h + S.heading), px: b.x, py: b.y, pz: p.pz + DECK.height, ph: wrapTau(p.ph + S.pheading) }; d.frame = 'world';
 }
 export function toShipFrame(s: SimState, d: Drone): void {
   if (d.frame === 'ship') return; const p = d.pose, S = s.ship;
   const a = worldToShip(p.x, p.y, S.x, S.y, S.heading), b = worldToShip(p.px, p.py, S.px, S.py, S.pheading);
-  d.pose = { x: a.x, y: a.y, z: p.z, h: wrapTau(p.h - S.heading), px: b.x, py: b.y, pz: p.pz, ph: wrapTau(p.ph - S.pheading) }; d.frame = 'ship';
+  d.pose = { x: a.x, y: a.y, z: p.z - DECK.height, h: wrapTau(p.h - S.heading), px: b.x, py: b.y, pz: p.pz - DECK.height, ph: wrapTau(p.ph - S.pheading) }; d.frame = 'ship';
 }
 export function stripPoint(along: number, off = 0): Vec2 {
   const dx = STRIP.to.x - STRIP.from.x, dy = STRIP.to.y - STRIP.from.y, l = Math.sqrt(dx * dx + dy * dy), ux = dx / l, uy = dy / l;
