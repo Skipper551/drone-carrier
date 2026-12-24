@@ -61,14 +61,16 @@ export interface WhatIf {
   teams?: Record<string, number>;
 }
 
+const was = new Uint8Array(ROOMS), h = new Uint8Array(ROOMS), w = new Uint8Array(ROOMS);
+/** Runs the same room model ahead, two seconds at a time. Costs a few milliseconds in a bad fire: ask once a second, not every frame. */
 export function forecast(s: SimState, seconds = 480, what: WhatIf = {}): Forecast {
   const r: Room[] = s.comps.map((c) => ({ fire: c.fire, smoke: c.smoke, water: c.water, heat: c.heat, breach: c.breach, health: c.health, worst: c.worst, air: c.air, flooding: c.flooding })), k = conditions(s);
   if (what.doors) s.doors.forEach((d, i) => { const w = what.doors![d.id]; if (w) k.doors[i] = w === 'open' ? 0 : w === 'shut' ? 1 : 2; });
   if (what.teams) for (const id of Object.keys(what.teams)) { const i = roomIndex[id]!, n = Math.min(what.teams[id]!, SIZE[i]! > 2 ? FIRE.roomBig : FIRE.room); k.hose[i] = n * WORKING.hose; k.cool[i] = n * HEAT.hose; }
-  const f: Forecast = { spreads: [], out: [], lost: [], full: [], magFwd: null, magAft: null, capsize: null, sink: null, list: 0 }, from: number[] = zero(), dt = 1, m = { magFwd: s.magazines[0]!.danger, magAft: s.magazines[1]!.danger };
+  const f: Forecast = { spreads: [], out: [], lost: [], full: [], magFwd: null, magAft: null, capsize: null, sink: null, list: 0 }, from: number[] = zero(), dt = 2, m = { magFwd: s.magazines[0]!.danger, magAft: s.magazines[1]!.danger };
   const quiet = !r.some((x) => x.fire || x.water || x.breach || x.heat > 0.2); if (quiet) return f;
   for (let t = dt; t <= seconds; t += dt) {
-    const was = r.map((x) => x.fire > 0), h = r.map((x) => x.health > 0), w = r.map((x) => x.water > 0.9); advanceRooms(r, k, dt, from);
+    for (let i = 0; i < ROOMS; i++) { const x = r[i]!; was[i] = x.fire > 0 ? 1 : 0; h[i] = x.health > 0 ? 1 : 0; w[i] = x.water > 0.9 ? 1 : 0; } advanceRooms(r, k, dt, from);
     let busy = false;
     r.forEach((x, i) => {
       const id = COMPS[i]!.id; if (x.fire > 0 || x.breach > 0 || x.heat > 0.3 || x.water > 0) busy = true;
