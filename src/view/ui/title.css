@@ -4,7 +4,7 @@
 .dc-title h1 { margin: 0; font: 400 clamp(34px, 6vw, 76px)/1 "Saira Stencil One", "B612", system-ui; letter-spacing: .01em; color: #eef3f0; }
 .dc-title header p { margin: 12px 0 0; font-size: 16px; }
 .dc-title .goOn button { margin-top: 18px; padding: 10px 18px; color: #0b1215; font: 700 16px "B612", system-ui; background: #eef3f0; border: 0; border-radius: 2px; cursor: pointer; } .dc-title .goOn button:hover { background: #fff; }
-.dc-title .watches { margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dc-title .watches { margin-top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .dc-title .watches button { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 12px; text-align: left; color: inherit; font: inherit; background: rgba(14, 22, 26, .86); border: 1px solid #44545a; border-radius: 2px; cursor: pointer; }
 .dc-title .watches button:hover { border-color: #d5deda; background: rgba(24, 35, 40, .92); }
 .dc-title .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -17,5 +17,6 @@
 @media (max-width: 1000px), (max-height: 520px) {
   .dc-title { padding-top: 14px; padding-bottom: 10px; gap: 8px; } .dc-title header p { margin-top: 4px; font-size: 13px; } .dc-title .watches button { padding: 9px 11px 8px; gap: 3px; } .dc-title .blurb { font-size: 12px; line-height: 1.35; } .dc-title .top b { font-size: 15px; }
 }
+@media (max-width: 1000px) and (max-height: 520px) { .dc-title .watches button { padding: 8px 9px 7px; } .dc-title .top { flex-direction: column; gap: 0; } }
 @media (max-width: 720px) { .dc-title .watches { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .dc-title .watches { grid-template-columns: 1fr; } }

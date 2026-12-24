@@ -25,6 +25,7 @@
 - The watch saves itself in the browser and can be continued from the start screen (same build only).
 - Start screen with the four watches, best scores kept in the browser, a live ship behind it. "Choose another watch" in the menu and "Other watches" on the end screen lead back.
 - All eight drone types have work: the submarine hunter lays listening buoys, the swarm spends its units on raiders, the jammer hides the ship (all three in Endless).
+- Night watch: deck lights dark, for landing or full, a watcher who looks for them, rule words for lamps and night.
 - Endless: fifteen kinds of calls, faults and weather, drawn from the seed, never the same family twice in a row. Pressure goes up a step every three and a half minutes, night falls, and every eight minutes there is a quiet stretch with one wish (airframe, repair party, relief crew). Score and best watch on the end screen. The careful bot lasts about 25 minutes, doing nothing 14 to 21.
 - Bots over 24 games each: Saturation careful about 45 percent, reckless 33, standing rules alone about 8, doing nothing 0. Numbers for the others: `npx tsx scripts/bots.ts 200`.
 - More than 540 tests, and every landing opens all scenarios in a browser.

@@ -177,3 +177,11 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - **The watch saves itself** in the browser every 15 seconds, when the page is left and on the way to the start screen, which then offers to go on. One slot, no list of saves: a watch is short.
 - **A save only fits the build that wrote it.** The state changes shape between versions, and a half-fitting save would break in the middle of a watch. After an update the start screen simply does not offer it.
 - **It comes back paused**, so you can look around first.
+
+## Night operations
+
+- **Three settings: dark, landing lights, floodlights.** Dark halves the range at which others see the ship, but a landing goes wrong four times in ten and towing runs at 60 percent. Floodlights are the reverse. By day none of it counts.
+- **Night watch is a fifth scenario** of its own, not a switch on the others. Twelve people in rafts, a watcher overhead who starts looking in the wrong place, and attackers that follow only while a reconnaissance drone sees the ship. A careful player who lights up for landings ends near 90 confidence, one who leaves the floodlights on near 45.
+- **The lamps can be a standing rule** ("somebody waits or comes in to land: landing lights"). The game suggests it after the first landing by hand.
+- **Radar and lamps are switches at the top of the table.** Radar silence existed as an order but nothing on the screen gave it.
+- **Reconnaissance drones no longer look for the ship once they have turned for home.**

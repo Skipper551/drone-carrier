@@ -19,7 +19,7 @@ export const BACKDROP: ScenarioDef = {
   ],
   rules: DECK_DRILL, beats: [], win: { when: [], title: '' }, lose: [],
 };
-const ORDER = ['firstWatch', 'badWeather', 'saturation', 'endless'], NOTE: Record<string, string> = { firstWatch: 'Start here' };
+const ORDER = ['firstWatch', 'badWeather', 'saturation', 'nightWatch', 'endless'], NOTE: Record<string, string> = { firstWatch: 'Start here' };
 
 /** The first thing anybody sees: which watch to take. */
 export class Title {
