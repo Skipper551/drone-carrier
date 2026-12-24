@@ -96,12 +96,14 @@ export const RAID = {
   flee: { range: 3000, seconds: 25 },
   recon: { orbit: 7500 },
   /** Arrive this close to where the ship should be before starting to search in a widening circle. */
+  /** Closer than this they see the ship with their own cameras, whatever a jammer does. */
+  burnThrough: 1000,
   loiter: { dive: 1600, arrive: 700, searchMin: 900, searchGrow: 11, searchMax: 5200, hit: 14, diveSpeed: 82, baitPower: 0.12 },
   bomber: { release: 9000, blind: 4500, fresh: 45, gap: 4 },
   raider: { open: 1300, close: 500, gap: 2.6, breakAt: 0.4 },
   corvette: { near: 13500, far: 17000, gap: 42, fresh: 60, salvoAfter: 90, salvoRange: 9500, breakAt: 0.4 },
   jam: { orbit: 12000 },
-  sub: { attack: 2600, gap: 9, volley: 2, evade: 260, deep: -110, scope: -16, hearBase: 3000, hearPerSpeed: 350 },
+  sub: { attack: 2600, gap: 9, volley: 2, evade: 260, deep: -110, scope: -16, hearBase: 3000, hearPerSpeed: 350, fears: 2600, hunts: 2, breakAt: 0.5 },
 };
 
 /** What a hit on the wrong ship costs. */

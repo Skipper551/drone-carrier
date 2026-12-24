@@ -1,3 +1,4 @@
+import { SWARM } from '../../sim/data/missions.ts';
 import type { CrewTask, Drone, FireMode, Order, Ref, SimState, SpotId } from '../../sim/index.ts';
 import { loaded } from '../../sim/systems/deck/work.ts';
 import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/index.ts';
@@ -70,6 +71,11 @@ function teamActions(s: SimState, id: number): Action[] {
   const c = s.comps.find((x) => x.id === t.comp); if (c && (c.fire > 0 || c.smoke > 0.2 || c.water > 0.2 || c.air < 0.6)) add('abandon', 'Get out of there', { kind: 'abandon' }, true); return out;
 }
 
+/** The rest of a swarm can be left in the sea to save the time in the net. */
+function leaveUnits(d: Drone): Action[] {
+  if (d.type !== 'swarm' || d.units < 2) return []; const leave = (n: number, label: string): Action => ({ id: `abandon${n}`, label, danger: true, hold: true, orders: [{ type: 'abandon', drone: d.id, units: n }], note: `${(d.units - n) * SWARM.perUnit} s in the net instead of ${d.units * SWARM.perUnit}. Costs confidence` });
+  const half = Math.floor(d.units / 2); return [...(d.units > 5 ? [leave(half, `Leave ${half} units behind`)] : []), leave(d.units - 1, 'Bring only the leader home')];
+}
 function droneActions(s: SimState, d: Drone): Action[] {
   const a = frameOf(d), out: Action[] = [], id = d.id, at = d.place.kind === 'spot' ? d.place.spot : null, sp = at ? spotDef(at) : null, move = s.deck.moves.find((m) => m.drone === id);
   if (d.place.kind === 'gone') return out;
@@ -81,8 +87,7 @@ function droneActions(s: SimState, d: Drone): Action[] {
       out.push({ id: 'land', label: d.cleared ? 'Cleared to land' : 'Clear to land', key: 'C', main: homing && !d.cleared, on: d.cleared, orders: d.cleared ? [] : [{ type: 'land', drone: id }] });
     }
     if (d.mission && !homing) out.push({ id: 'hold', label: 'Drop the mission and hold', orders: [{ type: 'mission', drone: id, mission: null }] });
-    if (d.type === 'swarm') out.push({ id: 'abandon', label: `Abandon ${d.units} units`, danger: true, orders: [{ type: 'abandon', drone: id }] });
-    return out;
+    out.push(...leaveUnits(d)); return out;
   }
   const cat = at === 'C1' || at === 'C2' || at === 'PAD' ? at : null;
   if (cat) {

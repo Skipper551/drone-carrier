@@ -14,6 +14,7 @@ import { angleOn, fly, flyTo, orbit, turnRadius } from './guidance.ts';
 import { crashOnDeck } from './losses.ts';
 import { sendHome } from './missions.ts';
 import { figure, foulReason, landCheck } from './odds.ts';
+import { landedHot, netSeconds } from './special.ts';
 import { call, refOf, remember } from './radio.ts';
 
 /**
@@ -217,12 +218,14 @@ export function stepRollout(s: SimState, d: Drone): void {
   const w = L?.wire ?? 3, side = Math.abs(off) > 1.2 ? `, ${off < 0 ? 'left' : 'right'} of centre` : '', why = L?.factors[0];
   emit(s, 'stopped', refOf(d), { x: d.pose.x, y: d.pose.y }); remember(s, d, `${['One', 'Two', 'Three', 'Four'][w - 1]} wire, ${Math.abs(off).toFixed(1)} m ${off < 0 ? 'left' : 'right'}${hard ? ', hard' : ''}`);
   call(s, d, hard ? 'warn' : 'good', hard ? `${d.tail} aboard, hard. Hull ${Math.round(d.hull * 100)} percent.${why ? ` ${why.text}.` : ''}` : `${d.tail} aboard, ${['one', 'two', 'three', 'four'][w - 1]} wire${side}.`, 'Deck');
+  if (d.units > 1) call(s, d, 'info', `${d.units} units of ${d.tail} are in the net. ${netSeconds(d)} seconds to pick them out.`, 'Deck');
 }
 /** The wire pulls it back a little, then the deck crew has it. */
 function settle(s: SimState, d: Drone): void {
   const R = AIR.rollout, off = d.landing?.offset ?? 0; d.phaseT += DT; const k = clamp(d.phaseT / R.recoilTime, 0, 1);
   if (d.place.kind === 'strip') putAlong(d, STRIP.stop + R.recoil * (1 - k * k * (3 - 2 * k)), pulled(off, STRIP.stop, STRIP.stop));
-  if (d.phaseT < R.recoilTime + DT * 1.5) return;
+  if (d.phaseT < R.recoilTime + DT * 1.5 + netSeconds(d)) return;
+  landedHot(s, d);
   d.phase = 'none'; d.leg = 0; d.phaseT = 0; d.mission = null; d.cleared = false; d.approach = null; d.wear = Math.min(1, d.wear + 0.01);
   if (d.place.kind === 'strip') clearFromStrip(s, d);
 }

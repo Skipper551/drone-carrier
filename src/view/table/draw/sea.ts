@@ -1,3 +1,4 @@
+import { SENSORS } from '../../../sim/data/sensors.ts';
 import type { Contact, Drone } from '../../../sim/index.ts';
 import { airborne, findDrone } from '../../../sim/index.ts';
 import { shipToWorld } from '../../../sim/core/math.ts';
@@ -25,16 +26,27 @@ function makeChart(c: Ctx, rect: Rect, half: number, cx: number, cy: number): Ch
 
 /** Both charts: the small one in the dock, and the large one on the sea layer. */
 export function sea(c: Ctx): void {
-  const { act, L } = c, z = act.sea, far = known(c); fitted += (Math.min(12000, far) - fitted) * (1 - Math.exp(-c.dt * 2)); if (!z.mine && act.drag?.kind !== 'drone') z.halfTo = clamp(far * 1.12, 3000, 20000); z.half += (z.halfTo - z.half) * (1 - Math.exp(-c.dt * 12));
+  const { act, L } = c, z = act.sea, all = interest(c); fitted += (Math.min(15000, known(c, all)) - fitted) * (1 - Math.exp(-c.dt * 2));
+  if (!z.mine && act.drag?.kind !== 'drone') { const f = frame(c, all, L.main, insetRect(L)), k = 1 - Math.exp(-c.dt * 4); z.halfTo = f.half; z.cx += (f.cx - z.cx) * k; z.cy += (f.cy - z.cy) * k; } z.half += (z.halfTo - z.half) * (1 - Math.exp(-c.dt * 12));
   if (L.sea.w > 0) { const r = { x: L.sea.x + 1, y: L.sea.y + 1, w: L.sea.w - 2, h: L.sea.h - 2 }; act.inset = makeChart(c, r, fitted, 0, 0); paint(c, act.inset, true); } else act.inset = null;
   if (c.game.ui.layer === 'sea') { const m = L.main; act.chart = makeChart(c, m, z.half, z.cx, z.cy); paint(c, act.chart, false); const i = insetRect(L), b = c.b; b.rect(i.x, i.y, i.w, i.h, C.ground); b.frame(i.x, i.y, i.w, i.h, 1, C.deckLine); } else act.chart = null;
 }
 let fitted = 3000;
+type Point = { x: number; y: number; r: number };
+/** Everything worth keeping on a chart, in the world. */
+function interest(c: Ctx): Point[] {
+  const out: Point[] = [], see = (x: number, y: number, r = 0): void => { out.push({ x, y, r }); };
+  for (const d of c.s.drones) if (airborne(d)) { see(d.pose.x, d.pose.y); if (d.mission && 'x' in d.mission) see(d.mission.x, d.mission.y); } for (const k of c.s.contacts) see(k.x, k.y);
+  for (const t of c.s.taskings) if (t.area && (t.status === 'active' || t.status === 'offered')) see(t.area.x, t.area.y, t.area.r); return out;
+}
 /** How far out anything we know of is. The small chart zooms by itself so that all of it stays on. */
-function known(c: Ctx): number {
-  let far = 2200; const S = c.s.ship, see = (x: number, y: number): void => { far = Math.max(far, Math.hypot(x - S.x, y - S.y) * 1.15); };
-  for (const d of c.s.drones) if (airborne(d)) { see(d.pose.x, d.pose.y); if (d.mission && 'x' in d.mission) see(d.mission.x, d.mission.y); } for (const k of c.s.contacts) see(k.x, k.y); for (const t of c.s.taskings) if (t.area && t.status === 'active') see(t.area.x, t.area.y);
-  return far;
+function known(c: Ctx, all: Point[]): number { let far = 2200; const S = c.s.ship; for (const p of all) far = Math.max(far, Math.hypot(p.x - S.x, p.y - S.y) * (p.r ? 1 : 1.15) + p.r * 1.06); return far; }
+/** The large chart shows the same things beside or below the deck plan that lies on it, whichever leaves them larger. */
+function frame(c: Ctx, all: Point[], m: Rect, i: Rect): { half: number; cx: number; cy: number } {
+  let x0 = -2500, x1 = 2500, y0 = -2500, y1 = 2500; for (const p of all) { const q = fromShip(c, p.x, p.y), r = p.r + 900; x0 = Math.min(x0, q.x - r); x1 = Math.max(x1, q.x + r); y0 = Math.min(y0, q.y - r); y1 = Math.max(y1, q.y + r); }
+  const right = i.x + i.w + 8, under = i.y + i.h + 8, free: Rect[] = [{ x: right, y: m.y, w: m.x + m.w - right, h: m.h }, { x: m.x, y: under, w: m.w, h: m.y + m.h - under }];
+  const best = free.map((f) => ({ f, k: Math.min(f.w / (x1 - x0), f.h / (y1 - y0)) })).sort((a, b) => b.k - a.k)[0]!, side = Math.min(m.w, m.h) / 2, k = clamp(best.k, side / 20000, side / 3000);
+  return { half: side / k, cx: (x0 + x1) / 2 - (best.f.x + best.f.w / 2 - m.x - m.w / 2) / k, cy: (y0 + y1) / 2 - (best.f.y + best.f.h / 2 - m.y - m.h / 2) / k };
 }
 
 function paint(c: Ctx, ch: Chart, small: boolean): void {
@@ -50,6 +62,8 @@ function paint(c: Ctx, ch: Chart, small: boolean): void {
   }
   // Where the helm order takes her, a tick every 30 seconds.
   const track = c.act.track ?? null; if (track && track.length > 1) { const pts = track.map((q) => ch.toSheet(q.x, q.y)); if (Math.hypot(pts[pts.length - 1]!.x - me.x, pts[pts.length - 1]!.y - me.y) > 4) { b.dashed(pts, 1.5, C.ink, c.act.helm ? 1 : 0.6, 5, 4); track.forEach((q, i) => { if (q.t > 0 && Math.abs(q.t % 30) < 0.01) b.disc(pts[i]!.x, pts[i]!.y, small ? 2 : 3, C.ink); }); } }
+  // Listening buoys: a dot, and how far each one hears something that keeps quiet.
+  for (const y of s.buoys) { const p = ch.toSheet(y.x, y.y), left = y.until - s.time, a = left < 60 ? 0.45 : 0.9; b.dashedRing(p.x, p.y, SENSORS.buoy * 0.9 * ch.scale, 1, C.dim, a * 0.7, 2, 5); b.ring(p.x, p.y, small ? 2 : 3, 1.5, C.ink, a); if (!small) b.text(`buoy ${mmss(left)}`, p.x + 7, p.y, C.dim, { size: 10 }); }
   // Relay links, then missions, then the machines.
   for (const d of s.drones) if (airborne(d) && d.linkVia !== null) { const via = findDrone(s, d.linkVia); if (via) { const p = ch.toSheet(d.pose.x, d.pose.y), q = ch.toSheet(via.pose.x, via.pose.y); b.dashed([q, p], 1, C.dim, 0.8, 2, 4); } }
   for (const d of s.drones) if (airborne(d) && d.link !== 'lost') mission(c, ch, d, small);

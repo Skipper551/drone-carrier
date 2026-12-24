@@ -18,7 +18,7 @@ const STEP = MOVES.think * DT;
 function lookForShip(s: SimState, a: Actor, def: ActorDef): void {
   if (def.sees <= 0) return;
   const S = s.ship, d = hypot(S.x - a.pose.x, S.y - a.pose.y), jammed = ownJamAt(s, a.pose.x, a.pose.y);
-  if (jammed > 0.6) return;
+  if (jammed > 0.6 && d > RAID.burnThrough) return;
   // Submarines listen: a slow ship is a quiet one. Everyone else looks, and rain and fog help us hide.
   const range = def.domain === 'sub' ? RAID.sub.hearBase + RAID.sub.hearPerSpeed * Math.max(0, S.speed)
     : def.sees * signatureNow(s) * (1 - RAID.rain * s.env.rain) * (1 - RAID.fog * s.env.fog) * (1 - jammed);
@@ -148,6 +148,12 @@ const jamDrone: Brain = (s, a, def, aim) => {
 
 const submarine: Brain = (s, a, def, aim) => {
   const U = RAID.sub, k = a.orders.kind;
+  if (a.hull < U.breakAt && k !== 'leave') { leave(s, a, 'has had enough and is running'); return; }
+  // It hears a torpedo looking for it. The second time it has had enough.
+  if (k !== 'evade' && k !== 'leave' && s.projectiles.some((q) => q.side === 'own' && q.kind === 'torpedo' && hypot(q.pose.x - a.pose.x, q.pose.y - a.pose.y) < U.fears)) {
+    a.stores.hunted = (a.stores.hunted ?? 0) + 1; if (a.stores.hunted >= U.hunts) { leave(s, a, 'is running deep and away'); return; }
+    a.orders.kind = 'evade'; a.stores.until = s.time + U.evade; return;
+  }
   if (k === 'evade') {
     a.stores.zt = U.deep; steerAway(a, s.enemy.x, s.enemy.y, def.top);
     if (s.time > a.stores.until!) { if (a.stores.torpedo! > 0) a.orders.kind = 'creep'; else leave(s, a, ''); }

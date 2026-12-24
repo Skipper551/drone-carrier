@@ -56,6 +56,7 @@ function countLosses(s: SimState): void {
     v[`lost:${d.id}`] = true; s.stats['dronesLost'] = (s.stats['dronesLost'] ?? 0) + 1;
     confidence(s, d.type === 'swarm' ? C.unitAbandoned * d.units : C.droneLost, `${d.tail} lost`);
   }
+  const left = s.stats['unitsAbandoned'] ?? 0, was = Number(v['unitsSeen'] ?? 0); if (left > was) { v['unitsSeen'] = left; confidence(s, C.unitAbandoned * (left - was), `${left - was} swarm units left behind`); }
   for (const kind in C.struck) {
     const n = s.stats[`struck:${kind}`] ?? 0, told = Number(v[`struck:${kind}`] ?? 0); if (n <= told) continue; v[`struck:${kind}`] = n;
     confidence(s, C.struck[kind]! * (n - told), n - told === 1 ? 'the ship was hit' : `the ship was hit ${n - told} times`);

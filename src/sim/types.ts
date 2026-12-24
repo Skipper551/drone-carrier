@@ -556,7 +556,7 @@ export interface Report {
 /** Things that just happened, for sound, shake and flashes. Ring of the last 256. */
 export type EventKind =
   | 'order' | 'refused' | 'couple' | 'uncouple' | 'liftStart' | 'liftStop' | 'fold'
-  | 'catTension' | 'catFire' | 'catEnd' | 'airborne' | 'ball' | 'touch' | 'wire' | 'stopped' | 'bolter' | 'waveOff' | 'hardLanding' | 'crash' | 'ditch'
+  | 'catTension' | 'catFire' | 'catEnd' | 'airborne' | 'ball' | 'touch' | 'wire' | 'stopped' | 'bolter' | 'waveOff' | 'hardLanding' | 'crash' | 'ditch' | 'buoy'
   | 'chargeStart' | 'chargeDone' | 'jobDone' | 'power' | 'scram'
   | 'gun' | 'laser' | 'launchSam' | 'salvo' | 'seeker' | 'rail' | 'decoy' | 'hit' | 'kill' | 'intercept' | 'shipHit' | 'explosion'
   | 'fire' | 'fireOut' | 'flood' | 'door' | 'hurt' | 'death'

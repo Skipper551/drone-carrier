@@ -64,7 +64,7 @@ export const AIRFRAMES: Record<DroneTypeId, Airframe> = {
     parked: box(9.2, 8), spread: box(9.2, 8),
     folds: false, foldSeconds: 0, big: false, vertical: false,
     loadouts: [{ id: 'pods', name: 'Jamming pods', stores: {}, armed: false, seconds: 60 }],
-    awkward: 'Drinks power, stays hot after landing, and weakens your own links nearby.',
+    awkward: 'Drinks power, cannot be charged until its pods have cooled, and weakens your own links nearby.',
   },
   subhunter: {
     id: 'subhunter', name: 'Submarine hunter', job: 'Listening buoys, light torpedoes', letter: 'H', span: 9.6,
@@ -77,7 +77,7 @@ export const AIRFRAMES: Record<DroneTypeId, Airframe> = {
     id: 'swarm', name: 'Swarm rack', job: '12 small expendable drones', letter: 'W', span: 8,
     parked: box(6.5, 8), spread: box(6.5, 8),
     folds: false, foldSeconds: 0, big: false, vertical: false,
-    loadouts: [{ id: 'charges', name: '12 with charges', stores: { charge: 12 }, armed: true, seconds: 90 }, { id: 'eyes', name: '12 with cameras', stores: {}, armed: false, seconds: 60 }],
-    awkward: 'Quick to launch, tedious to recover one by one, or abandon them.',
+    loadouts: [{ id: 'charges', name: '11 with charges and a leader', stores: { charge: 11 }, armed: true, seconds: 90 }, { id: 'eyes', name: '11 with cameras and a leader', stores: {}, armed: false, seconds: 60 }],
+    awkward: 'Quick to launch, but the strip stays blocked while they are picked out of the net one by one. Or leave some behind.',
   },
 };

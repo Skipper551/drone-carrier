@@ -38,6 +38,7 @@ export const HAPPENINGS: Happening[] = [
   { id: 'fault', family: 'fault', from: 1.2, weight: 2.4 },
   { id: 'raid', family: 'air', from: 2.6, weight: 4 },
   { id: 'sinking', family: 'people', from: 3, weight: 2.4, needs: ['lifter'] },
+  { id: 'submarine', family: 'sea', from: 2, weight: 2.2, needs: ['subhunter'] },
   { id: 'front', family: 'weather', from: 3.2, weight: 1.6 },
   { id: 'fog', family: 'weather', from: 4, weight: 1 },
   { id: 'corvette', family: 'sea', from: 4.6, weight: 1.8, needs: ['strike'] },
@@ -58,6 +59,7 @@ export const ENDLESS_WATCH: ScenarioDef = {
     { type: 'interceptor', num: 4, spot: 'S1', battery: 1 }, { type: 'interceptor', num: 7, spot: 'H5', battery: 0.9 }, { type: 'interceptor', num: 9, spot: 'H6', battery: 0.7 },
     { type: 'lifter', num: 1, spot: 'HV1', battery: 0.95 }, { type: 'lifter', num: 2, spot: 'HV2', battery: 0.6 },
     { type: 'relay', num: 2, spot: 'A4', battery: 0.9 }, { type: 'strike', num: 1, spot: 'H1', battery: 0.9, loadout: 'antiship' },
+    { type: 'subhunter', num: 1, spot: 'A3', battery: 0.9 }, { type: 'jammer', num: 1, spot: 'H3', battery: 0.9 }, { type: 'swarm', num: 1, spot: 'S3', battery: 0.95 },
   ],
   beats: [
     { id: 'open', when: [{ is: 'time', t: 0 }], do: [

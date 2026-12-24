@@ -16,6 +16,7 @@ import { foulReason, landCheck, padTrouble } from './odds.ts';
 import { call, percent, refOf, takenBy } from './radio.ts';
 import { waveOff } from './recovery.ts';
 import { loadoutFor, sortie } from './sortie.ts';
+import { abandon } from './special.ts';
 import { goRoundPad } from './vertical.ts';
 
 const PLAY = 25000;
@@ -129,6 +130,7 @@ export const flightOrders: Handlers = {
     takenBy(d, src); d.cleared = true; if (d.phase === 'transit' || d.phase === 'station') sendHome(s, d, src, null);
     call(s, d, 'info', `${d.tail} cleared to land.`, 'Deck'); return OK;
   },
+  abandon,
   waveOff(s, o, src) {
     const d = findDrone(s, o.drone); if (!d) return none(); if (!airborne(d) && d.phase !== 'rollout') return notFlying(d);
     if (AIRFRAMES[d.type].vertical && (d.phase === 'final' || (d.phase === 'hover' && d.leg === 1))) { if (d.phase === 'hover' && AIR.pad.hover - d.phaseT < 3) return no(reason('tooLate', `Too late, ${d.tail} is nearly down`, [refOf(d)])); takenBy(d, src); goRoundPad(s, d, 'Going round'); return OK; }

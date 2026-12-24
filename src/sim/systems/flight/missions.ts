@@ -8,6 +8,7 @@ import { contactById } from '../sensors/api.ts';
 import { shipPoint, shipVelocity } from './geometry.ts';
 import { flyTo, orbit, turnRadius } from './guidance.ts';
 import { call } from './radio.ts';
+import { emptyHanded, layBuoys } from './special.ts';
 import { fight, hoverWork, settleTask, targetId } from './tasks.ts';
 
 /** What a mission asks for right now: a place, how to hold there, and how fast it moves. */
@@ -53,6 +54,7 @@ export function stepTransit(s: SimState, d: Drone): void {
 }
 
 export function stepStation(s: SimState, d: Drone): void {
+  layBuoys(s, d); if (emptyHanded(s, d) && d.link !== 'lost') { sendHome(s, d, null, `${d.tail} has nothing left to shoot, coming home.`); return; }
   if (settleTask(s, d) || fight(s, d)) return;
   const f = FLIGHT[d.type], g = goalOf(s, d), slow = d.mission?.kind === 'intercept' || d.mission?.kind === 'attack' ? g.speed : Math.min(g.speed, 95);
   if (g.how === 'search' && d.mission && 'r' in d.mission) {

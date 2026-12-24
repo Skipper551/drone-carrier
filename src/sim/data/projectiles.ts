@@ -31,6 +31,8 @@ export const ROUNDS: Record<string, Round> = {
   asm: { id: 'asm', kind: 'missile', name: 'anti-ship missile', start: 130, speed: 270, accel: 60, turn: 20 * DEG, arm: 0.6, cone: 40 * DEG, sees: 7000, life: 60, fuse: 16, hit: 0.85, damage: 9, energy: 1.6, strike: 'missile', skim: 14, weave: 0, agile: 1 },
   /** Light torpedo from the submarine hunter. */
   torpedo: { id: 'torpedo', kind: 'torpedo', name: 'light torpedo', start: 20, speed: 24, accel: 4, turn: 12 * DEG, arm: 1, cone: 70 * DEG, sees: 2200, life: 160, fuse: 9, hit: 0.75, damage: 6, energy: 0.8, strike: 'torpedo', skim: null, weave: 0, agile: 1 },
+  /** One small drone out of a swarm. */
+  unit: { id: 'unit', kind: 'seeker', name: 'swarm unit', start: 64, speed: 105, accel: 25, turn: 60 * DEG, arm: 0.3, cone: 100 * DEG, sees: 3000, life: 45, fuse: 8, hit: 0.6, damage: 1, energy: 0.3, strike: 'seeker', skim: null, weave: 22 * DEG, agile: 0.8 },
   /** Hostile: what they fire at us. */
   cruise: { id: 'cruise', kind: 'missile', name: 'missile', start: 120, speed: 240, accel: 40, turn: 16 * DEG, arm: 1, cone: 45 * DEG, sees: 8000, life: 120, fuse: 14, hit: 0.9, damage: 8, energy: 1.6, strike: 'missile', skim: 18, weave: 0, agile: 1 },
   seeker: { id: 'seeker', kind: 'seeker', name: 'swarm seeker', start: 90, speed: 190, accel: 70, turn: 40 * DEG, arm: 0.5, cone: 70 * DEG, sees: 4000, life: 75, fuse: 9, hit: 0.7, damage: 1, energy: 1, strike: 'seeker', skim: null, weave: 35 * DEG, agile: 0.9 },

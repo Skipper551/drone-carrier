@@ -12,6 +12,7 @@ import { launch, shotOdds } from '../weapons/projectiles.ts';
 import { fly, flyTo } from './guidance.ts';
 import { begin, sendHome } from './missions.ts';
 import { call, refOf } from './radio.ts';
+import { spendUnit } from './special.ts';
 
 export const targetId = (d: Drone): number | null => { const m = d.mission; return !m ? null : 'contact' in m ? m.contact : 'target' in m ? m.target : null; };
 
@@ -29,7 +30,7 @@ function enemyOf(s: SimState, d: Drone): Contact | null {
   const m = d.mission; if (!m || !d.armed) return null;
   if (m.kind === 'intercept' || m.kind === 'attack') { const c = contactById(s, m.contact); return c && armFor(d, c.domain) && (m.kind === 'attack' ? sideOf(c) !== 'friendly' : mayShoot(c)) ? c : null; }
   if (d.phase !== 'station') return null;
-  const at = m.kind === 'patrol' ? { x: m.x, y: m.y, r: m.r } : m.kind === 'escort' ? { ...(contactById(s, m.target) ?? { x: 1e9, y: 1e9 }), r: WORK.shadow } : null; if (!at) return null;
+  const at = m.kind === 'patrol' || m.kind === 'listen' ? { x: m.x, y: m.y, r: m.r } : m.kind === 'escort' ? { ...(contactById(s, m.target) ?? { x: 1e9, y: 1e9 }), r: WORK.shadow } : null; if (!at) return null;
   let best: Contact | null = null, near = at.r + WORK.guard;
   for (const c of s.contacts) { const r = hypot(c.x - at.x, c.y - at.y); if (r < near && mayShoot(c) && armFor(d, c.domain)) { near = r; best = c; } }
   return best;
@@ -39,21 +40,23 @@ function enemyOf(s: SimState, d: Drone): Contact | null {
 export function fight(s: SimState, d: Drone): boolean {
   if (d.link === 'lost') return false; const c = enemyOf(s, d); if (!c) return false;
   // On guard nobody told it to shoot at this one, so it goes close enough to see what it is first.
-  const guard = d.mission!.kind === 'patrol' || d.mission!.kind === 'escort', free = !guard || mayShoot(c, WORK.surer);
+  const guard = d.mission!.kind === 'patrol' || d.mission!.kind === 'escort' || d.mission!.kind === 'listen', free = !guard || mayShoot(c, WORK.surer);
   if (!free && !recently(s, 60, (x) => x.startsWith(`${d.tail} goes to look at ${c.label}`))) call(s, d, 'info', `${d.tail} goes to look at ${c.label}.`);
   const f = FLIGHT[d.type], arm = armFor(d, c.domain)!, p = d.pose, far = hypot(c.x - p.x, c.y - p.y), t = clamp(far / f.cruise, 0, 40), z = c.domain === 'air' || c.domain === 'missile' ? Math.max(90, c.z) : c.domain === 'sub' ? 60 : f.altitude;
   // Strike drones keep well out of a ship's reach once they have fired.
   if (d.leg === 1) { if (far > WORK.again || far > arm.range * 0.8) d.leg = 0; else { fly(d, p.h, f.cruise, z); return true; } }
   const lead = { x: c.x + c.vx * t, y: c.y + c.vy * t }; d.waypoint = lead; flyTo(d, lead, f.cruise, z);
   const off = Math.abs(wrapPi(bearing(p.x, p.y, c.x, c.y) - p.h));
-  if (free && far <= arm.range && far >= arm.least && off <= arm.cone && s.time >= d.nextShot && !(arm.wait && s.projectiles.some((q) => q.contact === c.id && q.shooter?.kind === 'drone' && q.shooter.id === d.id)) && shotOdds(arm.round, { x: p.x, y: p.y, z: p.z }, c, p.h).odds > 0) shoot(s, d, c, arm);
+  const many = arm.each !== undefined && c.domain === 'air' && s.projectiles.filter((q) => q.contact === c.id && q.shooter?.kind === 'drone' && q.shooter.id === d.id).length >= arm.each;
+  if (free && !many && far <= arm.range && far >= arm.least && off <= arm.cone && s.time >= d.nextShot && !(arm.wait && s.projectiles.some((q) => q.contact === c.id && q.shooter?.kind === 'drone' && q.shooter.id === d.id)) && shotOdds(arm.round, { x: p.x, y: p.y, z: p.z }, c, p.h).odds > 0) shoot(s, d, c, arm);
   if (far < arm.least) d.leg = 1; return true;
 }
 function shoot(s: SimState, d: Drone, c: Contact, arm: Arm): void {
   const p = d.pose, q = launch(s, { round: arm.round, side: 'own', from: { x: p.x, y: p.y, z: arm.round === 'torpedo' ? 0 : p.z - 1 }, target: { kind: 'contact', id: c.id }, heading: p.h, up: atan2(c.z - p.z, Math.max(200, hypot(c.x - p.x, c.y - p.y))), shooter: refOf(d) }); if (!q) return;
-  const left = (d.stores[arm.store] = d.stores[arm.store]! - 1); d.nextShot = s.time + arm.gap; if (shotsLeft(d) === 0) d.armed = false;
+  const left = (d.stores[arm.store] = d.stores[arm.store]! - 1); d.nextShot = s.time + arm.gap; if (arm.store === 'charge') spendUnit(d); if (shotsLeft(d) === 0) { d.armed = false; d.stores.fired = d.sorties; }
   emit(s, 'launchSam', refOf(d), { x: p.x, y: p.y, z: p.z, frame: 'world', mag: 0.5 }); bump(s, 'droneShots');
-  const thing = arm.store === 'dart' ? 'dart' : arm.store === 'asm' ? 'missile' : 'torpedo'; call(s, d, 'info', `${d.tail} fires at ${c.label}, ${left === 0 ? `last ${thing}` : `${left} ${thing}${left === 1 ? '' : 's'} left`}.`);
+  const thing = arm.store === 'dart' ? 'dart' : arm.store === 'asm' ? 'missile' : 'torpedo'; if (arm.store === 'charge') { if (left === 0 || !recently(s, 12, (x) => x.startsWith(`${d.tail} sends units at ${c.label}`))) call(s, d, 'info', left === 0 ? `${d.tail} has sent its last unit.` : `${d.tail} sends units at ${c.label}.`); return; }
+  call(s, d, 'info', `${d.tail} fires at ${c.label}, ${left === 0 ? `last ${thing}` : `${left} ${thing}${left === 1 ? '' : 's'} left`}.`);
 }
 
 /** Is the job over? Says so and gives it something sensible to do. True when its orders changed. */
@@ -66,7 +69,7 @@ export function settleTask(s: SimState, d: Drone): boolean {
     if (!down) call(s, d, 'warn', `${d.tail} has lost its target, circling where it was.`);
     begin(s, d, { kind: 'patrol', x: w.x, y: w.y, r: WORK.after }, null); d.phase = 'station'; return true;
   }
-  if (shots && !d.armed && armed(d) && mayShoot(c) && !s.projectiles.some((q) => q.shooter?.kind === 'drone' && q.shooter.id === d.id)) { sendHome(s, d, null, `${d.tail} is out of ${d.type === 'interceptor' ? 'darts' : 'weapons'} and ${c.label} is still there. Coming home.`); return true; }
+  if (shots && !d.armed && armed(d) && mayShoot(c) && !s.projectiles.some((q) => q.shooter?.kind === 'drone' && q.shooter.id === d.id)) { sendHome(s, d, null, `${d.tail} is out of ${d.type === 'interceptor' ? 'darts' : d.type === 'swarm' ? 'units' : 'weapons'} and ${c.label} is still there. Coming home.`); return true; }
   // Close, sure, and it is no enemy: say why nobody shoots.
   if (m.kind === 'intercept' && d.armed && d.phase === 'station' && c.looks && c.confidence >= WORK.surer && !mayShoot(c) && !recently(s, 90, (t) => t.startsWith(`${d.tail} is with ${c.label}`))) call(s, d, 'info', `${d.tail} is with ${c.label}, ${looksName(c.looks, true)}. Holding fire.`);
   return false;

@@ -453,7 +453,7 @@ export function missionFor(s: SimState, d: Drone, t: { x: number; y: number; con
     if (d.type === 'scout' || d.type === 'interceptor' || d.type === 'swarm') return { kind: 'intercept', contact: c.id };
     return { kind: 'patrol', x: c.x, y: c.y, r: 800 };
   }
-  switch (d.type) { case 'scout': return { kind: 'scout', x, y, r: 2000 }; case 'relay': return { kind: 'relay', x, y }; case 'jammer': return { kind: 'jam', x, y }; case 'subhunter': return { kind: 'listen', x, y, r: 1500 }; default: return { kind: 'patrol', x, y, r: 1500 }; }
+  switch (d.type) { case 'scout': return { kind: 'scout', x, y, r: 2000 }; case 'relay': return { kind: 'relay', x, y }; case 'jammer': return { kind: 'jam', x, y }; case 'subhunter': return { kind: 'listen', x, y, r: 2600 }; case 'swarm': return d.loadout === 'eyes' ? { kind: 'scout', x, y, r: 3500 } : { kind: 'patrol', x, y, r: 1200 }; default: return { kind: 'patrol', x, y, r: 1500 }; }
 }
 export function missionText(s: SimState, m: Mission): string {
   const far = (x: number, y: number): string => `${(Math.hypot(x - s.ship.x, y - s.ship.y) / 1000).toFixed(1)} km`, name = (id: number): string => s.contacts.find((c) => c.id === id)?.label ?? 'contact';

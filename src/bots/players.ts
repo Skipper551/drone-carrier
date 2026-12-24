@@ -54,12 +54,12 @@ function doing(d: Drone, k: Tasking): boolean {
   if ('contact' in m) return m.contact === c && c > 0 && (k.kind !== 'rescue' || m.kind === 'rescue');
   return !!k.area && (m.kind === 'scout' || m.kind === 'patrol') && hypot(m.x - k.area.x, m.y - k.area.y) < k.area.r + 500 && k.kind !== 'rescue';
 }
-const HELP: Record<string, string[]> = { search: ['scout'], identify: ['scout', 'interceptor'], intercept: ['interceptor'], rescue: ['lifter'], deliver: ['lifter'], escort: ['interceptor'], strike: ['strike'], hunt: ['subhunter'], relay: ['relay'] };
+const HELP: Record<string, string[]> = { search: ['scout'], identify: ['scout', 'interceptor'], intercept: ['interceptor'], rescue: ['lifter'], deliver: ['lifter'], escort: ['interceptor', 'scout'], strike: ['strike'], hunt: ['subhunter'], relay: ['relay'] };
 
 export function player(z: Style): Player {
   return (v, give, m) => {
     const open = v.taskings.filter((k) => k.status === 'active'), mine = v.drones.filter((d) => d.place.kind !== 'gone' && d.place.kind !== 'wreck');
-    return landings(v, z, mine, give) || launches(v, z, mine, give, m) || (z.defend && defence(v, z, mine, give, m)) || offers(v, z, mine, give) || sorties(v, z, mine, open, give) || recalls(v, z, mine, open, give)
+    return landings(v, z, mine, give) || launches(v, z, mine, give, m) || (z.defend && defence(v, z, mine, give, m)) || (z.watch && wishes(v, give)) || offers(v, z, mine, give) || sorties(v, z, mine, open, give) || recalls(v, z, mine, open, give)
       || relays(v, z, mine, open, give) || looks(v, z, mine, open, give) || deck(v, z, mine, open, give, m) || helm(v, z, mine, open, give, m);
   };
 }
@@ -109,7 +109,7 @@ function watching(v: SimState, d: Drone, open: Tasking[]): boolean {
 
 const hunting = (v: SimState, d: Drone, id: number): boolean => !!d.mission && 'contact' in d.mission && d.mission.contact === id && d.place.kind !== 'gone';
 /** A fighter with darts and battery stays out while something may still be coming. */
-const guards = (v: SimState, z: Style, d: Drone): boolean => z.defend && d.type === 'interceptor' && q.shotsLeft(d) > 0 && raided(v);
+const guards = (v: SimState, z: Style, d: Drone): boolean => z.defend && ((d.type === 'interceptor' || d.type === 'swarm') && q.shotsLeft(d) > 0 || d.type === 'jammer') && raided(v);
 /** Has anything hostile flown here lately, or has the fleet said that it will? */
 function raided(v: SimState): boolean { return q.inbound(v).length > 0 || v.reports.some((r) => r.from === 'Fleet' && v.time - r.t < 200 && /wave|hostile/i.test(r.text)); }
 /** Interceptors against a raid. One hunter for each hostile, two for the one that is nearly here. */
@@ -120,13 +120,27 @@ function defence(v: SimState, z: Style, all: Drone[], give: Give, m: Memory): bo
     const best = mine.filter((d) => free(d) && !busy(d)).map((d) => ({ d, t: q.secondsToReach(v, d, x.c) ?? Infinity })).filter((o) => o.t < x.t + 30).sort((a, b) => a.t - b.t)[0];
     if (best && give({ type: 'mission', drone: best.d.id, mission: { kind: 'intercept', contact: x.c.id } })) return true;
   }
-  if (!raided(v)) return false;
+  if (more(v, z, all, raid, give)) return true; if (!raided(v)) return false;
   // Nothing in sight yet, but it is coming: one more on the catapult, and those already up wait where they can turn either way.
   const next = mine.filter((d) => idle(v, d) && !ready(d) && d.battery > (z.charge ? 0.8 : 0.3)).sort((a, b) => b.battery - a.battery)[0], cat = CATS.find((c) => (v.deck.cats.find((k) => k.id === c)?.health ?? 0) > 0.3 && !all.some((d) => at(d) === c || d.plan.length || v.deck.moves.some((k) => k.to === c)));
   if (next && cat && (m.waits['next'] ?? 0) < v.time) { m.waits['next'] = v.time + 15; if (give({ type: 'move', drone: next.id, to: cat })) return true; }
   return false;
 }
 
+/** Against three or more at once: the swarm waits out towards them, and with nobody left to send a jammer hides the ship. */
+function more(v: SimState, z: Style, all: Drone[], raid: ReturnType<typeof q.inbound>, give: Give): boolean {
+  const near = raid.filter((x) => x.t > 45 && x.t < 260); if (near.length < 3) return false; const c = near[0]!.c, S = v.ship, far = hypot(c.x - S.x, c.y - S.y) || 1;
+  for (const [type, out] of [['swarm', 4200], ['jammer', 1500]] as const) {
+    const d = all.find((x) => x.type === type && x.place.kind === 'spot' && !x.mission && idle(v, x) && x.battery > (z.charge ? 0.7 : 0.4) && (type === 'jammer' || q.shotsLeft(x) > 0)); if (!d || (type === 'jammer' && near.length < 4)) continue;
+    const x = S.x + (c.x - S.x) / far * out, y = S.y + (c.y - S.y) / far * out; if (give({ type: 'mission', drone: d.id, mission: type === 'swarm' ? { kind: 'patrol', x, y, r: 1200 } : { kind: 'jam', x, y } })) return true;
+  }
+  return false;
+}
+/** The fleet has something to give: whoever is short of hands takes the crew, broken gear the repair party, everybody else an airframe. */
+function wishes(v: SimState, give: Give): boolean {
+  const o = v.scenario.offer; if (!o) return false; const worn = v.teams.reduce((n, t) => n + t.fatigue, 0) / v.teams.length, broken = [...v.deck.cats, ...v.deck.lifts].some((x) => x.health < 0.5) || v.comps.filter((c) => c.health < 0.6).length > 2;
+  const pick = o.options.find((x) => x.id === (broken ? 'repair' : worn > 0.55 ? 'rest' : '')) ?? o.options[0]!; return give({ type: 'choose', option: pick.id });
+}
 function offers(v: SimState, z: Style, all: Drone[], give: Give): boolean {
   for (const k of v.taskings) if (k.status === 'offered') {
     const kinds = HELP[k.kind] ?? [], free = all.filter((d) => kinds.includes(d.type) && !taken(d) && d.battery > 0.5 && (z.repair ? d.hull > 0.6 : true)), busy = v.taskings.some((x) => x.status === 'active' && x.kind === k.kind && x.progress < x.need);

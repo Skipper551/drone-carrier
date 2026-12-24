@@ -1,3 +1,4 @@
+import { sinkBuoys } from './special.ts';
 import { approach, bearing, dirWorld, hypot } from '../../core/math.ts';
 import { DT, airborne, keepPrev } from '../../core/state.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
@@ -24,7 +25,7 @@ export { flightOrders } from './orders.ts';
  * she is this very step, so the strip may move and turn under a drone on final.
  */
 export function flightSystem(s: SimState): void {
-  stepCatapults(s); sendNextIn(s);
+  stepCatapults(s); sendNextIn(s); sinkBuoys(s);
   for (const d of s.drones) {
     const p = d.pose;
     // A wreck and a drone waiting for its tow lie still. Views must not keep replaying the last slide.

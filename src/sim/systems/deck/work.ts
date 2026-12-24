@@ -1,4 +1,6 @@
 /** Work on airframes that stand still: charging, loadouts, repairs, lashing, wings, wrecks. */
+import { SWARM } from '../../data/missions.ts';
+import { podsHot, refit } from '../flight/special.ts';
 import { convexOverlap, placePoly, pointInPoly } from '../../core/geom.ts';
 import { emit, reason, report } from '../../core/log.ts';
 import { approach, clamp } from '../../core/math.ts';
@@ -60,7 +62,7 @@ export function chargeAll(s: SimState): void {
   const got = shareCharge(on, s.power.got.charging), works = systemHealth(s, 'chargers');
   on.forEach((d, i) => {
     const no = chargeRefusal(d); if (no && no.code !== 'full') { setCharge(s, d, 0); if (no.code === 'armed') report(s, 'warn', 'Deck', `${d.tail} is armed, charging stopped.`, { ref: me(d) }); return; }
-    d.chargeRate = chargeSpeed(d, got[i]!) * works; const add = Math.min(1 - d.battery, d.chargeRate * DT); d.battery += add;
+    d.chargeRate = podsHot(s, d) > 0 ? 0 : chargeSpeed(d, got[i]!) * works; const add = Math.min(1 - d.battery, d.chargeRate * DT); d.battery += add;
     if (got[i]! > CHARGE[d.type].slow) d.wear = Math.min(1, d.wear + add * FAST_WEAR);
     if (d.battery < 1 - 1e-9) return;
     d.battery = 1; setCharge(s, d, 0); emit(s, 'chargeDone', me(d), d.pose); report(s, 'info', 'Deck', `${d.tail} charged.`, { ref: me(d) });
@@ -71,7 +73,7 @@ export function chargeAll(s: SimState): void {
 
 export const loadoutOf = (d: Drone, id: string): Loadout | null => frameOf(d).loadouts.find((l) => l.id === id) ?? null;
 /** Has this loadout with nothing used up. */
-export const loaded = (d: Drone, l: Loadout): boolean => d.loadout === l.id && d.armed === l.armed && Object.keys(l.stores).every((k) => d.stores[k] === l.stores[k]);
+export const loaded = (d: Drone, l: Loadout): boolean => d.loadout === l.id && d.armed === l.armed && (d.type !== 'swarm' || d.units === SWARM.units) && Object.keys(l.stores).every((k) => d.stores[k] === l.stores[k]);
 export const sound = (d: Drone): boolean => d.hull >= WORK.soundHull && d.wear < WORK.soundWear;
 export const repairSeconds = (d: Drone): number => Math.max(WORK.repairMin, WORK.repairFull * (1 - d.hull));
 
@@ -87,7 +89,7 @@ export function workOn(s: SimState, d: Drone): void {
   d.job = null; s.deck.rev++; let text = '';
   if (j.kind === 'repair') { d.hull = 1; d.wear *= 1 - WORK.wearFixed; text = `${d.tail} repaired.`; }
   else if (j.kind === 'lash') { d.lashed = true; text = `${d.tail} lashed down.`; }
-  else { const l = loadoutOf(d, j.loadout ?? ''); if (l) { d.loadout = l.id; d.stores = { ...l.stores }; d.armed = l.armed; text = `${d.tail} loaded: ${l.name.toLowerCase()}.`; } }
+  else { const l = loadoutOf(d, j.loadout ?? ''); if (l) { d.loadout = l.id; d.stores = { ...l.stores }; d.armed = l.armed; refit(d); text = `${d.tail} loaded: ${l.name.toLowerCase()}.`; } }
   emit(s, 'jobDone', me(d), d.pose); if (text) { note(s, d, text); report(s, 'info', 'Deck', text, { cause: d.cause, ref: me(d) }); }
 }
 

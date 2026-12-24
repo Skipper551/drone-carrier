@@ -79,6 +79,14 @@ const MAKE: Record<string, (s: SimState, r: Rand, P: number, key: string, name: 
       warn(b, `${count === 2 ? 'Two' : String(count)} hostile drones are on their way to you`, two ? 'They come in two groups, less than five minutes.' : 'Less than five minutes.'),
     ] };
   },
+  submarine(s, r, P, key) {
+    // Ahead of the ship, where she is going anyway. Turning away buys time and costs the wind.
+    const b = deg(s.ship.heading) + r(-45, 45), range = r(5200, 6400);
+    return { acts: [
+      { do: 'spawn', key, kind: 'submarine', side: 'hostile', bearing: b, range, scatter: 900, heading: b + 180, speed: 3, silent: true },
+      { do: 'tasking', key, kind: 'hunt', title: 'Something under water', brief: 'A ferry has seen a periscope in this circle. The submarine hunter can lay buoys there and chase it off. It hears us better the faster we go.', target: key, area: { bearing: b, range, r: 2600 }, seconds: Math.round(lerp(540, 420, clamp01((P - 2) / 5))), reward: 14, penalty: 14 },
+    ] };
+  },
   jammed(s, r, P, key, name) {
     const b = r(0, 360), raid = MAKE['raid']!(s, r, Math.min(P, 7) - 1.2, key, name).acts;
     return { acts: [{ do: 'spawn', key: `${key}j`, kind: 'jamDrone', side: 'hostile', bearing: b, range: 22000, heading: b + 180, speed: 97 }, ...raid, { do: 'say', level: 'bad', from: 'Fleet', text: 'Something is coming with them that jams radio and radar.' }] };

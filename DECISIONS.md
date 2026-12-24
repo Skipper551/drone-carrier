@@ -161,3 +161,13 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - **The bare address opens a start screen** with the four watches, a practice deck, sound on or off and the source. An address with `scenario`, `view` or `skip` in it goes straight in, for links and tests.
 - **The ship behind it is the real simulation** with the deck-drill rules on and nobody giving orders: drones really launch, land and charge there.
 - **What was won and the best score stay in this browser** (`dc.watches` in local storage). Nothing is sent anywhere.
+
+## Jammer, submarine hunter, swarm
+
+- **All three fly in Endless from the start**, and a submarine is now one of its calls. The four fixed scenarios keep their air groups, so their balance does not move.
+- **A swarm is eleven units and a leader.** The leader carries the link and always comes home, so the airframe is never simply gone after one sortie. New units come with the next loadout and are not rationed.
+- **The rest of a swarm is picked out of the net one by one**, four seconds each, with the strip blocked. "Leave units behind" saves that time and costs half a point of confidence for each.
+- **A jammer hides the ship completely from anything further off than one kilometre.** The price: it needs 26 knots over the deck to launch, weakens every link near it, takes three notches to charge, and cannot be plugged in for 40 seconds after landing.
+- **Buoys lie 2.3 km apart and listen for eight minutes.** The hunter lays them by itself wherever none is near.
+- **A submarine gives up** after a serious hit, or the second time a torpedo comes looking for it. Chasing it away counts as done, sinking it is not asked for.
+- **The large sea chart frames itself around everything known, beside the deck plan.** Before, search circles could lie hidden under the plan.

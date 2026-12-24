@@ -1,3 +1,4 @@
+import { SWARM } from '../../data/missions.ts';
 import { confidence, emit, report } from '../../core/log.ts';
 import { DEG, cos, hypot, sin } from '../../core/math.ts';
 import { airborne } from '../../core/state.ts';
@@ -77,6 +78,8 @@ export function chill(s: SimState): void {
   }
 }
 
+/** How far to each side it covers while searching. Many small cameras side by side see a wide strip. */
+const sightOf = (d: Drone): number => (d.type === 'swarm' && d.loadout === 'eyes' ? SWARM.sight * Math.sqrt(d.units / SWARM.units) : DIRECTOR.searchSight[d.type] ?? 1200);
 const linked = (d: Drone): boolean => airborne(d) && d.link !== 'lost' && d.phase !== 'launch';
 const target = (s: SimState, k: Tasking): Actor | null => s.actors.find((a) => a.id === k.target) ?? null;
 
@@ -98,7 +101,7 @@ export function runTaskings(s: SimState, dt: number): void {
         for (const d of s.drones) if (linked(d)) for (let i = 0; i < cells.length; i++) {
           if (cells[i] === '1') continue;
           const x = c.x + ((i % N) / (N - 1) - 0.5) * 2 * c.r, y = c.y + (Math.floor(i / N) / (N - 1) - 0.5) * 2 * c.r;
-          if (hypot(x - c.x, y - c.y) > c.r * 1.05 || hypot(x - d.pose.x, y - d.pose.y) < (DIRECTOR.searchSight[d.type] ?? 1200)) cells[i] = '1';
+          if (hypot(x - c.x, y - c.y) > c.r * 1.05 || hypot(x - d.pose.x, y - d.pose.y) < sightOf(d)) cells[i] = '1';
         }
         k.data['cells'] = cells.join(''); k.progress = cells.filter((z) => z === '1').length / cells.length;
         // A blip on the radar is not a find. Somebody has to recognise her.
@@ -120,7 +123,7 @@ export function runTaskings(s: SimState, dt: number): void {
       case 'intercept': case 'strike': case 'hunt': {
         // Gone because it got through is not the same as gone because we stopped it.
         if (a?.stores.struck) { settle(s, k, false, 'it got through.'); break; }
-        if (k.kind === 'strike' && a && a.orders.kind === 'leave') { settle(s, k, true, 'driven off.'); break; }
+        if (k.kind !== 'intercept' && a && !a.dead && a.orders.kind === 'leave') { settle(s, k, true, 'driven off.'); break; }
         if (!a || a.dead) { settle(s, k, true, k.kind === 'intercept' ? 'threat down.' : 'target destroyed.'); break; }
         guide(s, k, a);
         break;

@@ -27,7 +27,7 @@ export const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(
 /** Plain words for an odds check: the chance and the one thing that spoils it most. */
 export function oddsLine(good: number, r: Reason | undefined): string { return good >= 0.95 || !r ? '' : lower(r.text); }
 
-const ROUND_NAME: Record<string, [string, string]> = { dart: ['air dart', 'air darts'], asm: ['anti-ship missile', 'anti-ship missiles'], torpedo: ['torpedo', 'torpedoes'], buoy: ['buoy', 'buoys'] };
+const ROUND_NAME: Record<string, [string, string]> = { dart: ['air dart', 'air darts'], asm: ['anti-ship missile', 'anti-ship missiles'], torpedo: ['torpedo', 'torpedoes'], buoy: ['buoy', 'buoys'], charge: ['unit', 'units'] };
 /** What it carries right now: used up rounds are missing, people picked up are counted. */
 export function loadText(d: Drone): string {
   const l = frameOf(d).loadouts.find((x) => x.id === d.loadout); if (d.stores.people) return `${d.stores.people} ${d.stores.people === 1 ? 'person' : 'people'} aboard`; if (!l) return d.loadout;
