@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Game, type ViewMode } from '../../game/game.ts';
 import { loadSettings, saveSettings } from '../../game/settings.ts';
-import { SCENARIOS, type Order } from '../../sim/index.ts';
+import { compDef, SCENARIOS, type Order, type SimState } from '../../sim/index.ts';
+import { strikeShip, type StrikeKind } from '../../sim/systems/damage/api.ts';
 import { Bridge } from '../bridge/index.ts';
 import { LAYER_ISLAND, ROOM } from '../bridge/plan.ts';
 import type { AudioView, Frame, SheetPointer, TableView } from '../contracts.ts';
@@ -85,7 +86,9 @@ export class App {
   /** Blows through the structure: a catapult firing and a drone hitting the deck. */
   private knocks(): void {
     const ev = this.game.state.events; if (!this.seen) this.seen = ev.length ? ev[ev.length - 1]!.n : 0; if (this.seen > this.game.state.eventSeq) this.seen = this.game.state.eventSeq;
-    for (const e of ev) { if (e.n <= this.seen) continue; this.seen = e.n; if (e.kind === 'catFire') this.rig.kick(1, -1, 0, 0); else if (e.kind === 'catEnd') this.rig.kick(0.7, 0.6, 0.5, 0); else if (e.kind === 'touch') this.rig.kick(0.55 * Math.min(2, e.mag), 0.3, -1, 0); else if (e.kind === 'crash' || e.kind === 'shipHit' || e.kind === 'explosion') this.rig.kick(2, 0.5, -1, 0.4); }
+    for (const e of ev) { if (e.n <= this.seen) continue; this.seen = e.n; if (e.kind === 'catFire') this.rig.kick(1, -1, 0, 0); else if (e.kind === 'catEnd') this.rig.kick(0.7, 0.6, 0.5, 0); else if (e.kind === 'touch') this.rig.kick(0.55 * Math.min(2, e.mag), 0.3, -1, 0); else if (e.kind === 'crash') this.rig.kick(2, 0.5, -1, 0.4);
+      // A hit is felt more the nearer it is, a magazine throws everybody off their feet.
+      else if ((e.kind === 'shipHit' || e.kind === 'explosion') && e.frame === 'ship') this.rig.kick(Math.min(6, (1.4 + 1.6 * e.mag) / (1 + Math.hypot(e.x - ROOM.at.x, e.y - ROOM.at.z) / 160)), e.x > ROOM.at.x ? -0.6 : 0.6, -1, e.y > ROOM.at.z ? -0.4 : 0.4); }
   }
 
   // ---------------------------------------------------------------- input
@@ -96,7 +99,8 @@ export class App {
     const m = this.mouse, over = m && !this.touch && document.elementFromPoint(m.clientX, m.clientY) === this.renderer.domElement, b = this.root.getBoundingClientRect();
     this.table.pointer(over ? this.at('move', m, m.clientX - b.left, m.clientY - b.top) : this.at('leave', null, -1, -1), this.frame);
   }
-  private mouse: PointerEvent | null = null; private touch = matchMedia('(pointer: coarse)').matches; private pads = document.createElement('div'); private wasFlat = true;
+  private mouse: PointerEvent | null = null; /** No mouse or trackpad at all: a phone or a tablet, whatever kind of event a tap may arrive as. */
+  private fingers = !matchMedia('(any-pointer: fine)').matches; private touch = this.fingers || matchMedia('(pointer: coarse)').matches; private pads = document.createElement('div'); private wasFlat = true;
   /** Buttons for fingers. Only a touch screen sees them, and only away from the table. */
   private buildPads(): void {
     this.pads.style.cssText = 'position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:none;gap:10px;justify-content:center;pointer-events:none';
@@ -104,7 +108,7 @@ export class App {
     add('table', () => this.setView('table')).textContent = 'Table'; add('glass', () => this.setView(this.view === 'window' ? 'bridge' : 'window')); this.stage.append(this.pads);
   }
   private showPads(): void { const on = this.touch && this.view !== 'table' && !this.orbit; this.pads.style.display = on ? 'flex' : 'none'; (this.pads.lastElementChild as HTMLElement).textContent = this.view === 'window' ? 'Step back' : 'To the glass'; }
-  private touched(on: boolean): void { if (on === this.touch) return; this.touch = on; this.showPads(); }
+  private touched(on: boolean): void { if (this.fingers) on = true; if (on === this.touch) return; this.touch = on; this.showPads(); if (on) this.hint.style.opacity = '0'; }
   private changeView(v: ViewMode): void {
     const was = this.view; this.view = v; this.rig.reduced = this.game.settings.reducedMotion; if (was === 'table') { this.rig.aim(aimNow(this.game, this.outside.now, 1, this.rig.eye)); this.table.pointer(this.at('cancel', null, 0, 0), this.frame); this.table.pointer(this.at('leave', null, -1, -1), this.frame); } this.rig.go(v); this.showPads();
     // Away from the table its panels must not catch clicks: they are across the room.
@@ -147,8 +151,11 @@ export class App {
   stats(): Record<string, unknown> { return { view: this.view, ...this.counts, stepMs: +this.game.stepMs.toFixed(3), frameMs: +this.frameMs.toFixed(1), programs: this.renderer.info.programs?.length ?? 0, textures: this.renderer.info.memory.textures, geometries: this.renderer.info.memory.geometries, time: +this.game.state.time.toFixed(1) }; }
 }
 
+/** For tests and screenshots: hit a compartment, as a weapon would. */
+function strike(s: SimState, comp: string, kind: StrikeKind = 'missile', energy = 1, dx = 0, dy = 0): number { const d = compDef(comp); return strikeShip(s, { x: (d.x0 + d.x1) / 2 + dx, y: (d.y0 + d.y1) / 2 + dy, level: d.level, energy, kind, because: null }); }
+
 export function startApp(root: HTMLElement): void {
   const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { sorry(root, 'This browser cannot draw the ship.'); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
   const app = new App(root), g = app.game;
-  (window as unknown as { __dc: unknown }).__dc = { game: g, app, order: (o: Order) => g.order(o), skip: (n: number) => g.skip(n), stats: () => app.stats() };
+  (window as unknown as { __dc: unknown }).__dc = { game: g, app, order: (o: Order) => g.order(o), skip: (n: number) => g.skip(n), strike: (c: string, k?: StrikeKind, e?: number, x?: number, y?: number) => strike(g.state, c, k, e, x, y), stats: () => app.stats() };
 }

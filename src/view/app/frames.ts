@@ -17,12 +17,14 @@ export const smoother = (t: number): number => { const c = clamp(t, 0, 1); retur
 /** Frame-rate independent approach: the fraction to move this frame for a time constant. */
 export const ease = (dt: number, tau: number): number => 1 - Math.exp(-dt / Math.max(1e-4, tau));
 
+/** Metres she settles deeper per share of the space below the waterline that is under water. */
+const DRAUGHT = 7;
 /** The ship as drawn this frame, between two simulation steps. */
 export interface ShipNow { x: number; y: number; heading: number; speed: number; yawRate: number; roll: number; pitch: number; heave: number }
 export function shipNow(s: Readonly<SimState>, a: number, out: ShipNow): ShipNow {
   const S = s.ship;
   out.x = lerp(S.px, S.x, a); out.y = lerp(S.py, S.y, a); out.heading = lerpAngle(S.pheading, S.heading, a);
-  out.roll = lerp(S.proll, S.roll, a); out.pitch = lerp(S.ppitch, S.pitch, a); out.heave = lerp(S.pheave, S.heave, a);
+  out.roll = lerp(S.proll, S.roll, a); out.pitch = lerp(S.ppitch, S.pitch, a); out.heave = lerp(S.pheave, S.heave, a) - DRAUGHT * s.damage.sunk;
   out.speed = S.speed; out.yawRate = S.yawRate; return out;
 }
 /** Put a group at the ship: origin amidships on the flight deck. */

@@ -72,7 +72,7 @@ function shell(m: Mesher): void {
     m.paint(PAINT.wallLow).quad(at(top[i]!, R.head), at(top[i + 1]!, R.head), at(inner[i + 1]!, R.head + 0.1), at(inner[i]!, R.head + 0.1)); m.paint(PAINT.ceiling).quad(at(inner[i]!, R.head + 0.1), at(inner[i + 1]!, R.head + 0.1), at(inner[i + 1]!, C), at(inner[i]!, C));
     const p = inner[i]!, q = inner[i + 1]!; m.paint(PAINT.cable).bar(at(mix(p, q, 0.02), R.head + 0.17), at(mix(p, q, 0.98), R.head + 0.17), 0.018, 5).bar(at(mix(p, q, 0.02), R.head + 0.22), at(mix(p, q, 0.98), R.head + 0.22), 0.012, 5);
   }
-  const ceil = glassLine(-0.2); ceil.push([5.72, R.back], [-5.72, R.back]);
+  const ceil = glassLine(-0.2); ceil.push([5.75, 1.3], [5.75, R.back], [-5.75, R.back], [-5.75, 1.3]);
   m.paint(PAINT.ceiling).prism(ceil, C, C + 0.05);
   // Beams and cable trays under the ceiling.
   for (const x of [-4.3, -2.15, 2.15, 4.3]) m.paint(PAINT.ceiling).slab(x - 0.05, C - 0.14, -2.6, x + 0.05, C, 2.7).paint(PAINT.wallLow).slab(x - 0.09, C - 0.155, -2.6, x + 0.09, C - 0.14, 2.7);

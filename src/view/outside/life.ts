@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AIR } from '../../sim/data/flight.ts';
 import { CATS, LIFTS, STRIP } from '../../sim/data/layout.ts';
-import { compDef, DT } from '../../sim/index.ts';
+import { DT } from '../../sim/index.ts';
 import type { Actor, Drone, SimState } from '../../sim/types.ts';
 import { clamp, ease, lerp, poseNow, smooth01, worldPoint, type PoseNow, type ShipNow } from '../app/frames.ts';
 import type { Frame } from '../contracts.ts';
@@ -64,11 +64,9 @@ export class Life {
     if (this.seen < 0 || this.seen > s.eventSeq) this.seen = s.eventSeq; const P = this.puffs, R = Math.random;
     for (const e of s.events) if (e.n > this.seen) { this.seen = e.n; if (e.frame !== 'ship') continue;
       if (e.kind === 'catFire') for (let i = 0; i < 40; i++) P.add(e.x + (i / 40) * (CATS.C1.to.x - CATS.C1.from.x) * 0.95 + R(), 0.2, e.y + (R() - 0.5) * 0.9, 9 + R() * 8, 1.2 + R() * 1.6, (R() - 0.5) * 1.5, 2.2 + R() * 2.6, 0.45, 2.8 + R() * 2.2, 1.35, 0.8);
-      else if (e.kind === 'touch') for (let i = 0; i < 9; i++) P.add(e.x - i * 0.6, 0.2, e.y + (i % 2 ? 1 : -1) * 0.9, 10, 0.9, (R() - 0.5) * 2, 0.9 + R() * 0.7, 0.3, 1.9, 0.62, 0.55);
-      else if (e.kind === 'crash') for (let i = 0; i < 34; i++) P.add(e.x + (R() - 0.5) * 5, 0.6, e.y + (R() - 0.5) * 5, (R() - 0.5) * 9, 3 + R() * 5, (R() - 0.5) * 9, 3 + R() * 3, 0.9, 5.5, 0.12 + R() * 0.2, 0.85); }
-    // Thin steam from the catapult slots, thick while one is under tension. Black smoke from burning deck.
+      else if (e.kind === 'touch') for (let i = 0; i < 9; i++) P.add(e.x - i * 0.6, 0.2, e.y + (i % 2 ? 1 : -1) * 0.9, 10, 0.9, (R() - 0.5) * 2, 0.9 + R() * 0.7, 0.3, 1.9, 0.62, 0.55); }
+    // Thin steam from the catapult slots, thick while one is under tension.
     this.owed += dt; if (this.owed < 0.09) return; this.owed = 0; for (const c of s.deck.cats) { const k = CATS[c.id], hot = c.phase !== 'idle'; if (R() < (hot ? 0.95 : 0.16)) P.add(k.from.x + R() * (hot ? 14 : 48), 0.15, k.from.y + (R() - 0.5) * 0.3, 0, 0.5 + R() * 0.5, 0, 1.4 + R(), 0.2, hot ? 1.5 : 0.9, 1.1, hot ? 0.42 : 0.2); }
-    for (const c of s.comps) if (c.fire > 0.05 && c.id.startsWith('FD')) { const k = compDef(c.id); P.add((k.x0 + k.x1) / 2 + (R() - 0.5) * 9, 0.8, (k.y0 + k.y1) / 2 + (R() - 0.5) * 9, 0, 3 + R() * 2.5, 0, 5 + R() * 3, 1.2, 7 + c.fire * 5, 0.1 + R() * 0.08, 0.8); }
   }
   private others(s: Readonly<SimState>, a: number, ship: ShipNow, now: number): void {
     const live = new Set<number>(); for (const o of s.actors as Actor[]) { if (o.dead && o.kind !== 'wreck') continue; live.add(o.id); let m = this.traffic.get(o.id); if (!m) { m = new THREE.Mesh(vesselGeometry(o.kind), this.trafficMat); m.rotation.order = 'YZX'; m.name = o.kind; this.traffic.set(o.id, m); this.world.add(m); } const p = poseNow(o.pose, a, this.p), up = isAir(o.kind) ? p.z : o.kind === 'submarine' && p.z < -5 ? -60 : Math.sin(now * 0.55 + o.id) * s.env.seaState * 0.22; worldPoint(ship, p.x, p.y, up, m.position); m.rotation.set(Math.sin(now * 0.43 + o.id) * 0.012 * s.env.seaState, Math.PI / 2 - p.h, Math.sin(now * 0.6 + o.id * 2) * 0.007 * s.env.seaState); }
