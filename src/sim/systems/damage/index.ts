@@ -25,12 +25,17 @@ export function damageSystem(s: SimState): void {
   if (D.doom && s.time >= D.doom.at) { finish(s, false, D.doom.title, D.doom.because); return; }
   for (let i = 0; i < ROOMS; i++) { burning[i] = s.comps[i]!.fire > 0 ? 1 : 0; alive[i] = s.comps[i]!.health; }
   notice(s);
-  advanceRooms(s.comps, conditions(s), DT, from);
-  for (let i = 0; i < ROOMS; i++) changed(s, i);
+  // A quiet ship costs nothing: no room has anything in it, no door is sealed, no charger is pushed.
+  if (!quiet(s)) { advanceRooms(s.comps, conditions(s), DT, from); for (let i = 0; i < ROOMS; i++) changed(s, i); }
   airframes(s); magazines(s); water(s);
   if (s.tick % SECOND === 7) { settle(s); systems(s); }
 }
 
+function quiet(s: SimState): boolean {
+  for (const c of s.comps) if (c.fire > 0 || c.heat > 0 || c.smoke > 0 || c.water > 0 || c.breach > 0 || c.air < 1 || c.flooding) return false;
+  for (const d of s.doors) if (d.state === 'sealed') return false;
+  let fast = 0; for (const d of s.drones) if (d.charge === 2) fast++; return fast < CHARGER_HEAT.from;
+}
 /** Trouble that something else began, a scenario for one: give it a report to hang the rest on. */
 function notice(s: SimState): void {
   for (const c of s.comps) {

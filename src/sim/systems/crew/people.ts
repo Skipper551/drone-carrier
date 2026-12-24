@@ -14,8 +14,10 @@ export function standAt(comp: string, team: number): Vec2 {
 }
 
 export function makeTeams(seed: number): Team[] {
-  const used: Record<string, boolean> = {}; let n = 0;
-  const name = (): string => { for (;;) { const f = FIRST[Math.floor(roll(seed, 'crew', 1, ++n) * FIRST.length)]!, l = LAST[Math.floor(roll(seed, 'crew', 2, n) * LAST.length)]!; if (used[l + f] || (used[l] && n < 400)) continue; used[l] = true; used[l + f] = true; return `${f} ${l}`; } };
+  // Family names are dealt like cards, so nobody shares one while there are enough.
+  const cards = LAST.map((_, i) => i), used: Record<string, boolean> = {}; let n = 0;
+  const name = (): string => { const k = n++, left = LAST.length - k % LAST.length, at = Math.floor(roll(seed, 'crew', 2, n) * left), l = cards[at]!; cards[at] = cards[left - 1]!; cards[left - 1] = l;
+    for (let f = Math.floor(roll(seed, 'crew', 1, n) * FIRST.length); ; f++) { const full = `${FIRST[f % FIRST.length]!} ${LAST[l]!}`; if (!used[full]) { used[full] = true; return full; } } };
   return TEAMS.map((d) => {
     const members: CrewMember[] = []; for (let i = 0; i < d.size; i++) members.push({ name: name(), state: 'fit', hurtAt: null, left: null, care: 'team' });
     const p = standAt(d.home, d.id);
