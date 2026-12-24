@@ -102,20 +102,21 @@ export function cats(c: Ctx): void {
     const sx = x0 + 4 * k + (len - 6 * k) * f.shuttle; b.rect(sx - 3, y - 5, 6, 10, C.ink, on || cat.phase !== 'idle' ? 1 : 0.55);
     // The launch plate names a failing term itself, in the same place.
     const why = on && c.act.plateSays[cat.id];
-    if (k > 4 && !why && !(cat.id === 'C2' && pad)) limitLine(c, x0 + 13.4 * k, y + (cat.id === 'C1' ? 5 : 5) * k, cat.id, on?.id ?? null);
+    if (k > 4 && !why && !(cat.id === 'C2' && pad)) limitLine(c, x0 + 13.4 * k + Math.max(86, c.act.plateW[cat.id] ?? 0) + 8, y, on?.id ?? null);
   }
 }
 /** "HEAD 24 min 18  CROSS 3 max 8": only the term that fails has a colour. */
-function limitLine(c: Ctx, x: number, y: number, cat: 'C1' | 'C2', drone: number | null): void {
+function limitLine(c: Ctx, x: number, y: number, drone: number | null): void {
   const { b, s } = c, w = s.ship.wod.cat, d = drone === null ? null : findDrone(s, drone), lim = d ? q.launchLimits(d.type) : null;
-  terms(b, x, y, w.head, w.cross, lim); void cat;
+  // One term either side of the track, where nothing is ever parked.
+  terms(b, x, y - 10, w.head, null, lim); terms(b, x, y + 11, null, w.cross, lim);
 }
-export function terms(b: HoloBatch, x: number, y: number, head: number, cross: number, lim: { head: number; cross: number } | null): number {
-  const h = Math.round(kn(head)), cr = Math.round(kn(Math.abs(cross))), badH = !!lim && head < lim.head - 0.01, badC = !!lim && Math.abs(cross) > lim.cross + 0.01, a = lim ? 1 : 0.75; let at = x;
+export function terms(b: HoloBatch, x: number, y: number, head: number | null, cross: number | null, lim: { head: number; cross: number } | null): number {
+  const h = Math.round(kn(head ?? 0)), cr = Math.round(kn(Math.abs(cross ?? 0))), badH = !!lim && head !== null && head < lim.head - 0.01, badC = !!lim && cross !== null && Math.abs(cross) > lim.cross + 0.01, a = lim ? 1 : 0.75; let at = x;
   const word = (t: string, bad: boolean, strong = false): void => { at += b.text(t, at, y, bad ? C.caution : strong ? C.ink : C.dim, { size: 10.5, face: strong || bad ? 'bold' : 'sans', base: 'middle', a }) + 4; };
   const hw = `HEAD`, cw = `CROSS`;
-  word(hw, badH); word(String(h), badH, true); if (lim) word(`min ${Math.round(kn(lim.head))}`, badH);
-  at += 5; word(cw, badC); word(String(cr) + (cr ? (cross > 0 ? 'S' : 'P') : ''), badC, true); if (lim) word(`max ${Math.round(kn(lim.cross))}`, badC);
+  if (head !== null) { word(hw, badH); word(String(h), badH, true); if (lim) word(`min ${Math.round(kn(lim.head))}`, badH); at += 5; }
+  if (cross !== null) { word(cw, badC); word(String(cr) + (cr ? (cross > 0 ? 'S' : 'P') : ''), badC, true); if (lim) word(`max ${Math.round(kn(lim.cross))}`, badC); }
   return at - x;
 }
 

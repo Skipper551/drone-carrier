@@ -76,7 +76,7 @@ export function drawPolar(g: CanvasRenderingContext2D, v: PolarView): void {
   for (const k of [10, 20]) ring((k / TOP_KN) * R, 1, css(C.deckLine, 0.55), [2, 4]); ring(R, 1, css(C.deckLine, 0.9));
   const lim = kn(v.vmax); if (lim < TOP_KN - 0.4) { ring((lim / TOP_KN) * R, 1.25, css(C.dim, 0.9), [7, 3]); }
   g.fillStyle = css(C.dim); g.font = cssFont('mono', big ? 11 : 9); g.textAlign = 'center';
-  if (big) { const a = Math.PI * 0.78; for (const k of [10, 20, 30]) { const r = (k / TOP_KN) * R - 8; g.fillText(String(k), cx + Math.cos(a) * r, cy + Math.sin(a) * r); } if (lim < TOP_KN - 0.4) { const b = Math.PI * 0.62, r = (lim / TOP_KN) * R + 8; g.fillText('power limit', cx + Math.cos(b) * r, cy + Math.sin(b) * r); } }
+  if (big) { const a = Math.PI * 0.78; for (const k of [10, 20, 30]) { const r = (k / TOP_KN) * R - 8; g.fillText(String(k), cx + Math.cos(a) * r, cy + Math.sin(a) * r); } if (lim < TOP_KN - 0.4) { const b = Math.PI * 0.62, r = (lim / TOP_KN) * R + 8; word(g, 'power limit', cx + Math.cos(b) * r, cy + Math.sin(b) * r, C.dim, 10); } }
 
   // Compass card, turning under the ship.
   for (let d = 0; d < 360; d += 10) { const a = (d * Math.PI) / 180 - v.frame, major = d % 30 === 0, r0 = R + 2, r1 = R + (major ? 7 : 4); line(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, major ? 1.25 : 1, css(C.edge, major ? 0.9 : 0.5)); }

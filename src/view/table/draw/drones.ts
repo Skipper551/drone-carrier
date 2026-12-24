@@ -128,7 +128,7 @@ export function drones(c: Ctx): void {
       if (d.place.kind === 'wreck') { const poly = frame(d, x, y, p.h, p.s); b.poly(poly, C.bad, 0.55, 'cross', DRONE_KEY(d)); }
       const want = labelAt(d, { ...p, x, y }); let e = eased.get(d.id); if (!e || Math.hypot(e.x - want.x, e.y - want.y) > 90) { e = { ...want }; eased.set(d.id, e); }
       const k = 1 - Math.exp(-c.dt * 12); e.x += (want.x - e.x) * k; e.y += (want.y - e.y) * k; p.lx = e.x; p.ly = e.y;
-      if (p === list[0] && p.a > 0.4 && (p.s > 3 || selected || hover)) label(c, d, m, e.x, e.y, p);
+      if (p === list[0] && p.a > 0.4 && (c.game.ui.layer !== 'sea' || selected || hover)) label(c, d, m, e.x, e.y, p);
     }
   }
   b.lum = 1; for (const id of eased.keys()) if (!act.placed.has(id)) eased.delete(id);

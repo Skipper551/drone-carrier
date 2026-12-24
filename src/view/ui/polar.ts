@@ -9,7 +9,7 @@ import type { Layout } from '../table/layout.ts';
 import { C, css } from '../table/theme.ts';
 import { focusMode, landCraft, launchCraft, margin, windAt, type Craft, type Mode } from './craft.ts';
 import { cue } from './cue.ts';
-import { attr, h, style, text } from './dom.ts';
+import { attr, h, show, style, text } from './dom.ts';
 import { bestForBoth, buildPatch, drawPolar, TOP_KN, type Patch, type PolarView } from './polar-draw.ts';
 
 const R1 = 146, CARD1 = 26, W1 = 372, H1 = 474, GROW = 0.14;
@@ -50,18 +50,19 @@ export class WindPolar {
     e.addEventListener('pointerup', () => this.release()); e.addEventListener('pointercancel', () => this.cancel()); e.addEventListener('lostpointercapture', () => { if (this.grab) this.cancel(); });
     e.addEventListener('pointerenter', () => { this.hot = true; }); e.addEventListener('pointerleave', () => { this.hot = false; }); e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     e.addEventListener('keydown', (ev) => { const d: Record<string, [number, number]> = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 2], ArrowDown: [0, -2] }, k = d[ev.key]; if (k) { act.steer(k[0], k[1]); ev.preventDefault(); ev.stopPropagation(); } });
-    for (const [k, label, big] of [['hdg', 'Heading', 1], ['spd', 'Speed', 1], ['wind', 'True wind', 0], ['cat', 'At the catapults', 0], ['strip', 'Down the strip', 0]] as const) { const v = h('div', 'v' + (big ? ' big' : '')); this.read.append(h('div', 'k', label), v); this.cells[k] = v; }
+    for (const [k, label, big] of [['hdg', 'Heading', 1], ['spd', 'Speed', 1], ['wind', 'True wind', 0], ['cat', 'At the catapults', 0], ['strip', 'Down the strip', 0], ['win', 'Next 90 seconds', 0]] as const) { const v = h('div', 'v' + (big ? ' big' : '')); this.read.append(h('div', 'k', label), v); this.cells[k] = v; }
   }
   get held(): boolean { return !!this.grab; }
 
   resize(L: Layout): void {
-    this.L = L; const p = L.helm, d = Math.min(p.h - 12, 200, p.w - 126), r = d / 2 - 18; this.c0 = { x: p.x + p.w - d / 2 - 6, y: p.y + p.h / 2, r };
-    const w = Math.min(W1, L.W - 8), hh = Math.min(H1, L.H - 8), r1 = Math.min(R1, w / 2 - CARD1 - 14, (hh - 122) / 2 - CARD1); this.box = { x: Math.max(4, Math.min(p.x, L.W - w - 4)), y: L.H - 8 - hh };
-    this.c1 = { x: this.box.x + w / 2, y: this.box.y + hh - r1 - CARD1 - 8, r: r1 }; const x = Math.min(this.box.x, p.x), y = Math.min(this.box.y, p.y), W = Math.max(this.box.x + w, p.x + p.w) - x, H = L.H - y, dpr = Math.min(2, devicePixelRatio || 1);
+    this.L = L; const p = L.helm, d = Math.min(p.h - 12, p.w - 126), r = d / 2 - (d > 250 ? 25 : 18); this.c0 = { x: p.x + p.w - d / 2 - 6, y: p.y + p.h / 2, r };
+    // A dial that is large enough already stays where it is, and only the odds rise above it. A small one grows.
+    this.stay = r >= 112; const w = this.stay ? p.w : Math.min(W1, L.W - 8), hh = this.stay ? 116 : Math.min(H1, L.H - 8), r1 = this.stay ? r : Math.min(R1, w / 2 - CARD1 - 14, (hh - 122) / 2 - CARD1); this.box = { x: Math.max(4, Math.min(p.x, L.W - w - 4)), y: this.stay ? p.y - hh - 6 : L.H - 8 - hh };
+    this.c1 = this.stay ? this.c0 : { x: this.box.x + w / 2, y: this.box.y + hh - r1 - CARD1 - 8, r: r1 }; const x = Math.min(this.box.x, p.x), y = Math.min(this.box.y, p.y), W = Math.max(this.box.x + w, p.x + p.w) - x, H = L.H - y, dpr = Math.min(2, devicePixelRatio || 1);
     this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr); this.canvas.style.cssText = `left:${x}px;top:${y}px;width:${W}px;height:${H}px`; this.org = { x, y, W, H, dpr, w, hh };
-    const hd = r + 18; style(this.hand, 'left', this.c0.x - p.x - hd - 1 + 'px'); style(this.hand, 'top', this.c0.y - p.y - hd - 1 + 'px'); style(this.hand, 'width', hd * 2 + 'px'); style(this.hand, 'height', hd * 2 + 'px');
+    const hd = d / 2; style(this.hand, 'left', this.c0.x - p.x - hd - 1 + 'px'); style(this.hand, 'top', this.c0.y - p.y - hd - 1 + 'px'); style(this.hand, 'width', hd * 2 + 'px'); style(this.hand, 'height', hd * 2 + 'px');
   }
-  private org = { x: 0, y: 0, W: 1, H: 1, dpr: 1, w: 1, hh: 1 };
+  private stay = false; private org = { x: 0, y: 0, W: 1, H: 1, dpr: 1, w: 1, hh: 1 };
   private local(e: PointerEvent): { x: number; y: number } { const b = this.root.getBoundingClientRect(), k = b.width / this.L.W || 1; return { x: (e.clientX - b.left) / k, y: (e.clientY - b.top) / k }; }
   private get s(): SimState { return this.act.s; }
 
@@ -107,7 +108,7 @@ export class WindPolar {
     const o = this.want ?? { heading: sh.orderedHeading, speed: sh.orderedSpeed }; this.foresee(o, now);
     const c = this.cells, turning = Math.abs(wrapPi(sh.orderedHeading - sh.heading)) > 0.012, speeding = Math.abs(sh.orderedSpeed - sh.speed) > 0.3;
     text(c.hdg!, deg3(sh.heading) + (turning ? ' > ' + deg3(sh.orderedHeading) : '')); text(c.spd!, Math.round(kn(sh.speed)) + (speeding ? '>' + Math.round(kn(sh.orderedSpeed)) : '') + ' kn'); text(c.wind!, `${deg3(s.env.windFrom)}  ${Math.round(kn(s.env.windSpeed))} kn`);
-    const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip));
+    const term = (a: { head: number; cross: number }): string => `HD ${String(Math.round(kn(a.head))).padStart(2)} CR ${Math.round(Math.abs(kn(a.cross)))}${side(a.cross).trim()}`; text(c.cat!, term(w.cat)); text(c.strip!, term(w.strip)); const tall = this.L.helm.h > 285 && !this.L.compact; show(c.win!, tall); show(c.win!.previousElementSibling as HTMLElement, tall); if (tall) text(c.win!, this.windowLine().text);
     attr(this.hand, 'aria-valuetext', `Heading ${deg3(sh.orderedHeading)}, ${Math.round(kn(sh.orderedSpeed))} knots`); style(this.hand, 'cursor', this.grab ? 'none' : 'grab');
     style(this.canvas, 'display', visible ? 'block' : 'none'); if (!visible) return;
     if (this.grown > 0 || now - this.drawn > 0.03) { this.drawn = now; this.paint(o, now); }
@@ -148,10 +149,10 @@ export class WindPolar {
     const g = this.g, { x, y, W, H, dpr, w, hh } = this.org, t = this.grown * this.grown * (3 - 2 * this.grown), cx = lerp(this.c0.x, this.c1.x, t) - x, cy = lerp(this.c0.y, this.c1.y, t) - y, R = lerp(this.c0.r, this.c1.r, t);
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     if (t > 0) {
-      const p = this.L.helm, bx = lerp(p.x, this.box.x, t) - x, by = lerp(p.y, this.box.y, t) - y, bw = lerp(p.w, w, t), bh = lerp(p.h, hh, t); g.fillStyle = css(C.panel); g.fillRect(bx, by, bw, bh); g.lineWidth = 1; g.strokeStyle = css(C.edge); g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+      const p = this.L.helm, u = this.stay ? 1 : t, bx = lerp(p.x, this.box.x, u) - x, by = lerp(p.y, this.box.y, u) - y, bw = lerp(p.w, w, u), bh = lerp(p.h, hh, u); g.globalAlpha = this.stay ? t : 1; g.fillStyle = css(C.panel); g.fillRect(bx, by, bw, bh); g.lineWidth = 1; g.strokeStyle = css(C.edge); g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1); g.globalAlpha = 1;
       if (t > 0.85) { g.globalAlpha = (t - 0.85) / 0.15; this.strip(g, bx + 14, by + 10, bw - 28, o); g.globalAlpha = 1; }
     }
-    const v = this.view(cx, cy, R); v.grown = t; if (this.grab) v.frame = this.grab.frame; drawPolar(g, v); void now;
+    const v = this.view(cx, cy, R); v.grown = this.stay ? 1 : t; if (this.grab) v.frame = this.grab.frame; drawPolar(g, v); void now;
   }
   /** Header, ninety seconds of odds with her heel under them, and the figures for the settled course. */
   private strip(g: CanvasRenderingContext2D, x: number, y: number, w: number, o: { heading: number; speed: number }): void {

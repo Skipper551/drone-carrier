@@ -1,6 +1,6 @@
 import type { Order, Ref, SimState } from '../../sim/index.ts';
 import { airborne, findDrone, q } from '../../sim/index.ts';
-import { CATS } from '../../sim/data/layout.ts';
+import { CATS, DECK } from '../../sim/data/layout.ts';
 import { actionsFor, nameOf } from '../table/actions.ts';
 import { clamp, lerp, stripStatus } from '../table/ctx.ts';
 import type { Interact } from '../table/interact.ts';
@@ -45,15 +45,15 @@ export class Overlay {
 
   private catPlates(s: SimState, v: LevelView, on: boolean): void {
     for (const id of ['C1', 'C2'] as const) {
-      const o = this.cats[id], d = s.drones.find((x) => { const c = catOf(x); return c === id || (id === 'C2' && c === 'PAD'); }), st = s.deck.cats.find((c) => c.id === id)!, tight = st.phase === 'tension' || d?.phase === 'launch', vis = on && !!d && v.s > 2.4 && st.phase !== 'firing'; show(o.el, vis); this.act.plateSays[id] = false; if (!vis || !d) { o.ref = null; continue; }
+      const o = this.cats[id], d = s.drones.find((x) => { const c = catOf(x); return c === id || (id === 'C2' && c === 'PAD'); }), st = s.deck.cats.find((c) => c.id === id)!, tight = st.phase === 'tension' || d?.phase === 'launch', vis = on && !!d && v.s > 2 && st.phase !== 'firing'; show(o.el, vis); this.act.plateSays[id] = false; this.act.plateW[id] = 0; if (!vis || !d) { o.ref = null; continue; }
       const cat = catOf(d) ?? id, chk = q.launchCheck(s, d.id, cat), blocked = chk.blocked[0], good = chk.odds.good, risk = !blocked && good < 0.95; o.ref = { kind: 'drone', id: d.id }; o.stop = tight;
       text(o.go, tight ? 'STOP' : risk ? `LAUNCH ${pct(good)}` : 'LAUNCH'); toggle(o.go, 'go', !risk && !blocked && !tight); toggle(o.go, 'risk', risk && !tight); toggle(o.go, 'off', !!blocked && !tight); o.go.title = `${tight ? 'Stop the launch of' : 'Launch'} ${d.tail}`;
-      const why = tight ? 'Building up' : blocked ? blocked.text : oddsLine(good, chk.factors[0]); text(o.why, why); show(o.why, !!why); this.act.plateSays[id] = !!why; const heavy = cat === 'PAD';
-      const room = this.L.main.x + this.L.main.w - o.el.offsetWidth - 2; at(o.el, Math.min(room, v.x + (CATS[id].from.x + (heavy ? 34 : 13.4)) * v.s), v.y + CATS[id].from.y * v.s - 15);
+      const why = tight ? 'Building up' : blocked ? blocked.text : oddsLine(good, chk.factors[0]); text(o.why, why); show(o.why, !!why); this.act.plateSays[id] = !!why; this.act.plateW[id] = o.go.offsetWidth; const heavy = cat === 'PAD';
+      const room = this.L.main.x + this.L.main.w - o.el.offsetWidth - 2; at(o.el, Math.min(room, v.x + (CATS[id].from.x + (heavy ? 34 : 13.4)) * v.s), v.y + CATS[id].from.y * v.s - 15 - (id === 'C2' && why && !heavy ? o.why.offsetHeight + 2 : 0)); style(o.el, 'flex-direction', id === 'C2' && !heavy ? 'column-reverse' : 'column');
     }
   }
   private landPlate(s: SimState, v: LevelView, on: boolean): void {
-    const o = this.land, st = stripStatus(s), d = nextLander(s), vis = on && v.s > 2.4 && (!this.L.compact || !!d); show(o.el, vis); if (!vis) return; at(o.el, v.x - 71 * v.s, v.y - 22 * v.s);
+    const o = this.land, st = stripStatus(s), d = nextLander(s), vis = on && v.s > 2 && (!this.L.compact || !!d); show(o.el, vis); if (!vis) return; at(o.el, v.x + (DECK.x0 + 17) * v.s, v.y - 23 * v.s);
     if (!d) { text(o.who, 'Landing strip'); if (o.num.data) o.num.data = ''; const w = st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : st.status === 'foul' ? 'Foul' : 'Closed'; text(o.small, w); show(o.odds, st.status !== 'foul' && st.status !== 'closed'); toggle(o.odds, 'plain', true); show(o.why, false); show(o.go, false); return; }
     const chk = q.landCheck(s, d.id), good = chk.odds.good, final = d.phase === 'final', blocked = final ? undefined : chk.blocked[0]; o.id = d.id; toggle(o.odds, 'plain', false); o.act = final ? 'waveOff' : 'land'; show(o.odds, true);
     text(o.who, `${d.tail} ${final ? 'on final' : d.phase === 'marshal' ? 'next to land' : 'coming home'}`); const n = pct(good) + ' '; if (o.num.data !== n) o.num.data = n; text(o.small, 'to land clean'); toggle(o.odds, 'warn', good < 0.9 && good >= 0.6); toggle(o.odds, 'bad', good < 0.6);

@@ -32,25 +32,25 @@ I computed the angles, pixel sizes, contrast and colour-blind separation below f
 
 ## 1. Table layout
 
-`s = min((W − 472)/220, (H − 300)/102)` px per metre. Positions are fixed and never reflow.
+`s = min((W − 440)/220, (H − 300)/102)` px per metre. Positions are fixed and never reflow.
 
-| Zone | 1440x900 (s 4.4) | 1920x1080 (s 6.58) |
+| Zone | 1440x900 (s 4.55) | 1920x1080 (s 6.73) |
 |---|---|---|
 | Top bar | y 0–40 | y 0–44 |
-| Landing stack | x 12–120, y 52–525 | x 12–120, y 56–751 |
-| Flight deck | x 132–1100, y 52–290 | x 132–1580, y 56–411 |
-| Lift shaft gap | y 290–314 | y 411–435 |
-| Lower slot (hangar) | y 314–525 | y 435–751 |
-| Right column | x 1112–1428 | x 1592–1908 |
-| Dock | x 12–1100, y 537–888 | x 12–1580, y 763–1068 |
+| Landing stack | x 12–120, y 52–540 | x 12–120, y 56–766 |
+| Flight deck | x 132–1132, y 52–297 | x 132–1612, y 56–419 |
+| Lift shaft gap | y 297–321 | y 419–443 |
+| Lower slot (hangar) | y 321–540 | y 443–766 |
+| Right column | x 1144–1428 | x 1624–1908 |
+| Dock | x 12–1132, y 552–888 | x 12–1612, y 778–1068 |
 
-A 1440x900 laptop gives about 1440x789 inside Chrome (s 4.4 as well, spot pitch 62 px). Test that size too.
+A 1440x900 laptop gives about 1440x789 inside Chrome (s 4.55 as well; the dock is 225 px high there). Test that size too.
 
 **Contents**
 - **Top bar:** clock, speed buttons, active tasking and its deadline, confidence, settings.
 - **Landing stack:** airborne drones, next to land lowest. It sits beside the strip's approach end, so the order reads as a queue. Each row has silhouette, tail, battery and minutes of margin.
 - **Right column:** crises (up to 3 cards, only when present), tasking cards, selection card, then the last 4 reports.
-- **Dock, left to right (1440 / 1920 widths):** helm and wind 320/380, sea inset 212/201, power 264/400, contextual slot 268/476. The slot shows weapon mounts if a hostile is known, else crew if damage exists, else rules that recently fired.
+- **Dock, left to right (1440 / 1920 widths):** helm and wind 440/408, sea inset 300/290, power 364/400, contextual slot 364/478. The dial takes the full height of the dock. Where it is large (radius over 112 px) it is steered in place and only the 90 second odds rise above it; where it is small it grows while held. When the dock is at least 300 px high and under 1300 px wide, power stands above the contextual slot in one column; otherwise they stand side by side. The slot shows weapon mounts if a hostile is known, else crew if damage exists, else rules that recently fired.
 
 **Hidden until needed**
 - Power priority order, reactor heat under 60%, wear, history, crew names.

@@ -19,7 +19,8 @@ describe('table layout', () => {
     const deck = toSheet(L.decks[0], DECK.x0, DECK.y0), bow = toSheet(L.decks[1], DECK.x1, 26); expect(deck.x).toBeGreaterThanOrEqual(L.main.x - 1); expect(deck.y).toBeGreaterThanOrEqual(L.main.y - 1); expect(bow.x).toBeLessThanOrEqual(L.main.x + L.main.w + 1); expect(bow.y).toBeLessThanOrEqual(L.main.y + L.main.h + 1);
   });
   test('matches the sizes in the interface specification at 1440 x 900', () => {
-    const L = computeLayout(1440, 900); expect(L.s).toBeCloseTo(4.4, 2); expect(L.stack.w).toBeCloseTo(108, 0); expect(L.right.w).toBeCloseTo(316, 0); expect(L.dock.y).toBeCloseTo(536.8, 1); expect(L.dock.h).toBeCloseTo(351.2, 1);
+    const L = computeLayout(1440, 900); expect(L.s).toBeCloseTo(1000 / 220, 3); expect(L.stack.w).toBeCloseTo(108, 0); expect(L.right.w).toBeCloseTo(284, 0); expect(L.dock.y).toBeCloseTo(551.6, 1); expect(L.dock.h).toBeCloseTo(336.4, 1);
+    expect(L.helm.w).toBeCloseTo(440, 0); expect(L.sea.w).toBeCloseTo(300, 0); expect(L.power.w).toBeCloseTo(364, 0); expect(L.slot.y).toBeCloseTo(L.power.y + L.power.h + 8, 3); expect(L.slot.h).toBeGreaterThan(135);
   });
   test('the chart inset is there on every laptop size we support', () => { for (const [W, H] of [[1440, 900], [1440, 789], [1920, 1080]] as const) expect(computeLayout(W, H).sea.w).toBeGreaterThan(170); });
   test('sheet and ship coordinates round-trip on every layer', () => {

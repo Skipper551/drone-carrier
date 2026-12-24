@@ -71,6 +71,8 @@
 .dc .dock .cap { position: absolute; left: 10px; top: 7px; }
 .dc .helm .read { position: absolute; left: 10px; top: 26px; width: 118px; }
 .dc .helm .read .k { font-size: 11px; color: var(--dim); margin-top: 5px; line-height: 1.2; } .dc .helm .read .v { font-family: "DC Colon", "B612 Mono", monospace; font-size: 12px; white-space: nowrap; } .dc .helm .read .v.big { font-size: 17px; }
+.dc .helm .read .k:last-of-type { margin-top: 5px; } .dc .slot { container-type: size; } @container (min-width: 300px) { .dc .mrow > div:first-child { display: flex; gap: 8px; align-items: baseline; } }
+.dc .helm .read .v:last-child { width: 104px; white-space: normal; font-family: inherit; line-height: 1.35; }
 .dc .hand { position: absolute; border-radius: 50%; cursor: grab; pointer-events: auto; touch-action: none; }
 .dc canvas.polar { position: absolute; pointer-events: none; z-index: 40; }
 

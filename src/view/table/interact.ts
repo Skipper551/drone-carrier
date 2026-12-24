@@ -48,6 +48,8 @@ export class Interact {
   lastInput = 0;
   /** Catapults whose launch plate is showing a reason. */
   plateSays: Record<string, boolean> = {};
+  /** Width of each launch plate, so the limits can stand beside it. */
+  plateW: Record<string, number> = {};
   /** Where that order would take her, for the chart. */
   track: HelmSample[] | null = null;
   placed = new Map<number, Placed[]>();

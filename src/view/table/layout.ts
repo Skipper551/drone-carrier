@@ -23,23 +23,27 @@ export interface LevelView { x: number; y: number; s: number; lum: number; a: nu
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 const LEN = DECK.x1 - DECK.x0, DECK_H = 54, HANGAR_TOP = 22, HANGAR_H = 48, ENG_TOP = 22, ENG_H = 44, GAP = 24, PAD = 12;
 
+/** Narrowest side columns, and all the width the plan does not get. */
+const STACK_W = 108, RIGHT_W = 284, SIDES = STACK_W + RIGHT_W + 4 * PAD;
+
 export function computeLayout(W: number, H: number): Layout {
   const compact = W < 900 || H < 500, portrait = H > W;
   if (compact) return compactLayout(W, H, portrait);
   const topH = W >= 1800 ? 44 : 40, y0 = topH + PAD;
-  const s = Math.max(2, Math.min((W - 472) / LEN, (H - 300) / 102)), deckW = LEN * s, free = W - deckW - 4 * PAD;
-  const stackW = clamp(108 + (free - 424) * 0.48, 108, 190), rightW = clamp(free - stackW, 316, clamp(W * 0.235, 316, 404));
+  const s = Math.max(2, Math.min((W - SIDES) / LEN, (H - 300) / 102)), deckW = LEN * s, free = W - deckW - 4 * PAD, spare = STACK_W + RIGHT_W;
+  const stackW = clamp(STACK_W + (free - spare) * 0.48, STACK_W, 190), rightW = clamp(free - stackW, RIGHT_W, clamp(W * 0.235, RIGHT_W, 404));
   const rightX = W - PAD - rightW, bottom = y0 + 102 * s + GAP, dockY = bottom + PAD, dockH = H - PAD - dockY;
   const mainX = PAD + stackW + PAD, main = { x: mainX, y: y0, w: rightX - PAD - mainX, h: bottom - y0 };
   const dock = { x: PAD, y: dockY, w: rightX - 2 * PAD, h: dockH }, g = 8;
   // On narrow windows the chart inset goes first: layer 4 shows the same thing.
-  const roomy = dock.w >= 980, helmW = clamp(dock.w * 0.294, 316, 380), seaW = roomy ? clamp(dockH, 180, 230) : 0, rest = dock.w - helmW - (roomy ? seaW + g : 0) - 2 * g, powerW = clamp(rest * 0.5, 200, 400);
+  // The dial takes all the height there is. A tall, not very wide dock has power above the crew slot.
+  const roomy = dock.w >= 980, stacked = roomy && dockH >= 300 && dock.w < 1300, helmW = clamp(dockH + 118, 316, 440), seaW = roomy ? clamp(dockH, 180, 300) : 0, rest = dock.w - helmW - (roomy ? seaW + g : 0) - (stacked ? g : 2 * g), powerW = stacked ? rest : clamp(rest * 0.5, 200, 400), powerH = stacked ? Math.round((dockH - g) * 0.57) : dockH;
   const at = (x: number, w: number): Rect => ({ x, y: dockY, w, h: dockH }), px = PAD + helmW + (roomy ? seaW + g : 0) + g;
   const deckX = main.x + (main.w - deckW) / 2 + (LEN / 2) * s;
   return {
     W, H, compact, portrait, s, top: { x: 0, y: 0, w: W, h: topH }, stack: { x: PAD, y: y0, w: stackW, h: bottom - y0 }, main,
     right: { x: rightX, y: y0, w: rightW, h: H - PAD - y0 }, dock,
-    helm: at(PAD, helmW), sea: at(PAD + helmW + g, seaW), power: at(px, powerW), slot: at(px + powerW + g, rest - powerW),
+    helm: at(PAD, helmW), sea: at(PAD + helmW + g, seaW), power: { ...at(px, powerW), h: powerH }, slot: stacked ? { x: px, y: dockY + powerH + g, w: rest, h: dockH - powerH - g } : at(px + powerW + g, rest - powerW),
     decks: {
       0: { x: deckX, y: y0 + (DECK_H / 2) * s, s, lum: 1, a: 1 },
       1: { x: deckX, y: y0 + DECK_H * s + GAP + HANGAR_TOP * s, s, lum: 1, a: 1 },
