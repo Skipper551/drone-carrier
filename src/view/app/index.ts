@@ -78,7 +78,7 @@ export class App {
   private draw(f: Frame): void {
     const r = this.renderer, out = this.glassInView(); r.info.reset(); r.clear(); this.eyes();
     // Tinted glass keeps the sky dimmer than the table. At the window the eye opens up.
-    this.exposure = lerp(this.exposure, lerp(0.78, 1.05, this.rig.atWindow), ease(f.dt, 0.3));
+    this.exposure = lerp(this.exposure, lerp(0.78, 1.05, this.rig.atWindow) * (1 + 0.7 * (1 - this.outside.atmos.day)), ease(f.dt, 0.3));
     if (out) { this.outside.update(f, this.far); r.toneMappingExposure = this.orbit ? 1 : this.exposure; r.render(this.outside.scene, this.far); r.clearDepth(); }
     if (!this.orbit) { r.toneMappingExposure = 1; r.render(this.bridge.scene, this.rig.camera); }
     this.counts.calls = r.info.render.calls; this.counts.triangles = r.info.render.triangles; this.counts.outside = out;

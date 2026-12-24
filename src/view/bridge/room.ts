@@ -151,9 +151,9 @@ export function glassPanes(): THREE.Mesh {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { uTint: { value: 0.3 }, uGlow: { value: 1 }, uRain: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uTint: { value: 0.3 }, uGlow: { value: 1 }, uRain: { value: 0 }, uTime: { value: 0 }, uOut: { value: new THREE.Color() } },
     vertexShader: 'varying vec3 vP; varying vec3 vN; void main(){ vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vP; varying vec3 vN; uniform float uTint, uGlow, uRain, uTime;
+    fragmentShader: `varying vec3 vP; varying vec3 vN; uniform float uTint, uGlow, uRain, uTime; uniform vec3 uOut;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main(){
         vec3 V = normalize(cameraPosition - vP); float f = pow(1.0 - abs(dot(V, normalize(vN))), 4.0);
@@ -161,9 +161,12 @@ export function glassPanes(): THREE.Mesh {
         float smear = exp(-pow((vP.y - 0.62) * 2.6, 2.0)) * exp(-vP.x * vP.x * 0.05);
         vec3 c = vec3(0.010, 0.016, 0.018) + vec3(0.030, 0.040, 0.042) * smear * uGlow; float a = clamp(uTint + f * 0.35, 0.0, 0.85);
         if (uRain > 0.01) {
-          // Drops cling and run down the leaning glass.
-          vec2 q = vec2(abs(vN.x) > abs(vN.z) ? vP.z : vP.x, vP.y) * vec2(26.0, 9.0); q.y += uTime * (0.35 + h(vec2(floor(q.x), 3.0)) * 1.4); vec2 id = floor(q), p = fract(q) - 0.5; float r = h(id);
-          float d = smoothstep(0.32, 0.05, length(p * vec2(1.0, 0.75) + (r - 0.5) * 0.4)) * step(1.0 - uRain * 0.75, r); c += vec3(0.10, 0.12, 0.125) * d; a = mix(a, 0.5, d * 0.8);
+          // Small beads that cling and dry, and a few that gather, let go and run, pushed aft by the wind. Each is a lens: sky below, sea above.
+          vec2 q = vec2(abs(vN.x) > abs(vN.z) ? vP.z : vP.x, vP.y), g = q * 34.0; vec2 id = floor(g); float r = h(id), life = fract(uTime * (0.03 + 0.05 * h(id + 7.0)) + r), size = (0.10 + 0.20 * h(id + 3.0)) * smoothstep(0.0, 0.15, life) * (1.0 - smoothstep(0.7, 1.0, life));
+          vec2 p = fract(g) - 0.5 - (vec2(h(id + 1.0), h(id + 2.0)) - 0.5) * 0.5; float bead = step(1.0 - 0.42 * uRain, h(id + floor(uTime * 0.03 + r) + 11.0)) * (1.0 - smoothstep(size * 0.6, size, length(p))), lens = bead * (0.35 - p.y / max(size, 0.02) * 0.8);
+          float cx = q.x * 9.0 + 0.22 * sin(q.y * 7.0 + floor(q.x * 9.0) * 2.4) + 0.10 * sin(q.y * 23.0), col = floor(cx), k = h(vec2(col, 5.0)), run = q.y * 0.55 + uTime * (0.10 + 0.32 * k) + k * 9.0, cell = floor(run), y = fract(run), x = (fract(cx) - 0.5) - (h(vec2(col, cell)) - 0.5) * 0.4, on = step(1.0 - 0.6 * uRain, h(vec2(col + 3.0, cell)));
+          float head = on * (1.0 - smoothstep(0.5, 1.0, length(vec2(x / 0.065, (y - 0.10) / 0.012)))), trail = on * (1.0 - smoothstep(0.012, 0.035, abs(x))) * smoothstep(0.10, 0.13, y) * (1.0 - smoothstep(0.13, 0.75, y));
+          float bright = max(0.0, lens) + head * 0.75 + trail * 0.16, dark = bead * max(0.0, 0.5 - lens) + head * 0.2; c += uOut * bright * 0.9 + vec3(0.022, 0.020, 0.017) * bright * uGlow; a = clamp(a + (bead * 0.42 + head * 0.55 + trail * 0.10) + dark * 0.15, 0.0, 0.9);
         }
         gl_FragColor = vec4(c, a);
         #include <colorspace_fragment>

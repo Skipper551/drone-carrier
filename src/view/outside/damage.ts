@@ -26,7 +26,7 @@ export class Damage {
   /** Fire light on the steel. Always there, usually dark, so that no shader has to be rebuilt when something catches fire. */
   readonly glow = new THREE.PointLight(0xff8a3c, 0, 140, 2);
   /** Light of a blast on the windows, gone in a blink. */
-  flash = 0; private flashAt = new THREE.Vector3(); private owed = new Map<string, number>(); private seen = -1; private time = -1; private eye = new THREE.Vector3(); private inv = new THREE.Matrix4(); private light = new THREE.Color();
+  flash = 0; private flashAt = new THREE.Vector3(); private owed = new Map<string, number>(); private seen = -1; private time = -1; private eye = new THREE.Vector3(); private inv = new THREE.Matrix4(); readonly light = new THREE.Color();
 
   constructor() { this.group.add(this.marks.mesh, this.plume.mesh, this.crowd.group, this.glow); this.glow.position.set(0, 4, 0); }
 
