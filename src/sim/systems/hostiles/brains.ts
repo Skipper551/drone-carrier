@@ -228,7 +228,7 @@ function collideStep(s: SimState, a: Actor): void {
 
 export function think(s: SimState, a: Actor): void {
   const def = ACTORS[a.kind], k = a.orders.kind;
-  if (a.side === 'hostile') lookForShip(s, a, def);
+  if (a.side === 'hostile' && k !== 'leave') lookForShip(s, a, def);
   if (k === 'leave') { a.stores.hd = wrapTau(bearing(s.ship.x, s.ship.y, a.pose.x, a.pose.y)); a.stores.sp = def.top; return; }
   if (PLAIN.has(k)) { plain(s, a, def); return; }
   if (a.stores.fuel !== undefined) {

@@ -9,8 +9,9 @@ import { JUDGE, SKILL } from '../../data/crew.ts';
 import { LIFTS } from '../../data/layout.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
 import { BUS_NAME } from '../../data/power.ts';
+import { LIGHTS } from '../../data/ship.ts';
 import { ACTIONS, RULES } from '../../data/rules.ts';
-import type { BusId, CrewTask, Drone, LiftId, Order, OrderSource, Reason, Ref, RuleChip, RuleUntil, SimState, Team } from '../../types.ts';
+import type { BusId, CrewTask, Drone, LiftId, Order, OrderSource, Reason, Ref, RuleChip, RuleUntil, ShipLights, SimState, Team } from '../../types.ts';
 import { teamPreview } from '../crew/api.ts';
 import { doorsOf, isRealDoor } from '../crew/route.ts';
 import { nearestFree, occupantOf } from '../deck/api.ts';
@@ -166,6 +167,7 @@ export const ACTION: Record<string, Act> = {
   bus(s, _x, a) { const b = a['bus'] as BusId, k = n(a, 'notches'); return step(`${k} to ${BUS_NAME[b]}`, { kind: 'bus', id: b }, [want(`bus:${b}`, k)], s.power.want[b] === k ? [] : [{ type: 'power', bus: b, notches: k }]); },
   busFirst(s, _x, a) { const b = a['bus'] as BusId; return step(`${BUS_NAME[b]} first in line for power`, { kind: 'bus', id: b }, [want('priority', b)], s.power.priority[0] === b ? [] : [{ type: 'powerPriority', priority: [b, ...s.power.priority.filter((q) => q !== b)] }]); },
   push(s, _x, a) { const on = a['on'] === 'on'; return step(on ? 'Reactor pushed' : 'Reactor push off', { kind: 'comp', id: 'RCT' }, [want('push', on ? 'on' : 'off')], s.power.push === on ? [] : [{ type: 'push', on }]); },
+  lights(s, _x, a) { const to = a['to'] as ShipLights; return step(`Deck to ${LIGHTS[to].name}`, SHIP, [want('lights', to)], s.ship.lights === to ? [] : [{ type: 'lights', to }]); },
   lift(s, _x, a) { const id = a['lift'] as LiftId, level = n(a, 'level') as 0 | 1, l = s.deck.lifts.find((y) => y.id === id); return step(`${LIFTS[id].name} ${level ? 'down' : 'up'}`, { kind: 'lift', id }, [want(`lift:${id}`, level, 'lift')], l?.target === level ? [] : [{ type: 'liftSend', lift: id, level }]); },
   counterFlood(s) {
     const list = s.ship.list / DEG, side = list > 0 ? 'port' : 'starboard', fill = s.damage.ballast.fill; if (Math.abs(list) >= 0.5 && s.damage.ballast[side] >= 1) return reason('full', `The ${side} tanks are full`, [SHIP]);
@@ -220,12 +222,12 @@ export function world(s: SimState, key: string): string {
   const [k, id] = key.split(':') as [string, string?];
   switch (k) {
     case 'heading': return String(s.ship.orderedHeading); case 'speed': return String(s.ship.orderedSpeed); case 'bus': return String(s.power.want[id as BusId]);
-    case 'push': return s.power.push ? 'on' : 'off'; case 'priority': return s.power.priority.join(' '); case 'door': return s.doors.find((d) => d.id === id)?.state ?? ''; default: return '';
+    case 'push': return s.power.push ? 'on' : 'off'; case 'lights': return s.ship.lights; case 'priority': return s.power.priority.join(' '); case 'door': return s.doors.find((d) => d.id === id)?.state ?? ''; default: return '';
   }
 }
 /** The order that puts a power line back to what it was, null for things that stay as they are. */
 export function putBack(key: string, was: string): Order | null {
   const [k, id] = key.split(':') as [string, string?]; if (!was) return null;
-  return k === 'bus' ? { type: 'power', bus: id as BusId, notches: Number(was) } : k === 'push' ? { type: 'push', on: was === 'on' } : null;
+  return k === 'bus' ? { type: 'power', bus: id as BusId, notches: Number(was) } : k === 'push' ? { type: 'push', on: was === 'on' } : k === 'lights' ? { type: 'lights', to: was as ShipLights } : null;
 }
 export const byRule = (id: number): OrderSource => ({ by: 'rule', ruleId: id });

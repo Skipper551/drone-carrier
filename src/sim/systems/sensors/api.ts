@@ -1,3 +1,4 @@
+import { daylight } from '../ship/api.ts';
 import { bump, emit, report } from '../../core/log.ts';
 import { airborne } from '../../core/state.ts';
 import { bearing, clamp, clamp01, cos, hypot, lerp, sin, smooth, wrapTau } from '../../core/math.ts';
@@ -43,8 +44,6 @@ export function rangeText(m: number): string { return m < 950 ? `${Math.round(m 
 /** "bearing 040, 6.2 km" */
 export function bearingText(s: SimState, c: { x: number; y: number }): string { return `bearing ${three(bearingTo(s, c))}, ${rangeText(rangeTo(s, c))}`; }
 
-/** 0 at night, 1 by day. */
-export function daylight(hour: number): number { return smooth((hour - 5) / 2) * (1 - smooth((hour - 19) / 2)); }
 /** Radar range now on a freighter-sized target, metres. 0 when silent, unpowered or wrecked. */
 export function radarRange(s: SimState): number { return s.sensors.radar === 'silent' ? 0 : radarRangeAt(s, s.power.got.sensors); }
 /** Radar range if it had this many notches. For the power panel's "what would I gain". */

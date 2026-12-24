@@ -38,7 +38,7 @@ export const sentence = (d: Loose): string => cap(tokens(d).map((t) => t.s).join
 
 export interface Tile { label: string; group: string; chip: RuleChip; hint?: string; /** Has settings still to be looked at. */ more: boolean }
 /** Words with one short list of settings: every setting is a tile, which saves a step and reads better than a gap. */
-const FLAT = new Set(['type', 'domain', 'zone', 'go', 'charge', 'wings', 'intoWind', 'push', 'side']);
+const FLAT = new Set(['type', 'domain', 'zone', 'go', 'charge', 'wings', 'intoWind', 'push', 'side', 'lights']);
 /** Where the sentence with gaps says too little to choose by. */
 const PLAIN: Record<string, string> = {
   'if:shots': 'it has … shots left', 'if:type': 'it is of one type', 'if:speed': 'she makes … knots', 'if:bus': 'a power line has … notches', 'if:stack': '… drones wait to land', 'if:placeFree': 'some places are free', 'if:teamFree': 'a team is free',
@@ -77,7 +77,7 @@ export function setChip(d: Draft, slot: Slot, c: RuleChip): void {
 }
 const SHORT: Record<string, string> = {
   batteryBelow: 'battery under {value}%', batteryAbove: 'charged to {value}%', spareBelow: '{seconds} s to spare', hullBelow: 'hull under {value}%', onStation: 'on station', stacked: 'in the stack', boltered: 'missed the wires', ready: 'ready to go', linkLost: 'link lost', linkBack: 'link back', empty: 'out of shots', workDone: 'work done', towWaits: 'tow waits',
-  fire: 'fire', smoke: 'smoke over {value}%', water: 'water over {value}%', list: 'list over {degrees}°', heat: 'reactor at {value}%', capacitorBelow: 'capacitors under {value}%', stackOf: '{count} wait to land', stripFoul: 'strip foul', stripClear: 'strip clear', placeFree: 'place free', liftThere: 'lift there', every: 'every {seconds} s', newContact: 'new', hostile: 'hostile', near: 'within {km} km', offered: 'offered', unmanned: 'nobody on it',
+  fire: 'fire', smoke: 'smoke over {value}%', water: 'water over {value}%', list: 'list over {degrees}°', heat: 'reactor at {value}%', capacitorBelow: 'capacitors under {value}%', stackOf: '{count} wait to land', onFinal: 'somebody lands', stripFoul: 'strip foul', stripClear: 'strip clear', placeFree: 'place free', liftThere: 'lift there', every: 'every {seconds} s', newContact: 'new', hostile: 'hostile', near: 'within {km} km', offered: 'offered', unmanned: 'nobody on it',
 };
 /** A name nobody has to type: who, when and what, as much of it as fits. */
 export function nameFor(s: SimState, d: Pick<Draft, 'scope' | 'when' | 'then' | 'id'>): string {

@@ -8,7 +8,7 @@ import { roll } from '../../core/rng.ts';
 import { airborne, findDrone, onBoard } from '../../core/state.ts';
 import type { AirgroupEntry, Act, Cond } from '../../data/scenario.ts';
 import { makeDrone } from '../../create.ts';
-import { spawnActor, spawnRaid } from '../hostiles/api.ts';
+import { orderActor, spawnActor, spawnRaid } from '../hostiles/api.ts';
 import { landCheck, launchCheck } from '../flight/api.ts';
 import { setWeather } from '../ship/api.ts';
 import type { Actor, ActorKind, CompState, Drone, RuleDef, SimState } from '../../types.ts';
@@ -103,6 +103,8 @@ export const CONDS: Record<string, CondDef> = {
   },
   compartment: { label: 'a compartment has', args: [arg('comp', 'comp', 'compartment'), arg('what', 'choice', 'of', { options: ['fire', 'smoke', 'water', 'damage'] }), arg('above', 'number', 'above')], test: (s, a) => { const c = comp(s, t(a, 'comp')); return !!c && (a['what'] === 'damage' ? 1 - c.health : (c as unknown as Record<string, number>)[t(a, 'what')]!) > n(a, 'above'); } },
   rules: { label: 'standing rules in use', args: [arg('count', 'number', 'at least')], test: (s, a) => s.rules.filter((r) => r.enabled).length >= n(a, 'count', 1) },
+  lights: { label: 'the deck lights are', args: [arg('to', 'choice', 'to', { options: ['dark', 'landing', 'flood'] })], test: (s, a) => s.ship.lights === a['to'] },
+  watched: { label: 'the ship has been seen lately', args: [arg('seconds', 'number', 'within seconds', { optional: true }), arg('by', 'text', 'by this kind', { optional: true })], test: (s, a) => s.enemy.seenAt !== null && s.time - s.enemy.seenAt < n(a, 'seconds', 5) && (!a['by'] || s.actors.some((x) => x.id === s.enemy.by && x.kind === a['by'])) },
   raidOver: { label: 'no hostile is coming any more', args: [], test: (s) => s.actors.every((x) => x.side !== 'hostile' || x.dead || x.orders.kind === 'leave' || x.kind === 'jamDrone' || x.kind === 'recon') && !s.projectiles.some((p) => p.side === 'hostile') },
   hostilesLeft: { label: 'hostiles left at most', args: [arg('count', 'number', 'at most')], test: (s, a) => s.actors.filter((x) => x.side === 'hostile' && !x.dead).length <= n(a, 'count') },
 };
@@ -148,6 +150,8 @@ export const ACTS: Record<string, ActDef> = {
       }
     },
   },
+  tip: { label: 'the other side looks for the ship in the wrong place', args: [...PLACE], run: (s, a) => { const p = place(s, a); s.enemy = { seenAt: s.time - 60, x: p.x, y: p.y, vx: 0, vy: 0, err: 2000, by: null }; } },
+  retreat: { label: 'a hostile turns for home', args: [arg('key', 'actor', 'vessel')], run: (s, a) => { const x = keyed(s, t(a, 'key')); if (x && !x.dead) orderActor(x, 'leave'); } },
   raid: {
     label: 'a wave of hostiles comes', args: [arg('key', 'text', 'key'), arg('kind', 'text', 'kind'), arg('count', 'number', 'how many'), arg('bait', 'number', 'of them decoys', { optional: true }), arg('bearing', 'number', 'from, degrees'), arg('range', 'number', 'metres away'), arg('spread', 'number', 'metres apart', { optional: true })],
     run: (s, a) => { spawnRaid(s, { kind: t(a, 'kind', 'loiter') as ActorKind, count: n(a, 'count', 1), bearing: n(a, 'bearing') * DEG, range: n(a, 'range', 15000), spread: n(a, 'spread', 700), bait: n(a, 'bait') }).forEach((x, i) => { if (a['key']) s.scenario.vars[`actor:${t(a, 'key')}${i ? i + 1 : ''}`] = x.id; }); },

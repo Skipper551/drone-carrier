@@ -67,6 +67,7 @@ export interface EnvState {
   rate: { windFrom: number; windSpeed: number; seaState: number; rain: number; fog: number };
 }
 
+export type ShipLights = 'dark' | 'landing' | 'flood';
 export interface ShipState {
   x: number; y: number; px: number; py: number;
   heading: number; pheading: number;
@@ -89,6 +90,8 @@ export interface ShipState {
   /** Recent peak deck motion 0..1, used by launch and landing limits. */
   deckMotion: number;
   hull: number;
+  /** Dark, only the lamps for landing, or the whole deck lit. See LIGHTS. */
+  lights: ShipLights;
 }
 
 // ---------------------------------------------------------------- power
@@ -639,6 +642,7 @@ export type Order =
   | { type: 'push'; on: boolean }
   | { type: 'radar'; mode: 'on' | 'silent' }
   | { type: 'jam'; on: boolean }
+  | { type: 'lights'; to: ShipLights }
   // People and compartments
   | { type: 'team'; team: number; task: CrewTask }
   | { type: 'door'; door: string; state: 'open' | 'shut' | 'sealed' }

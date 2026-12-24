@@ -20,14 +20,16 @@ export interface Style {
   people: boolean;
   /** Sends one lifter to the trawler and keeps the other for the sick passenger, instead of both to the trawler. */
   passenger: boolean;
+  /** Deck lights at night: only while somebody comes home, always everything, or as they were. */
+  lights: 'landings' | 'flood' | 'none';
 }
-const CAREFUL: Style = { launch: 0.93, land: 0.9, force: false, home: 130, steer: 'plan', top: 18, defend: true, relay: true, repair: true, lash: true, watch: true, search: 2, charge: true, extra: true, people: false, passenger: false };
+const CAREFUL: Style = { launch: 0.93, land: 0.9, force: false, home: 130, steer: 'plan', top: 18, defend: true, relay: true, repair: true, lash: true, watch: true, search: 2, charge: true, extra: true, people: false, passenger: false, lights: 'landings' };
 export const STYLES = {
   /** Patient, tidy, and treats every airframe alike: a good player on the first try. */
   careful: CAREFUL,
   /** The same player after losing once with eight people in the stack. */
   practised: { ...CAREFUL, people: true },
-  reckless: { launch: 0, land: 0, force: true, home: 20, steer: 'rush', top: 27, defend: true, relay: false, repair: false, lash: false, watch: false, search: 1, charge: false, extra: true, people: false, passenger: false },
+  reckless: { launch: 0, land: 0, force: true, home: 20, steer: 'rush', top: 27, defend: true, relay: false, repair: false, lash: false, watch: false, search: 1, charge: false, extra: true, people: false, passenger: false, lights: 'flood' },
 } satisfies Record<string, Style>;
 
 /** Gives an order the way a hand does: true when it was accepted. One accepted order ends the turn. */
@@ -59,9 +61,15 @@ const HELP: Record<string, string[]> = { search: ['scout'], identify: ['scout', 
 export function player(z: Style): Player {
   return (v, give, m) => {
     const open = v.taskings.filter((k) => k.status === 'active'), mine = v.drones.filter((d) => d.place.kind !== 'gone' && d.place.kind !== 'wreck');
-    return landings(v, z, mine, give) || launches(v, z, mine, give, m) || (z.defend && defence(v, z, mine, give, m)) || (z.watch && wishes(v, give)) || offers(v, z, mine, give) || sorties(v, z, mine, open, give) || recalls(v, z, mine, open, give)
+    return lamps(v, z, mine, give) || landings(v, z, mine, give) || launches(v, z, mine, give, m) || (z.defend && defence(v, z, mine, give, m)) || (z.watch && wishes(v, give)) || offers(v, z, mine, give) || sorties(v, z, mine, open, give) || recalls(v, z, mine, open, give)
       || relays(v, z, mine, open, give) || looks(v, z, mine, open, give) || deck(v, z, mine, open, give, m) || helm(v, z, mine, open, give, m);
   };
+}
+
+/** Lamps on for whoever comes home, dark for the rest of the night. */
+function lamps(v: SimState, z: Style, all: Drone[], give: Give): boolean {
+  if (z.lights === 'none' || q.nightNow(v) < 0.5) return false; const coming = all.some((d) => d.phase === 'final' || d.phase === 'rollout' || d.cleared || (d.phase === 'marshal' && hypot(d.pose.x - v.ship.x, d.pose.y - v.ship.y) < 2500));
+  const to = z.lights === 'flood' ? 'flood' : coming ? 'landing' : 'dark'; return v.ship.lights !== to && give({ type: 'lights', to });
 }
 
 function landings(v: SimState, z: Style, all: Drone[], give: Give): boolean {
@@ -120,7 +128,11 @@ function defence(v: SimState, z: Style, all: Drone[], give: Give, m: Memory): bo
     const best = mine.filter((d) => free(d) && !busy(d)).map((d) => ({ d, t: q.secondsToReach(v, d, x.c) ?? Infinity })).filter((o) => o.t < x.t + 30).sort((a, b) => a.t - b.t)[0];
     if (best && give({ type: 'mission', drone: best.d.id, mission: { kind: 'intercept', contact: x.c.id } })) return true;
   }
-  if (more(v, z, all, raid, give)) return true; if (!raided(v)) return false;
+  if (more(v, z, all, raid, give)) return true;
+  // Whoever watches the ship brings the others. One fighter drives him off, as long as nothing worse is about.
+  const eye = z.watch && !raid.some((x) => x.t < 200) ? v.contacts.find((c) => c.looks === 'recon' && v.time - c.seenAt < 15 && hypot(c.x - v.ship.x, c.y - v.ship.y) < 12000) : undefined;
+  if (eye && !mine.some((d) => hunting(v, d, eye.id))) { const d = mine.filter((x) => free(x) && !busy(x)).map((x) => ({ x, t: q.secondsToReach(v, x, eye) ?? Infinity })).filter((o) => o.t < 150).sort((a, b) => a.t - b.t)[0]; if (d && give({ type: 'mission', drone: d.x.id, mission: { kind: 'intercept', contact: eye.id } })) return true; }
+  if (!raided(v)) return false;
   // Nothing in sight yet, but it is coming: one more on the catapult, and those already up wait where they can turn either way.
   const next = mine.filter((d) => idle(v, d) && !ready(d) && d.battery > (z.charge ? 0.8 : 0.3)).sort((a, b) => b.battery - a.battery)[0], cat = CATS.find((c) => (v.deck.cats.find((k) => k.id === c)?.health ?? 0) > 0.3 && !all.some((d) => at(d) === c || d.plan.length || v.deck.moves.some((k) => k.to === c)));
   if (next && cat && (m.waits['next'] ?? 0) < v.time) { m.waits['next'] = v.time + 15; if (give({ type: 'move', drone: next.id, to: cat })) return true; }

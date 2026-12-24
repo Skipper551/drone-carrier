@@ -1,3 +1,4 @@
+import type { ShipLights } from '../types.ts';
 import { DEG, KN } from '../core/math.ts';
 
 /** How the ship handles. Speeds in m/s, angles in radians, times in seconds. */
@@ -63,4 +64,14 @@ export const SHIP = {
   waveTurn: 0.03 * DEG,
 
   preview: { seconds: 90, every: 5 },
+};
+
+/**
+ * What the ship shows of herself in the dark. `seen` multiplies the range at which others find her,
+ * `tow` the pace of the handlers on the flight deck. By day none of it matters.
+ */
+export const LIGHTS: Record<ShipLights, { name: string; seen: number; tow: number }> = {
+  dark: { name: 'dark', seen: 0.55, tow: 0.6 },
+  landing: { name: 'landing lights', seen: 1, tow: 0.85 },
+  flood: { name: 'floodlights', seen: 1.7, tow: 1 },
 };

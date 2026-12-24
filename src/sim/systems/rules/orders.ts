@@ -6,6 +6,7 @@ import { RULES } from '../../data/rules.ts';
 import type { OrderResult, Ref, Rule, RuleHold, SimState } from '../../types.ts';
 import { findDrone } from '../../core/state.ts';
 import { powerOrders } from '../power/index.ts';
+import { shipOrders } from '../ship/index.ts';
 import { byRule, putBack, world } from './actions.ts';
 import { ruleDriving } from './api.ts';
 import { defOf, freshRule, ruleRefusal, tidy } from './make.ts';
@@ -18,7 +19,7 @@ export function release(s: SimState, r: Rule, which: (h: RuleHold) => boolean = 
   const go = r.holds.filter(which); if (!go.length) return; r.holds = r.holds.filter((h) => !go.includes(h));
   for (const h of go) {
     const back = putBack(h.key, h.was); if (!back || h.was === h.world || world(s, h.key) !== h.world || s.rules.some((o) => o.holds.some((g) => g.key === h.key))) continue;
-    if (back.type === 'power') powerOrders.power!(s, back, byRule(r.id)); else if (back.type === 'push') powerOrders.push!(s, back, byRule(r.id));
+    if (back.type === 'power') powerOrders.power!(s, back, byRule(r.id)); else if (back.type === 'push') powerOrders.push!(s, back, byRule(r.id)); else if (back.type === 'lights') shipOrders.lights!(s, back, byRule(r.id));
   }
 }
 /** Forget what it was doing. It looks round afresh, and does not react to what is already past. */

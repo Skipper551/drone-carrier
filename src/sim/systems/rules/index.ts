@@ -156,7 +156,7 @@ export function thing(s: SimState, key: string, start = false): { name: string; 
     switch (k) {
       case 'bus': return { name: `power for ${BUS_NAME[id as BusId]}`, ref: { kind: 'bus', id: id! } }; case 'spot': return { name: id!, ref: { kind: 'spot', id: id! } }; case 'door': return { name: `door ${id}`, ref: { kind: 'door', id: id! } };
       case 'team': return { name: s.teams.find((t) => String(t.id) === id)?.callsign ?? 'a team', ref: { kind: 'team', id: Number(id) } }; case 'lift': return { name: `lift ${id!.slice(1)}`, ref: { kind: 'lift', id: id! } };
-      case 'heading': return { name: 'the course', ref: ship }; case 'speed': return { name: 'the speed', ref: ship }; case 'push': return { name: 'the reactor', ref: { kind: 'comp', id: 'RCT' } }; case 'priority': return { name: 'the power list', ref: ship };
+      case 'heading': return { name: 'the course', ref: ship }; case 'speed': return { name: 'the speed', ref: ship }; case 'push': return { name: 'the reactor', ref: { kind: 'comp', id: 'RCT' } }; case 'lights': return { name: 'the deck lights', ref: ship }; case 'priority': return { name: 'the power list', ref: ship };
       case 'stack': return { name: 'the stack', ref: ship }; case 'ballast': return { name: 'the trim tanks', ref: ship }; case 'tasking': return { name: s.taskings.find((x) => String(x.id) === id)?.title ?? 'a tasking', ref: { kind: 'tasking', id: Number(id) } };
       default: return { name: findDrone(s, Number(id))?.tail ?? 'it', ref: { kind: 'drone', id: Number(id) } };
     }

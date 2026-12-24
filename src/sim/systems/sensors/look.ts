@@ -4,7 +4,8 @@ import { roll } from '../../core/rng.ts';
 import { DRONE_SENSORS, JAM, SENSORS, SOURCES, TELL, type SourceId } from '../../data/sensors.ts';
 import type { Ref, SimState } from '../../types.ts';
 import { crewSensors } from '../crew/api.ts';
-import { jamStrength, radarRange, sightRange, daylight } from './api.ts';
+import { jamStrength, radarRange, sightRange } from './api.ts';
+import { daylight } from '../ship/api.ts';
 
 /** Something that might be seen. */
 export interface Target { id: number; x: number; y: number; z: number; domain: 'air' | 'surface' | 'sub' | 'missile'; radar: number; visual: number; lit: boolean; noise: number }

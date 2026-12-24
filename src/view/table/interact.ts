@@ -417,7 +417,7 @@ export class Interact {
       case 'l': if (!drones.length) return false; for (const r of drones) { const xs = actionsFor(this.s, r), a = xs.find((x) => x.id === 'launch') ?? xs.find((x) => x.id === 'pad' || x.id === 'stageC1'); if (a) this.run(r, a.id); } return true;
       case 'r': return each('recall'); case 'c': return each('land');
       case 'a': return this.steer(-5, 0); case 'd': return this.steer(5, 0); case 'w': return this.steer(0, 2); case 's': return this.steer(0, -2);
-      case 'f': this.goToCrisis(); return true; case 'b': this.openRule(null); return true;
+      case 'k': this.lamps(); return true; case 'f': this.goToCrisis(); return true; case 'b': this.openRule(null); return true;
       case 'Backspace': case 'Delete': for (const r of drones) { const a = actionsFor(this.s, r).find((x) => x.key === 'Backspace'); if (a) this.run(r, a.id); } return true;
       case 'Escape':
         if (this.cancelDrag()) { cue('tap'); return true; } if (this.menu) { this.menu = null; return true; }
@@ -425,6 +425,8 @@ export class Interact {
     }
     return false;
   }
+  /** Landing lights on and off. By day there is nothing to switch. */
+  lamps(): void { if (q.nightNow(this.s) > 0.3) this.order({ type: 'lights', to: this.s.ship.lights === 'dark' ? 'landing' : 'dark' }, { kind: 'ship', id: 0 }); }
   steer(deg: number, knots: number): boolean {
     const sh = this.s.ship, r = Math.PI / 180, h = Math.round(sh.orderedHeading / r / 5) * 5 * r + deg * r, v = clamp(Math.round(kn(sh.orderedSpeed)) + knots, 0, 30) * 0.514444;
     return this.order(deg ? { type: 'helm', heading: ((h % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) } : { type: 'helm', speed: v }, { kind: 'ship', id: 0 }).ok;

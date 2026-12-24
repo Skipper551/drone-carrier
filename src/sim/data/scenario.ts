@@ -1,4 +1,4 @@
-import type { BusId, CoachLine, DroneTypeId, LoadoutId, Mission, Ref, RuleDef, SpotId } from '../types.ts';
+import type { BusId, CoachLine, DroneTypeId, LoadoutId, Mission, Ref, RuleDef, ShipLights, SpotId } from '../types.ts';
 
 /**
  * A scenario is pure JSON-compatible data, so the built-in ones and the ones made in the editor
@@ -25,7 +25,7 @@ export interface ScenarioDef {
   env: { windFrom: number; windSpeed: number; seaState: number; waveFrom?: number; rain?: number; fog?: number; hour?: number };
   /** Changes to the weather over time. Angles in degrees, speeds in knots, `over` in seconds. */
   weather?: { t: number; over: number; windFrom?: number; windSpeed?: number; seaState?: number; rain?: number; fog?: number }[];
-  ship: { heading: number; speed: number };
+  ship: { heading: number; speed: number; lights?: ShipLights };
   power?: Partial<Record<BusId, number>>;
   capacitor?: number;
   /** What the fleet thinks of you when the watch begins, 100 when left out. */

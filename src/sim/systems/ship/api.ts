@@ -1,10 +1,10 @@
 import type { DeckWind, HelmPreview, HelmSample } from '../../queries.ts';
 import { DT, systemHealth } from '../../core/state.ts';
-import { atan2, clamp, cos, hypot, sin, wrapTau } from '../../core/math.ts';
+import { atan2, clamp, cos, hypot, lerp, sin, smooth, wrapTau } from '../../core/math.ts';
 import { STRIP } from '../../data/layout.ts';
-import { SHIP } from '../../data/ship.ts';
+import { LIGHTS, SHIP } from '../../data/ship.ts';
 import { POWER } from '../../data/power.ts';
-import type { SimState } from '../../types.ts';
+import type { ShipLights, SimState } from '../../types.ts';
 import { maxSpeedFor, notchesForSpeed } from '../power/api.ts';
 import { advance, type Hull } from './motion.ts';
 
@@ -47,4 +47,15 @@ export function previewHelm(s: SimState, heading: number, speed: number): HelmPr
   const settled = Math.min(order.speed, vmax), w = steadyWind(s, heading, settled);
   return { samples, steady: { speed: settled, cat: w.cat, strip: w.strip }, notches: notchesForSpeed(s, order.speed) };
 }
+/** 0 at night, 1 by day. */
+export function daylight(hour: number): number { return smooth((hour - 5) / 2) * (1 - smooth((hour - 19) / 2)); }
+export const nightNow = (s: SimState): number => 1 - daylight(s.env.hour);
+/** A ship without power is dark, whatever was ordered. */
+const lit = (s: SimState): ShipLights => (s.power.available > 0 ? s.ship.lights : 'dark');
+/** What the lights do to the range at which others find us, and to the pace of the deck. */
+export const lightSeen = (s: SimState): number => lerp(1, LIGHTS[lit(s)].seen, nightNow(s));
+export const lightTow = (s: SimState): number => lerp(1, LIGHTS[lit(s)].tow, nightNow(s));
+/** 1 when somebody would have to land on a deck he cannot see. */
+export const darkDeck = (s: SimState): number => (lit(s) === 'dark' ? nightNow(s) : 0);
+
 export { setWeather, type WeatherChange } from './weather.ts';

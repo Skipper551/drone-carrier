@@ -7,6 +7,7 @@ import { ARMS } from '../../data/missions.ts';
 import type { BusId, Drone, RuleChip, SimState, Tasking } from '../../types.ts';
 import { isMagazine, NEIGHBOURS, roomIndex, ROOMS } from '../damage/rooms.ts';
 import { occupantOf } from '../deck/api.ts';
+import { nightNow } from '../ship/api.ts';
 import { launchCheck, landCheck, marginSeconds, missionForTasking, pickCatapult, shotsLeft } from './reads.ts';
 import type { Subject } from './subjects.ts';
 
@@ -85,6 +86,7 @@ export const TRIGGER: Record<string, Test> = {
   heat: (s, _x, a, was) => over(s.power.heat * 100, a, 'value', 10, was),
   capacitorBelow: (s, _x, a, was) => under(s.power.capacitor * 100, a, 'value', 15, was),
   stackOf: (s, _x, a) => toLand(s) >= n(a, 'count'),
+  onFinal: (s) => s.drones.some((d) => d.phase === 'final' || d.phase === 'rollout' || inStack(d) || (d.cleared && airborne(d))),
   stripFoul: (s) => s.deck.strip.foul.length > 0,
   stripClear: (s) => s.deck.strip.foul.length === 0,
   placeFree: (s, _x, a) => freeIn(s, String(a['group'])) > 0,
@@ -124,6 +126,7 @@ export const CONDITION: Record<string, Test> = {
   capacitor: (s, _x, a, was) => compare(s.power.capacitor * 100, a, 'value', 5, was),
   heat: (s, _x, a, was) => compare(s.power.heat * 100, a, 'value', 5, was),
   nearMagazine: (_s, x, a) => TO_MAGAZINE[roomIndex[x.comp!.id]!]! <= n(a, 'rooms'),
+  night: (s) => nightNow(s) > 0.5,
   anyFire: (s) => s.comps.some((c) => c.fire > 0),
   teamFree: (s, _x, a) => s.teams.some((t) => t.kind === a['team'] && t.taskSource.by !== 'player' && ['standby', 'rest', 'handle', 'man'].includes(t.task.kind) && t.members.filter((m) => m.state === 'fit').length >= 2),
   fatigue: (s, _x, a, was) => compare((s.teams.reduce((v, t) => v + t.fatigue, 0) / Math.max(1, s.teams.length)) * 100, a, 'value', 3, was),

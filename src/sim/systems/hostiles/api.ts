@@ -6,6 +6,7 @@ import { ACTORS, BLAME, hostileKind, MOVES, NAMES, RAID } from '../../data/actor
 import type { Actor, ActorKind, OrderSource, Ref, SimState, Vec2 } from '../../types.ts';
 import { remember } from '../flight/radio.ts';
 import { launch } from '../weapons/projectiles.ts';
+import { lightSeen } from '../ship/api.ts';
 import { bestTrackFor, bearingText, exposeActor, loseTracksOf, radarRange } from '../sensors/api.ts';
 
 // ---------------------------------------------------------------- putting things into the world
@@ -98,7 +99,7 @@ export function enemyAim(s: SimState): { x: number; y: number; err: number; age:
 /** How easily the ship is found: 1 = radar at 2 notches. Every notch above gives 15 percent more range. */
 export function signatureNow(s: SimState): number {
   const r = radarRange(s), notches = s.power.got.sensors;
-  return (r > 0 ? 1 + RAID.perNotch * Math.max(0, notches - 2) : RAID.silent) * (s.sensors.jam ? RAID.jamSignature : 1);
+  return (r > 0 ? 1 + RAID.perNotch * Math.max(0, notches - 2) : RAID.silent) * (s.sensors.jam ? RAID.jamSignature : 1) * lightSeen(s);
 }
 
 // ---------------------------------------------------------------- shooting and being shot

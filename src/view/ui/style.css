@@ -31,7 +31,7 @@
 .dc .toks { display: flex; gap: 3px; flex-wrap: wrap; } .dc .tok { width: 25px; border: 1px solid var(--deckLine, #5e6f73); border-radius: 2px; font: 700 11px/18px "B612", sans-serif; text-align: center; cursor: grab; touch-action: none; user-select: none; background: var(--ground); } .dc .tok i { display: block; height: 3px; background: var(--dim); } .dc .tok.busy { background: var(--ink); color: var(--ground); } .dc .tok.trap { background: var(--bad); color: #fff; } .dc .tok.hurt { border-color: var(--caution); } .dc .tok.tired i { background: var(--caution); } .dc .tok.down { opacity: .4; } .dc .tok.sel { outline: 2px solid var(--select); outline-offset: 0; } .dc.compact .tok { width: 34px; line-height: 30px; }
 .dc .crow { padding: 3px 4px; border: 1px solid transparent; border-left: 3px solid var(--deckLine, #5e6f73); font-size: 12px; line-height: 1.25; cursor: grab; touch-action: none; } .dc .crow small { display: block; font-size: 11px; color: var(--dim); } .dc .crow.trap { border-left-color: var(--bad); } .dc .crow.hurt { border-left-color: var(--caution); } .dc .crow.sel { border-color: var(--select); }
 .dc .top .name { font-weight: 700; letter-spacing: .12em; font-size: 13px; }
-.dc .seg { display: inline-flex; }
+.dc .seg { display: inline-flex; } .dc .seg.lamps { align-items: center; } .dc .seg.lamps .cap { margin-right: 7px; } .dc .seg.lamps button { min-width: 0; }
 .dc .seg button { border-radius: 0; margin-left: -1px; padding: 3px 9px; min-width: 30px; text-align: center; }
 .dc .seg button:first-child { border-radius: 2px 0 0 2px; margin-left: 0; } .dc .seg button:last-child { border-radius: 0 2px 2px 0; }
 .dc .seg button kbd { font: 400 11px "DC Colon", "B612 Mono", monospace; opacity: .62; margin-right: 5px; }

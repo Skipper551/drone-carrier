@@ -2,10 +2,10 @@ import { reason, report } from '../../core/log.ts';
 import { KN, TAU, clamp, wrapTau } from '../../core/math.ts';
 import { DT, systemHealth } from '../../core/state.ts';
 import { isNumber, no, OK, type Handlers } from '../../core/orders.ts';
-import { SHIP } from '../../data/ship.ts';
+import { LIGHTS, SHIP } from '../../data/ship.ts';
 import type { SimState } from '../../types.ts';
 import { maxSpeedFor, notchesForSpeed } from '../power/api.ts';
-import { driveNow, windOver } from './api.ts';
+import { driveNow, nightNow, windOver } from './api.ts';
 import { advance, advanceSwell, restingRoll, seaMotion, swellAt } from './motion.ts';
 import { stepWeather, windNow } from './weather.ts';
 
@@ -35,6 +35,12 @@ export function shipSystem(s: SimState): void {
 }
 
 export const shipOrders: Handlers = {
+  lights(s, o, src) {
+    const S = s.ship, to = o.to; if (!Object.hasOwn(LIGHTS, to)) return no(reason('badLights', 'Dark, landing lights or floodlights', [{ kind: 'ship', id: 0 }])); if (S.lights === to) return OK;
+    S.lights = to; s.deck.rev++;
+    if (nightNow(s) > 0.3) report(s, 'info', 'Deck', to === 'dark' ? 'Deck lights out. Hard to see us now, and hard to see anything here.' : to === 'landing' ? 'Landing lights on.' : 'Floodlights on. We are seen from far away.', { cause: src, ref: { kind: 'ship', id: 0 } });
+    return OK;
+  },
   helm(s, o, src) {
     const S = s.ship;
     for (const v of [o.heading, o.speed]) if (v !== undefined && !(isNumber(v) && Math.abs(v) < 1e6)) return no(reason('badHelm', 'That is not a course', [{ kind: 'ship', id: 0 }]));

@@ -50,7 +50,7 @@ export function createState(def: ScenarioDef, seed: number): SimState {
       rate: { windFrom: 0, windSpeed: 0, seaState: 0, rain: 0, fog: 0 },
     },
     ship: {
-      x: 0, y: 0, px: 0, py: 0, heading: h, pheading: h, speed: u, yawRate: 0, rudder: 0, orderedHeading: h, orderedSpeed: u,
+      x: 0, y: 0, px: 0, py: 0, heading: h, pheading: h, speed: u, yawRate: 0, rudder: 0, orderedHeading: h, orderedSpeed: u, lights: def.ship.lights ?? 'landing',
       roll: 0, proll: 0, rollRate: 0, pitch: 0, ppitch: 0, pitchRate: 0, heave: 0, pheave: 0, list: 0, trim: 0, swell: [0, 2.1, 4.4],
       wod: { speed: 0, from: 0, cat: { head: 0, cross: 0 }, strip: { head: 0, cross: 0 } }, deckMotion: 0, hull: 1,
     },
