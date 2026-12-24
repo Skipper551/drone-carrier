@@ -96,6 +96,7 @@
 /* Things that sit beside objects on the plan */
 .dc .float { position: absolute; left: 0; top: 0; z-index: 30; }
 .dc .chip { background: rgba(10,17,20,.95); border: 1px solid var(--dim); border-radius: 2px; padding: 4px 8px; font-size: 13px; white-space: nowrap; max-width: 420px; pointer-events: none; }
+.dc .chip img { width: 26px; height: 26px; vertical-align: middle; margin: -4px 8px -4px -2px; }
 .dc .chip.long { white-space: normal; width: max-content; max-width: 280px; }
 .dc .chip.wait { border-style: dashed; } .dc .chip.risk { border-color: var(--caution); border-left-width: 6px; } .dc .chip.no { border-style: dashed; border-color: var(--ink); }
 .dc .chip button { margin-left: 8px; font-size: 12px; }

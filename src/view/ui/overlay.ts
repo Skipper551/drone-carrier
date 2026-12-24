@@ -10,6 +10,7 @@ import { catOf, nextLander } from './craft.ts';
 import { cue } from './cue.ts';
 import { fixLabel, lower, oddsLine, pct, tipLines } from './describe.ts';
 import type { WindPolar } from './polar.ts';
+import { icon } from './icon.ts';
 import { at, attr, button, h, show, style, text, toggle } from './dom.ts';
 
 /** Seconds a refusal stays beside the object it is about. */
@@ -17,7 +18,7 @@ const STAY = 4;
 
 /** Everything that floats beside objects on the plan: launch and landing plates, chips, tips, the menu. */
 export class Overlay {
-  private chip = h('div', 'float chip'); private no = h('div', 'float chip long'); private noText = h('span'); private noFix: HTMLButtonElement; private fix: Order | null = null; private noKey = 0;
+  private chipText = h('span'); private chipIcon = h('img'); private chip = h('div', 'float chip', this.chipIcon, this.chipText); private no = h('div', 'float chip long'); private noText = h('span'); private noFix: HTMLButtonElement; private fix: Order | null = null; private noKey = 0;
   private tip = h('div', 'float chip long tip'); private menu = h('div', 'menu'); private menuKey = ''; private coach = h('div', 'float coach');
   private cats: Record<'C1' | 'C2', { el: HTMLElement; go: HTMLButtonElement; why: HTMLElement; ref: Ref | null; stop: boolean }>;
   private land: { el: HTMLElement; who: HTMLElement; odds: HTMLElement; small: HTMLElement; num: Text; why: HTMLElement; go: HTMLButtonElement; id: number; act: string };
@@ -64,7 +65,7 @@ export class Overlay {
     const w = el.offsetWidth, hh = el.offsetHeight, L = this.L; let px = x + dx, py = y + dy; if (px + w > L.W - 6) px = x - w - dx; if (py + hh > L.H - 6) py = y - hh - 12; at(el, clamp(px, 6, L.W - w - 6), clamp(py, 6, L.H - hh - 6));
   }
   private dragChip(): void {
-    const d = this.act.drag, c = d?.chip; show(this.chip, !!c); if (!d || !c) return; text(this.chip, c.text); for (const t of ['ok', 'wait', 'risk', 'no']) toggle(this.chip, t, c.tone === t); toggle(this.chip, 'long', c.text.length > 46); this.put(this.chip, d.x, d.y, 22, 24);
+    const d = this.act.drag, c = d?.chip; show(this.chip, !!c); if (!d || !c) return; text(this.chipText, c.text); const a = d.kind === 'drone' && (d.target?.kind === 'stack' || d.target?.kind === 'tasking') ? findDrone(this.act.s, d.ids[0]!) : null; show(this.chipIcon, !!a); if (a) attr(this.chipIcon, 'src', icon(a.type, 26, C.select)); for (const t of ['ok', 'wait', 'risk', 'no']) toggle(this.chip, t, c.tone === t); toggle(this.chip, 'long', c.text.length > 46); this.put(this.chip, d.x, d.y, 22, 24);
   }
   /** Where on the sheet a thing is, for notes that sit beside it. */
   anchor(r: Ref | null): { x: number; y: number } | null {
@@ -119,4 +120,4 @@ export class Overlay {
   }
 }
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, a: Record<string, string>): SVGElementTagNameMap[K] { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; }
-export { lower, findDrone };
+

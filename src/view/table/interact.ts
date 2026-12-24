@@ -42,6 +42,8 @@ export class Interact {
   tip: { ref: Ref; x: number; y: number } | null = null;
   /** Course and speed being tried on the polar, with the steady wind they would give. */
   helm: { heading: number; speed: number; from: number; wind: number } | null = null;
+  /** Where the pointer last pressed. A tip there would only cover what was just done. */
+  private rest = { x: -99, y: -99 };
   /** When the player last pressed something, seconds. */
   lastInput = 0;
   /** Catapults whose launch plate is showing a reason. */
@@ -166,7 +168,7 @@ export class Interact {
   // ---- pointer ---------------------------------------------------------------------------------
 
   pointer(e: SheetPointer): boolean {
-    this.x = e.x; this.y = e.y; this.touch = e.touch; if (e.kind === 'down') this.lastInput = performance.now() / 1000; const ui = this.game.ui;
+    this.x = e.x; this.y = e.y; this.touch = e.touch; if (e.kind === 'down') this.lastInput = performance.now() / 1000; if (e.kind === 'down' || e.kind === 'up') this.rest = { x: e.x, y: e.y }; const ui = this.game.ui;
     switch (e.kind) {
       case 'down': {
         if (this.menu) { this.menu = null; if (e.button === 0) return true; }
@@ -324,7 +326,7 @@ export class Interact {
     const p = this.press;
     if (p && !p.held && !this.drag && now - p.t > (this.touch ? HOLD_TOUCH : HOLD) && (p.button === 2 || this.touch) && p.ref) { p.held = true; this.select(p.ref); this.menu = { ref: p.ref, x: p.x, y: p.y }; cue('open'); }
     if (!this.drag && !p && this.x >= 0 && !this.touch) {
-      this.hoverAtPointer(); if (this.hoverRef && now - this.hoverAt > HOVER) ui.hover = this.hoverRef; if (this.hoverRef && now - this.hoverAt > TIP && !this.menu) this.tip = { ref: this.hoverRef, x: this.x, y: this.y };
+      this.hoverAtPointer(); if (this.hoverRef && now - this.hoverAt > HOVER) ui.hover = this.hoverRef; if (this.hoverRef && now - this.hoverAt > TIP && !this.menu && Math.hypot(this.x - this.rest.x, this.y - this.rest.y) > 10) this.tip = { ref: this.hoverRef, x: this.x, y: this.y };
     }
     const d = this.drag;
     if (d) {

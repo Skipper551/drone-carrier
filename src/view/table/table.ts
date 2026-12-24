@@ -9,6 +9,7 @@ import { bots, drones, placeDrones, routes, wire } from './draw/drones.ts';
 import { flightDeck, glass, hangarDeck, lowerDeck, shafts } from './draw/ship.ts';
 import { fontsReady, GlyphAtlas } from './font.ts';
 import { Panels } from '../ui/panels.ts';
+import { hand } from './draw/drag.ts';
 import { comps } from './draw/comps.ts';
 import { sea } from './draw/sea.ts';
 import { Interact } from './interact.ts';
@@ -70,7 +71,7 @@ export class Table implements TableView {
     if (this.atlas.version !== Number(key.split('/')[3])) this.backKey = ''; void c;
   }
   private drawLive(c: Ctx): void {
-    sea(c); this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c);
+    sea(c); this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c); hand(c);
   }
 
   pointer(e: SheetPointer, _f: Frame): boolean { return this.act.pointer(this.k === 1 ? e : { ...e, x: e.x / this.k, y: e.y / this.k }); }
