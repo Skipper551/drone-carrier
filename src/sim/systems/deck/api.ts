@@ -123,7 +123,7 @@ export function clearFromStrip(s: SimState, d: Drone): void {
   if (frameOf(d).folds) d.foldTarget = 1;
   if (!s.deck.strip.claim) s.deck.strip.claim = { by: 'land', id: d.id };
   const to = pickRecovery(s, d) ?? d.recoverTo; s.deck.rev++; if (!to) return;
-  d.recoverTo = to; const m = moveOf(s, d.id), why = d.cause ?? { by: 'auto' as const, why: 'clear the strip' };
+  d.recoverTo = to; const m = moveOf(s, d.id), why = d.cause?.by === 'auto' ? d.cause : { by: 'auto' as const, why: 'clear the strip' };
   if (m) startMove(s, d, to, null, why, QUEUE.priority.strip); else newMove(s, d, to, null, why, QUEUE.priority.strip);
 }
 export { wide as wingsOut };

@@ -1,6 +1,7 @@
 import { approach, bearing, dirWorld, hypot } from '../../core/math.ts';
 import { DT, airborne, keepPrev } from '../../core/state.ts';
 import { AIRFRAMES } from '../../data/airframes.ts';
+import { QUEUE } from '../../data/deck.ts';
 import { AIR, FLIGHT } from '../../data/flight.ts';
 import type { Drone, SimState, Vec2 } from '../../types.ts';
 import { drainFactor, drainRate, marginSeconds, secondsLeft } from './energy.ts';
@@ -35,7 +36,11 @@ export function flightSystem(s: SimState): void {
     move(s, d, vel); if (airborne(d) && SMOOTH.includes(d.phase)) smooth(d, vel);
   }
   updateLinks(s, (d) => deliverOrders(s, d));
-  for (const d of s.drones) if (d.manual && d.manualUntil > 0 && airborne(d) && s.time > d.manualUntil) d.manual = false;
+  // An order from the player is carried out once the drone is on station, or waits to land. A while later the rules may have it back.
+  for (const d of s.drones) if (d.manual && airborne(d)) {
+    if (d.manualUntil === 0 && (d.phase === 'station' || (d.phase === 'marshal' && d.leg === 0 && !d.cleared))) d.manualUntil = s.time + QUEUE.manualHold;
+    else if (d.manualUntil > 0 && s.time > d.manualUntil) { d.manual = false; d.manualUntil = 0; }
+  }
 }
 
 /** Drones from the last watch appear in mid flight, already up to speed. */
@@ -54,7 +59,7 @@ function move(s: SimState, d: Drone, vel: Vec2): void {
   const up = AIRFRAMES[d.type].vertical;
   switch (d.phase) {
     case 'launch': stepLaunch(s, d); break;
-    case 'transit': d.phaseT += DT; stepTransit(s, d); if ((d.phase as Drone['phase']) === 'station' && d.manual && d.manualUntil === 0) d.manualUntil = s.time + 20; break;
+    case 'transit': d.phaseT += DT; stepTransit(s, d); break;
     case 'station': d.phaseT += DT; stepStation(s, d); break;
     case 'return': d.phaseT += DT; stepReturn(s, d); break;
     case 'marshal': if (d.leg === 0) stepStack(s, d); else if (up) stepPadApproach(s, d, vel); else stepInbound(s, d, vel); break;

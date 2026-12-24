@@ -6,7 +6,7 @@ import { BUS_NAME } from '../../data/power.ts';
 import { ACTIONS, RULES, SCOPES, TRIGGERS } from '../../data/rules.ts';
 import { applyOrder } from '../../orders.ts';
 import type { BusId, Reason, Ref, Rule, RuleChip, RuleDef, RuleTask, SimState } from '../../types.ts';
-import { ACTION, byRule } from './actions.ts';
+import { ACTION, byRule, yours } from './actions.ts';
 import { chipText, ruleSentence } from './make.ts';
 import { inScope, SCOPE_KIND, Subjects, type Subject } from './subjects.ts';
 import { holds, TRIGGER } from './words.ts';
@@ -130,7 +130,7 @@ export function ruleTry(s: SimState, def: RuleDef, id = 0): RuleTry[] {
     if (!inScope(def.scope, x) || word.event || !TRIGGER[def.when.kind]!(c, x, def.when.args, false)) continue; const bad = def.ifs.find((k) => !holds(c, x, k, false)); if (bad) continue; let why: Reason | null = null, over: Reason | null = null, did = false;
     for (const chip of def.then) {
       const step = ACTION[chip.kind]!(c, x, chip.args, { rule: id, taken: (key, value) => c.rules.some((r) => r.holds.some((h) => h.key === key && h.value !== value)) }); if ('code' in step) { why ??= step; continue; }
-      const mine = [...step.wants, ...step.parts.flatMap((p) => (p.want ? [p.want] : []))].flatMap((w) => { const [k, d] = w.key.split(':'); return k !== 'spot' && k !== 'team' && d ? c.drones.filter((y) => String(y.id) === d && y.manual) : []; })[0]; if (mine) { why ??= reason('manual', `${mine.tail} is under your orders`, [{ kind: 'drone', id: mine.id }]); continue; }
+      const mine = [...step.wants, ...step.parts.flatMap((p) => (p.want ? [p.want] : []))].flatMap((w) => { const [k, d] = w.key.split(':'); return k !== 'spot' && k !== 'team' && d ? c.drones.filter((y) => String(y.id) === d && y.manual) : []; })[0]; if (mine) { why ??= yours(mine); continue; }
       const place = id ? c.rules.findIndex((r) => r.id === id) : c.rules.length, top = c.rules.slice(0, place).find((r) => r.holds.some((h) => step.wants.some((w) => w.key === h.key && w.value !== h.value))); if (top) { over ??= reason('over', `"${top.name}" has the say there`, [{ kind: 'rule', id: top.id }]); continue; }
       const res = step.parts.map((p) => applyOrder(c, p.order, byRule(id))), no = res.find((r) => !r.ok); if (step.parts.length && !res.some((r) => r.ok)) { why ??= no && !no.ok ? no.reason : null; continue; } line(x, true, step.text); did = true; break;
     }

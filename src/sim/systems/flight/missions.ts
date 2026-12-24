@@ -74,6 +74,8 @@ export function stepStation(s: SimState, d: Drone): void {
 
 export function sendHome(s: SimState, d: Drone, src: OrderSource | null, why: string | null): void {
   d.phase = 'return'; d.phaseT = 0; d.leg = 0; d.mission = null; d.waypoint = null; if (src) d.cause = src.by === 'player' ? null : src;
+  // Coming home by itself, or with its work done: what the player ordered is over.
+  if (src ? src.by !== 'player' : why) { d.manual = false; d.manualUntil = 0; }
   if (why) call(s, d, 'info', why);
 }
 

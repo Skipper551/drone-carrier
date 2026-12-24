@@ -10,7 +10,7 @@ import { BUS_NAME } from '../../data/power.ts';
 import { applyOrder } from '../../orders.ts';
 import type { BusId, Drone, Reason, Ref, Rule, RuleHold, RuleTask, SimState } from '../../types.ts';
 import { tell } from '../crew/auto.ts';
-import { ACTION, byRule, world, type Deal, type Step, type Want } from './actions.ts';
+import { ACTION, byRule, world, yours, type Deal, type Step, type Want } from './actions.ts';
 import { chipText } from './make.ts';
 import { release } from './orders.ts';
 import { inScope, SCOPE_KIND, Subjects, type Subject } from './subjects.ts';
@@ -103,9 +103,9 @@ function tend(s: SimState, r: Rule, t: RuleTask, look: Look): void {
   const deal: Deal = { rule: r.id, taken: (key, value) => s.rules.some((o) => o.holds.some((h) => h.key === key && h.value !== value)) };
   for (const [i, chip] of r.then.entries()) {
     if (t.state === 'kept' && i !== t.act) continue;
-    const step = ACTION[chip.kind]!(s, x, chip.args, deal); if ('code' in step) { why ??= step; continue; }
+    const step = ACTION[chip.kind]!(s, x, chip.args, deal); if ('code' in step) { why ??= step; idle ||= step.code === 'manual'; continue; }
     if (step.tell && look.hands <= 0) return;
-    const mine = step.wants.map((w) => droneOf(s, w)).find((d) => d?.manual); if (mine && (step.parts.length || step.wants.length)) { why ??= reason('manual', `${mine.tail} is under your orders`, [{ kind: 'drone', id: mine.id }], { fix: { type: 'releaseManual', drone: mine.id } }); idle = true; continue; }
+    const mine = step.wants.map((w) => droneOf(s, w)).find((d) => d?.manual); if (mine && (step.parts.length || step.wants.length)) { why ??= yours(mine); idle = true; continue; }
     const rv = step.wants.map((w) => rival(s, r, t, w)).find((v) => v); if (rv) { if (rv.rule === r) why ??= reason('kept', `${thing(s, rv.hold.key, true).name} is kept for something else by the same rule`, [thing(s, rv.hold.key).ref]); else { over ??= rv.rule; lost(s, r, t, rv.rule, rv.hold.key); } continue; }
     if (r.ask && t.state === 'open' && (step.parts.length || step.tell)) { ask(s, r, t, step); return; }
     let did = 0, refused: Reason | null = null; const before = s.nextId, first = step.parts.find((p) => p.want)?.want ?? step.wants[0] ?? { key: `say:${base(x.key)}`, value: '', until: 'reason' as const };

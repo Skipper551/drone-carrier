@@ -37,6 +37,7 @@ const step = (text: string, ref: Ref, wants: Want[], orders: Order[] = [], more:
 const SHIP: Ref = { kind: 'ship', id: 0 };
 const low = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
+export const yours = (d: Drone): Reason => reason('manual', `${d.tail} is under your orders`, [me(d)], { fix: { type: 'releaseManual', drone: d.id } });
 const HOME: Drone['phase'][] = ['return', 'marshal', 'final', 'rollout', 'waveOff', 'bolter'];
 const flying = (d: Drone): Reason | null => (airborne(d) ? null : reason('notFlying', `${d.tail} is not flying`, [me(d)]));
 const aboard = (d: Drone): Reason | null => (onBoard(d) ? null : reason('flying', `${d.tail} is in the air`, [me(d)]));
@@ -146,7 +147,7 @@ export const ACTION: Record<string, Act> = {
   bringIn(s, _x, a) {
     const { waiting, moves } = stackOrder(s), parts: Part[] = moves.map((order) => ({ order })); let poor: Reason | null = null, first: Drone | null = null;
     for (const d of waiting) {
-      if (d.cleared || d.manual) continue; const good = landGood(s, d);
+      if (d.cleared) continue; if (d.manual) { poor ??= yours(d); continue; } const good = landGood(s, d);
       if (good < n(a, 'odds') && minutesLeft(s, d) > RULES.lastMinutes) { const f = landCheck(s, d.id).factors[0]; poor ??= reason('odds', `${d.tail} has ${Math.round(good)} percent odds of a good landing${f ? `. ${f.text}` : ''}`, [me(d), ...(f?.refs ?? [])], { actual: Math.round(good), limit: n(a, 'odds') }); continue; }
       parts.push({ order: { type: 'land', drone: d.id }, want: want(`clear:${d.id}`, 'land', 'land') }); first ??= d;
     }

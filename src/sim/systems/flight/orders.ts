@@ -139,7 +139,9 @@ export const flightOrders: Handlers = {
     if (d.phase === 'rollout' || (d.phase === 'bolter')) return no(reason('tooLate', d.phase === 'bolter' ? `${d.tail} is going round already` : `Too late, ${d.tail} is down`, [refOf(d)]));
     // Not on the way in yet: take the clearance back and hold.
     if (!d.cleared) return no(reason('notCleared', `${d.tail} is not cleared to land`, [refOf(d)]));
-    takenBy(d, src); d.cleared = false; d.approach = null; if (d.phase === 'marshal' && d.leg > 0) { d.phase = 'return'; d.leg = 0; d.phaseT = 0; } call(s, d, 'info', `${d.tail} holding, clearance withdrawn.`, 'Deck'); return OK;
+    takenBy(d, src); d.cleared = false; d.approach = null; if (d.phase === 'marshal' && d.leg > 0) { d.phase = 'return'; d.leg = 0; d.phaseT = 0; }
+    // Told to hold, it holds until it hears otherwise from the player.
+    if (src.by === 'player') d.manualUntil = -1; call(s, d, 'info', `${d.tail} holding, clearance withdrawn.`, 'Deck'); return OK;
   },
   recoverTo(s, o, src) {
     const d = findDrone(s, o.drone); if (!d) return none(); const me = refOf(d);

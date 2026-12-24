@@ -275,7 +275,9 @@ export interface Drone {
   /** Spot promised for after the trap, so the strip clears at once. */
   recoverTo: SpotId | null;
   /** True after a direct player order: rules leave this drone alone until it is done or released. */
-  manual: boolean; manualUntil: number;
+  manual: boolean;
+  /** When the rules get it back: 0 while the order is being carried out, -1 only when the player lets go. */
+  manualUntil: number;
   lashed: boolean;
   /** Seconds left before live weapons cook off, null when safe. */
   cookoff: number | null;

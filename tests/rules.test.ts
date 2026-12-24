@@ -157,6 +157,14 @@ describe('who has the say', () => {
   test('a drone under the player\'s hand is left alone, and the rule waits its turn', () => {
     const s = box(), N = tail(s, 'N-07'); N.manual = true; add(s, def('X', c('tail', { tail: 'N-07' }), c('batteryAbove', { value: 0 }), [], [c('go', { group: 'aft' })])); look(s, 30); expect(s.deck.moves).toEqual([]); expect(now(s, 'X')).toMatchObject({ mood: 'waiting', why: { code: 'manual', fix: { type: 'releaseManual', drone: N.id } } }); give(s, { type: 'releaseManual', drone: N.id }); look(s, 3); expect(s.deck.moves.length).toBe(1);
   });
+  test('a drone the player sent up comes back under the rules once it is home, and no sooner', () => {
+    const s = sea({ group: [air('scout', 0, 3000, { battery: 0.6 })], kn: 14 }), d = s.drones[0]!; add(s, def('Down', SHIP, c('stackOf', { count: 1 }), [], [c('bringIn', { odds: 0 })])); give(s, { type: 'recall', drone: d.id }); expect(d.manual).toBe(true);
+    for (let i = 0; i < 3000 && d.phase !== 'marshal'; i++) step(s); for (let i = 0; i < 100; i++) step(s); expect(d.cleared).toBe(false); expect(now(s, 'Down')).toMatchObject({ mood: 'waiting', why: { code: 'manual', fix: { type: 'releaseManual', drone: d.id } } }); for (let i = 0; i < 150; i++) step(s); expect(d.manual).toBe(false); expect(d.cleared).toBe(true); expect(d.cause).toEqual({ by: 'rule', ruleId: s.rules[0]!.id });
+  });
+  test('told to hold by the player, it holds until he lets go', () => {
+    const s = sea({ group: [air('scout', 0, 3000)], kn: 14 }), d = s.drones[0]!; add(s, def('Down', SHIP, c('stackOf', { count: 1 }), [], [c('bringIn', { odds: 0 })])); d.phase = 'marshal'; d.leg = 0; s.deck.stack.push(d.id); s.ruleLoad.next = 1e9; give(s, { type: 'land', drone: d.id }); give(s, { type: 'waveOff', drone: d.id }); s.ruleLoad.next = 0;
+    for (let i = 0; i < 900; i++) step(s); expect(d.cleared).toBe(false); expect(d.manual).toBe(true); give(s, { type: 'releaseManual', drone: d.id }); for (let i = 0; i < 20; i++) step(s); expect(d.cleared || d.phase !== 'marshal').toBe(true);
+  });
   test('just landed is not forgotten while the player still has the drone, unless he sends it somewhere', () => {
     for (const mine of [false, true]) { const s = box(), N = tail(s, 'N-07'); N.manual = true; add(s, def('X', ANY, c('landed'), [], [c('go', { group: 'aft' })])); look(s, 2); N.landing = { odds: { good: 1, bolter: 0, hard: 0, crash: 0 }, wire: 3, offset: 0, factors: [], hard: false }; look(s, 300); expect(s.rules[0]!.tasks.length).toBe(1); if (mine) { give(s, { type: 'move', drone: N.id, to: 'S2' }); look(s); } N.manual = false; look(s, 3); expect(s.deck.moves.map((m) => m.source.by)).toEqual([mine ? 'player' : 'rule']); }
   });
@@ -220,6 +228,8 @@ describe('the book', () => {
 describe('rules alone', () => {
   test('work a quiet deck for 20 minutes without losing anybody', () => {
     const p = playRules(SCENARIOS.sandbox!, 1, DECK_DRILL, 1200, (s) => { if (s.tick % 20 === 0) expect(checkInvariants(s)).toEqual([]); }); expect(p.lost).toEqual([]); expect(p.launches).toBeGreaterThan(8); expect(p.landings).toBeGreaterThan(6); expect(p.state.confidence).toBe(100); expect(p.state.reports.length).toBeLessThan(200);
+    // The deck would tow them to a plug anyway. The rule still shows as the one that did it.
+    expect(p.fired['After landing, plug in']).toBe(p.landings); expect(p.state.reports.some((r) => /^After landing, plug in: N-\d\d to /.test(r.text) && r.cause?.by === 'rule')).toBe(true);
     for (const r of p.state.reports) expect(r.text).not.toMatch(/undefined|NaN|\{/);
   }, 60000);
   test('bring the first watch home', () => { const p = playRules(SCENARIOS.firstWatch!, 1, RULES_ONLY, 1500); expect(p.lost).toEqual([]); expect(p.state.outcome?.won).toBe(true); }, 60000);
