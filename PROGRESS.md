@@ -10,7 +10,7 @@
 - Step 6 (standing rules) is on `main` without the weapon part: engine, editor (key B), flags where rules act, starter book.
 - The outside view (step 10) is being built in the worktree `agent-af9d3d11a2e334cf8`.
 - Step 7: Bad weather and the bot players are being built in the worktree `agent-ab12747bed7d4a4ef`.
-- **Step 5 (ship weapons) is on hold.** The agent building it was stopped by the model provider's usage-policy safeguards at 07:38 UTC on 24 December, on its first step. The message says this sometimes happens with normal requests, and suggests rephrasing in a new session or changing the model. That is for the owner to decide. Its unfinished, unreviewed changes are uncommitted in the worktree `agent-ac4bc08cb2d308a47`; nothing of them is on `main`.
+- **Step 5 (ship weapons) is on hold.** The usage-policy safeguards of the AI models stopped it twice on 24 December, each time on the first step: at 07:38 UTC in this project's own session, and at 12:23 UTC in a separate session on another model that the owner had asked for. How to go on is for the owner to decide. Nothing of it is on `main`; about 250 unreviewed lines of the first attempt lie uncommitted in the worktree `agent-ac4bc08cb2d308a47` and go away with this machine. On hold with it: the weapon part of the rules, Saturation, and the missions of the strike, jammer, submarine hunter and swarm drones.
 
 ## Works
 
@@ -33,9 +33,11 @@
 
 ## Next
 
-1. Finish step 4 on the table, then on the bridge (alarms, smoke, light), then one fresh playtest and its five fixes.
-2. Step 5 when the owner has decided how to go on.
-3. Meanwhile, the parts of the later steps that need no ship weapons: standing rules for the deck, Bad weather, night operations.
+1. Fix the five worst points of the playtest of fire and flooding.
+2. Land Bad weather and the bots, then the outside view.
+3. Endless without combat: searches, rescues, deliveries, escorts, breakdowns, weather. Built so that raids can be added later.
+4. Night operations, linked patrol, scenario editor.
+5. As long as the ship weapons are on hold: take their dead controls (Weapons panel, power line) off the table.
 
 ## How to continue from a cold start
 
