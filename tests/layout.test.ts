@@ -119,7 +119,7 @@ describe('waiting deck teams', () => {
   test('stand clear of the strip, the catapults, the lifts and every parking spot, in their own part of the deck', () => {
     for (const [comp, posts] of Object.entries(DECK_POSTS)) for (const p of posts) {
       const name = `${comp} at ${p.x}, ${p.y}`, box = COMPS.find((c) => c.id === comp)!; expect(p.x > box.x0 && p.x < box.x1, name).toBe(true);
-      expect(pointInPoly(p.x, p.y, DECK_POLY) && nearestEdge(p.x, p.y, DECK_POLY) > 2, name).toBe(true); expect(distPointPoly(p.x, p.y, ISLAND_POLY), name).toBeGreaterThan(2);
+      expect(pointInPoly(p.x, p.y, DECK_POLY), name).toBe(true); expect(Math.min(...DECK_POLY.map((v, i) => { const w = DECK_POLY[(i + 1) % DECK_POLY.length]!; return distPointSeg(p.x, p.y, v.x, v.y, w.x, w.y); })), name).toBeGreaterThan(2); expect(distPointPoly(p.x, p.y, ISLAND_POLY), name).toBeGreaterThan(2);
       expect(distPointSeg(p.x, p.y, STRIP.from.x, STRIP.from.y, STRIP.to.x, STRIP.to.y) - STRIP.width / 2, name).toBeGreaterThan(2);
       for (const c of Object.values(CATS)) expect(distPointSeg(p.x, p.y, c.from.x, c.from.y, c.to.x, c.to.y) - c.width / 2, name).toBeGreaterThan(2);
       for (const id of ['L1', 'L2'] as const) expect(distPointPoly(p.x, p.y, liftPoly(id)), name).toBeGreaterThan(2);
