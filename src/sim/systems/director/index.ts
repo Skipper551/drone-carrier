@@ -92,7 +92,11 @@ function explain(s: SimState, won: boolean, because: number | null): string[] {
   const out: string[] = [];
   let r = because === null ? null : s.reports.find((x) => x.id === because) ?? null;
   while (r && out.length < 5) { out.unshift(r.text); const b: number | null = r.because; r = b === null ? null : s.reports.find((x) => x.id === b) ?? null; }
-  if (out.length < 2) for (const c of [...s.confidenceLog].filter((x) => (won ? x.delta > 0 : x.delta < 0)).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.t - b.t).slice(0, 4)) out.push(`${c.text} (${c.delta > 0 ? '+' : ''}${Math.round(c.delta * 10) / 10})`);
+  // What moved the fleet most: first what fits the result, then what went the other way.
+  if (out.length < 2) {
+    const big = [...s.confidenceLog].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.t - b.t), fits = big.filter((x) => (won ? x.delta > 0 : x.delta < 0)), other = big.filter((x) => (won ? x.delta < 0 : x.delta > 0));
+    for (const c of [...fits.slice(0, won ? 3 : 4), ...other.slice(0, 2)]) out.push(`${c.text} (${c.delta > 0 ? '+' : ''}${Math.round(c.delta * 10) / 10})`);
+  }
   return out;
 }
 
