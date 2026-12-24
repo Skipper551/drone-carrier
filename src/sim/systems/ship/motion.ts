@@ -54,7 +54,7 @@ function seaAngle(env: EnvState, heading: number): { ahead: number; beam: number
 export function seaMotion(env: EnvState, heading: number, speed: number): { pitch: number; roll: number; heave: number } {
   const k = SHIP.sea, a = seaAngle(env, heading);
   return {
-    pitch: env.seaState * k.pitch * lerp(k.pitchBeam, 1, a.ahead) * lerp(k.pitchStill, 1, speed / k.pitchSpeed),
+    pitch: env.seaState * k.pitch * lerp(k.pitchBeam, 1, a.ahead) * lerp(k.pitchStill, a.c > 0 ? 1 : k.pitchRun, a.c > 0 ? speed / k.pitchSpeed : Math.min(1, speed / k.pitchSpeed)),
     roll: env.seaState * lerp(k.rollHead, k.rollBeam, a.beam),
     heave: env.seaState * k.heave,
   };

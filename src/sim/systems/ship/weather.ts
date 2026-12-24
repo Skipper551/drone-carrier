@@ -1,5 +1,5 @@
 import { SHIP } from '../../data/ship.ts';
-import { DEG, KN, PI, approach, approachAngle, clamp01, sin, wrapPi, wrapTau } from '../../core/math.ts';
+import { DEG, KN, PI, approach, approachAngle, clamp01, lerp, sin, wrapPi, wrapTau } from '../../core/math.ts';
 import { report } from '../../core/log.ts';
 import { gauss } from '../../core/rng.ts';
 import { DT } from '../../core/state.ts';
@@ -35,7 +35,7 @@ export function stepWeather(s: SimState): void {
   e.hour = (e.hour + DT / 3600) % 24;
   // Gusts: noise with a memory, so the vane breathes and does not jitter.
   const k = DT / g.time;
-  e.gust += -e.gust * k + gauss(s, 'env') * Math.sqrt(2 * k) * g.share * e.windSpeed;
+  e.gust += -e.gust * k + gauss(s, 'env') * Math.sqrt(2 * k) * lerp(g.share, g.hardShare, clamp01((e.windSpeed - g.from) / (g.to - g.from))) * e.windSpeed;
 }
 
 /** True wind this instant, gusts included. */

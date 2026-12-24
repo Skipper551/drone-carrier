@@ -75,3 +75,17 @@ export const WORK = {
   /** Seconds to clear a wreck off the deck. */
   wreck: 40,
 };
+
+/** Parked airframes in heavy weather. Strain is degrees of roll, some of the pitch, and the push of the wind over the deck. */
+export const LOOSE = {
+  /** Steps between looks. */
+  every: 10,
+  pitchShare: 0.5,
+  /** At 50 knots over the deck the wind counts for this many degrees. */
+  wind: 50 * 0.514444, windPart: 5,
+  /** Chocks and brakes alone hold this many degrees. */
+  holds: 7,
+  warnAt: 0.82, again: 75,
+  /** Seconds at strain 1 before it slides, what one slide costs, and when the next one is the last. */
+  slideAfter: 22, hurt: 0.16, overboardBelow: 0.3,
+};

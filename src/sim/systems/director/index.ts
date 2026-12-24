@@ -6,11 +6,11 @@ import { DIRECTOR } from '../../data/director.ts';
 import type { ScenarioDef } from '../../data/scenario.ts';
 import { SCENARIOS } from '../../data/scenarios/index.ts';
 import type { Outcome, Ref, SimState } from '../../types.ts';
-import { runTaskings } from './taskings.ts';
+import { custom } from './custom.ts';
+import { chill, runTaskings } from './taskings.ts';
 import { allHold, byTail, keyed, perform } from './vocab.ts';
 import { bestTrackFor } from '../sensors/api.ts';
 
-const custom: Record<string, ScenarioDef> = {};
 /** Scenarios from the editor or a linked patrol join the built-in ones here. */
 export function registerScenario(def: ScenarioDef): void { custom[def.id] = def; }
 export function scenarioDef(id: string): ScenarioDef | null { return SCENARIOS[id] ?? custom[id] ?? null; }
@@ -28,7 +28,7 @@ export function directorSystem(s: SimState): void {
     s.scenario.vars[`beat:${b.id}`] = s.time; if (typeof at !== 'number') s.scenario.fired.push(b.id);
     for (const a of b.do) perform(s, a);
   }
-  runTaskings(s, DIRECTOR.every);
+  chill(s); runTaskings(s, DIRECTOR.every);
   runCoach(s, def);
   judge(s, def);
 }
@@ -80,7 +80,7 @@ function judge(s: SimState, def: ScenarioDef): void {
   if (s.outcome || s.damage.doom) return;
   for (const l of def.lose) if (allHold(s, l.when)) { finish(s, false, l.title); return; }
   if (s.confidence <= 0) { finish(s, false, 'The fleet has lost confidence in you'); return; }
-  if (def.win.when.length && allHold(s, def.win.when)) finish(s, true, def.win.title);
+  for (const w of [def.win, ...(def.wins ?? [])]) if (w.when.length && allHold(s, w.when)) { finish(s, true, w.title); return; }
 }
 
 /** End the watch. Other systems call this when the ship is lost. */

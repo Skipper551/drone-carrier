@@ -3,7 +3,8 @@
  * scenario stays pure data, and each lists its arguments so the scenario editor can build forms.
  */
 import { confidence, emit, reason, report } from '../../core/log.ts';
-import { DEG, KN, hypot, shipToWorld, sin, cos } from '../../core/math.ts';
+import { DEG, KN, TAU, bearing, hypot, shipToWorld, sin, cos } from '../../core/math.ts';
+import { roll } from '../../core/rng.ts';
 import { airborne, findDrone, onBoard } from '../../core/state.ts';
 import type { AirgroupEntry, Act, Cond } from '../../data/scenario.ts';
 import { makeDrone } from '../../create.ts';
@@ -12,6 +13,11 @@ import { landCheck, launchCheck } from '../flight/api.ts';
 import { setWeather } from '../ship/api.ts';
 import type { Actor, ActorKind, CompState, Drone, RuleDef, SimState } from '../../types.ts';
 import { offerTasking } from './taskings.ts';
+import { DIRECTOR } from '../../data/director.ts';
+import { TRACK } from '../../data/sensors.ts';
+import { bestTrackFor } from '../sensors/api.ts';
+import { deckStrain, looseOnDeck } from '../deck/loose.ts';
+import { seaMotion } from '../ship/motion.ts';
 
 export type ArgType = 'number' | 'text' | 'tail' | 'type' | 'spot' | 'comp' | 'choice' | 'actor' | 'beat' | 'tasking' | 'flag' | 'area' | 'json';
 export interface ArgSpec { name: string; type: ArgType; label: string; options?: string[]; optional?: boolean }
@@ -82,13 +88,15 @@ export const CONDS: Record<string, CondDef> = {
   taskingsOver: { label: 'every tasking is settled', args: [], test: (s) => s.taskings.every((k) => k.status !== 'active' && k.status !== 'offered') },
   actorGone: { label: 'a vessel is destroyed', args: [arg('key', 'actor', 'vessel')], test: (s, a) => { const x = keyed(s, t(a, 'key')); return !!x && x.dead; } },
   actorNear: { label: 'a vessel is near', args: [arg('key', 'actor', 'vessel'), arg('r', 'number', 'metres')], test: (s, a) => { const x = keyed(s, t(a, 'key')); return !!x && !x.dead && hypot(x.pose.x - s.ship.x, x.pose.y - s.ship.y) < n(a, 'r'); } },
+  seen: { label: 'a vessel has been recognised', args: [arg('key', 'actor', 'vessel')], test: (s, a) => { const x = keyed(s, t(a, 'key')), c = x && bestTrackFor(s, { kind: 'actor', id: x.id }); return !!x && !!c && c.confidence >= TRACK.sure && c.looks === x.kind; } },
   confidence: { label: 'fleet confidence below', args: [arg('below', 'number', 'below')], test: (s, a) => s.confidence <= n(a, 'below') },
   note: { label: 'the player has', args: [arg('what', 'text', 'done')], test: (s, a) => s.scenario.vars[`note:${t(a, 'what')}`] === true },
   power: { label: 'a bus gets', args: [arg('bus', 'text', 'bus'), arg('value', 'number', 'at least')], test: (s, a) => (s.power.got as Record<string, number>)[t(a, 'bus')]! >= n(a, 'value') },
   ship: {
-    label: 'the ship', args: [arg('what', 'choice', 'value', { options: ['list', 'hull lost', 'speed', 'fire', 'water'] }), arg('above', 'number', 'above')],
+    label: 'the ship', args: [arg('what', 'choice', 'value', { options: ['list', 'hull lost', 'speed', 'fire', 'water', 'pitching', 'strain on deck'] }), arg('above', 'number', 'above')],
     test: (s, a) => {
       const v = a['what'] === 'list' ? Math.abs(s.ship.list) / DEG : a['what'] === 'hull lost' ? 1 - s.ship.hull : a['what'] === 'speed' ? s.ship.speed / KN
+        : a['what'] === 'pitching' ? seaMotion(s.env, s.ship.heading, s.ship.speed).pitch / DEG : a['what'] === 'strain on deck' ? (looseOnDeck(s).length ? deckStrain(s) : 0)
         : a['what'] === 'fire' ? Math.max(...s.comps.map((c) => c.fire)) : Math.max(...s.comps.map((c) => c.water));
       return v > n(a, 'above');
     },
@@ -121,11 +129,13 @@ export const ACTS: Record<string, ActDef> = {
     run: (s, a) => { offerTasking(s, a); },
   },
   spawn: {
-    label: 'a vessel or aircraft appears', args: [arg('key', 'text', 'key'), arg('kind', 'text', 'kind'), arg('side', 'choice', 'side', { options: ['neutral', 'friendly', 'hostile'] }), arg('name', 'text', 'name', { optional: true }), ...PLACE, arg('heading', 'number', 'course, degrees'), arg('speed', 'number', 'speed, knots'), arg('orders', 'text', 'orders', { optional: true }), arg('at', 'actor', 'towards', { optional: true }), arg('silent', 'flag', 'does not answer the radio', { optional: true }), arg('people', 'number', 'people to rescue', { optional: true }), arg('bait', 'flag', 'without a warhead', { optional: true })],
+    label: 'a vessel or aircraft appears', args: [arg('key', 'text', 'key'), arg('kind', 'text', 'kind'), arg('side', 'choice', 'side', { options: ['neutral', 'friendly', 'hostile'] }), arg('name', 'text', 'name', { optional: true }), ...PLACE, arg('heading', 'number', 'course, degrees'), arg('speed', 'number', 'speed, knots'), arg('orders', 'text', 'orders', { optional: true }), arg('at', 'actor', 'towards', { optional: true }), arg('silent', 'flag', 'does not answer the radio', { optional: true }), arg('people', 'number', 'people to rescue', { optional: true }), arg('bait', 'flag', 'without a warhead', { optional: true }), arg('scatter', 'number', 'somewhere within, metres', { optional: true })],
     run: (s, a) => {
       const count = n(a, 'count', 1), b0 = n(a, 'bearing'), spread = n(a, 'spread', 0);
       for (let i = 0; i < count; i++) {
         const p = place(s, { ...a, bearing: b0 + (count > 1 ? (i / (count - 1) - 0.5) * spread : 0), range: a['range'] !== undefined ? n(a, 'range') + i * n(a, 'gap', 0) : undefined });
+        // Somewhere in a circle, different for every seed, evenly spread over the area.
+        if (a['scatter']) { const k = s.nextId, r = n(a, 'scatter') * Math.sqrt(roll(s.seed, 'director', k, 1)), b = roll(s.seed, 'director', k, 2) * TAU; p.x += sin(b) * r; p.y += cos(b) * r; }
         const goal = a['at'] ? keyed(s, t(a, 'at')) : null;
         const x = spawnActor(s, {
           kind: t(a, 'kind') as ActorKind, side: t(a, 'side', 'neutral') as Actor['side'], ...(a['name'] ? { name: t(a, 'name') } : {}), x: p.x, y: p.y, ...(a['z'] !== undefined ? { z: n(a, 'z') } : {}),
@@ -162,6 +172,25 @@ export const ACTS: Record<string, ActDef> = {
   var: { label: 'set a variable', args: [arg('name', 'text', 'name'), arg('value', 'text', 'value')], run: (s, a) => { s.scenario.vars[t(a, 'name')] = a['value'] as string; } },
   confidence: { label: 'fleet confidence changes', args: [arg('delta', 'number', 'by'), arg('text', 'text', 'because')], run: (s, a) => { confidence(s, n(a, 'delta'), t(a, 'text')); } },
   offerRule: { label: 'suggest a standing rule', args: [arg('def', 'json', 'rule')], run: (s, a) => { s.scenario.vars['ruleOffer'] = JSON.stringify(a['def'] as RuleDef); report(s, 'info', 'First officer', 'That could be a standing rule.'); } },
+  founder: {
+    label: 'a vessel sinks and leaves rafts', args: [arg('key', 'actor', 'vessel'), arg('text', 'text', 'report', { optional: true })],
+    // The same actor goes on as rafts, so drones on their way to her still know where to go.
+    run: (s, a) => {
+      const x = keyed(s, t(a, 'key')); if (!x || x.dead) return; const c = bestTrackFor(s, { kind: 'actor', id: x.id });
+      if (a['text'] && (x.stores['people'] ?? 0) > 0) report(s, 'bad', x.name, t(a, 'text'), c ? { ref: { kind: 'contact', id: c.id } } : {});
+      x.kind = 'survivors'; x.name = `${x.name} rafts`; x.speed = 0; x.orders = { kind: 'drift', x: x.pose.x, y: x.pose.y, target: null }; x.stores['cold'] = s.time + DIRECTOR.cold.first;
+      if (c?.looks) { c.looks = 'survivors'; c.told.as = 'survivors'; } emit(s, 'flood', null, { x: x.pose.x, y: x.pose.y, frame: 'world' });
+    },
+  },
+  narrow: {
+    label: 'news about a search', args: [arg('key', 'tasking', 'tasking'), arg('r', 'number', 'radius left, metres')],
+    run: (s, a) => {
+      const k = s.taskings.find((x) => x.data['key'] === a['key'] && x.status === 'active'), x = k && s.actors.find((y) => y.id === k.target); if (!k || !x) return; const r = n(a, 'r', 1500), off = r * 0.7 * Math.sqrt(roll(s.seed, 'director', k.id, 3)), b = roll(s.seed, 'director', k.id, 4) * TAU;
+      k.area = { x: x.pose.x + sin(b) * off, y: x.pose.y + cos(b) * off, r }; k.data['cells'] = '0'.repeat(DIRECTOR.searchCells * DIRECTOR.searchCells); k.progress = 0;
+      const from = Math.round(bearing(s.ship.x, s.ship.y, k.area.x, k.area.y) / DEG) % 360, far = hypot(k.area.x - s.ship.x, k.area.y - s.ship.y);
+      report(s, 'good', 'Coastguard', `We have her beacon, weak. ${String(from).padStart(3, '0')} from you, ${Math.round(far / 1000)} kilometres.`, { ref: { kind: 'tasking', id: k.id } });
+    },
+  },
   leave: { label: 'a vessel leaves', args: [arg('key', 'actor', 'vessel')], run: (s, a) => { const x = keyed(s, t(a, 'key')); if (x) s.actors = s.actors.filter((y) => y !== x); } },
 };
 

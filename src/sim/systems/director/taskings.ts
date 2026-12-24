@@ -57,6 +57,25 @@ export function settle(s: SimState, k: Tasking, done: boolean, why: string): voi
   emit(s, done ? 'taskDone' : 'taskFail', { kind: 'tasking', id: k.id });
 }
 
+const people = (n: number): string => (n === 1 ? 'One person' : `${n} people`);
+/** Over when enough are safe, when nobody is left to fetch, or when time is up. People already in the air still count. */
+function rescue(s: SimState, k: Tasking, a: Actor | null): void {
+  if (k.progress >= k.need) { settle(s, k, true, k.need === 1 ? 'safe aboard.' : `${people(k.progress)} safe aboard.`); return; }
+  const flying = s.drones.some((d) => (d.stores['people'] ?? 0) > 0 && d.stores['from'] === k.target && d.place.kind !== 'gone' && d.place.kind !== 'wreck'), left = a && !a.dead ? a.stores['people'] ?? 0 : 0;
+  k.data['left'] = left; if (flying) return;
+  if (left === 0) settle(s, k, false, k.progress ? `${people(k.progress)} safe, ${k.need} were asked for.` : 'nobody left to save.');
+  else if (k.deadline !== null && s.time > k.deadline) settle(s, k, false, `out of time. ${people(k.progress)} safe, ${left} left behind.`);
+}
+/** People in rafts do not last. One after another, the cold takes them. */
+export function chill(s: SimState): void {
+  for (const a of s.actors) {
+    const at = a.stores['cold'], n = a.stores['people'] ?? 0; if (at === undefined || n <= 0 || s.time < at) continue;
+    a.stores['people'] = n - 1; a.stores['cold'] = s.time + DIRECTOR.cold.each; s.stats['drowned'] = (s.stats['drowned'] ?? 0) + 1;
+    const c = bestTrackFor(s, { kind: 'actor', id: a.id }); report(s, 'bad', a.name, n === 1 ? 'No answer from the rafts any more.' : `We have lost another one to the cold. ${n - 1} left.`, c ? { ref: { kind: 'contact', id: c.id } } : {});
+    confidence(s, DIRECTOR.confidence.leftBehind, 'someone died in the rafts');
+  }
+}
+
 const linked = (d: Drone): boolean => airborne(d) && d.link !== 'lost' && d.phase !== 'launch';
 const target = (s: SimState, k: Tasking): Actor | null => s.actors.find((a) => a.id === k.target) ?? null;
 
@@ -81,7 +100,9 @@ export function runTaskings(s: SimState, dt: number): void {
           if (hypot(x - c.x, y - c.y) > c.r * 1.05 || hypot(x - d.pose.x, y - d.pose.y) < (DIRECTOR.searchSight[d.type] ?? 1200)) cells[i] = '1';
         }
         k.data['cells'] = cells.join(''); k.progress = cells.filter((z) => z === '1').length / cells.length;
-        if (a && !a.dead && bestTrackFor(s, { kind: 'actor', id: a.id })) settle(s, k, true, `found the ${a.name}.`);
+        // A blip on the radar is not a find. Somebody has to recognise her.
+        const c2 = a && !a.dead ? bestTrackFor(s, { kind: 'actor', id: a.id }) : null;
+        if (a && c2 && c2.confidence >= TRACK.sure && c2.looks === a.kind) settle(s, k, true, `${seer(s, c2)} ${c2.how === 'eyes' ? 'have' : 'has'} found the ${a.name}.`);
         else if (!a && k.progress >= 0.98) settle(s, k, true, 'area searched.');
         break;
       }
@@ -111,10 +132,11 @@ export function runTaskings(s: SimState, dt: number): void {
       case 'rescue': case 'deliver': {
         if (a && !a.dead) guide(s, k, a);
         k.progress = Number(s.scenario.vars[`${k.kind}:${String(k.data['key'])}`] ?? 0);
-        if (k.progress >= k.need) settle(s, k, true, k.kind === 'rescue' ? `${k.progress} people aboard.` : 'delivered.');
+        if (k.kind === 'rescue') { rescue(s, k, a); break; }
+        if (k.progress >= k.need) settle(s, k, true, 'delivered.');
         break;
       }
     }
-    if (k.status === 'active' && k.deadline !== null && s.time > k.deadline && k.kind !== 'escort') settle(s, k, false, 'out of time.');
+    if (k.status === 'active' && k.deadline !== null && s.time > k.deadline && k.kind !== 'escort' && k.kind !== 'rescue') settle(s, k, false, 'out of time.');
   }
 }

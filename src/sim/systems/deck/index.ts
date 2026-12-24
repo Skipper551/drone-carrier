@@ -7,6 +7,7 @@ import type { Drone, Reason, Ref, SimState } from '../../types.ts';
 import { lose } from '../flight/api.ts';
 import { stripFoul } from './api.ts';
 import { advanceBots, advanceLifts, advanceMoves, cancelMove, dropMove, grantMoves, keepPoses, liftObstructed, startMove } from './moves.ts';
+import { heavyWeather } from './loose.ts';
 import { hasCorridor } from './obstacles.ts';
 import { copyPlan, planRefusal, runPlan } from './plans.ts';
 import { busyText, liftJam, moveOf, moveRefusal, nearestFree, outsideKey } from './trip.ts';
@@ -24,7 +25,7 @@ export function deckSystem(s: SimState): void {
   for (const d of s.drones) { if (d.plan.length) runPlan(s, d); if (d.job) workOn(s, d); }
   grantMoves(s);
   for (const d of s.drones) if (onBoard(d)) wings(s, d);
-  chargeAll(s);
+  chargeAll(s); heavyWeather(s);
   s.deck.strip.foul = stripFoul(s);
 }
 

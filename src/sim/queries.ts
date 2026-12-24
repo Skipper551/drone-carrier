@@ -25,6 +25,8 @@ export interface HelmPreview {
 export interface Check { odds: import('./types.ts').Odds; factors: Reason[]; blocked: Reason[] }
 
 export { previewMove, routeOf, footprint, occupantOf, sweepRadius, stripFoul, launchLane, nearestFree, spotFree, towPace, wingsOut, planWhy, spreadRefusal, chargeSpeed, repairSeconds } from './systems/deck/api.ts';
+export { deckStrain, looseOnDeck } from './systems/deck/loose.ts';
+export { outlook, type Outlook } from './systems/director/outlook.ts';
 export { launchCheck, landCheck, launchLimits, landLimits, minutesLeft, marginSeconds, secondsToTouch, nextFinalIn, launchCost, linkRange } from './systems/flight/api.ts';
 export { previewHelm, steadyWind } from './systems/ship/api.ts';
 export { powerAfter, maxSpeedFor, notchesForSpeed } from './systems/power/api.ts';

@@ -39,6 +39,8 @@ export const SHIP = {
     pitchBeam: 0.12, pitchFocus: 5,
     /** Pitch at zero speed as a share of pitch at 15 knots. */
     pitchStill: 0.55, pitchSpeed: 15 * KN,
+    /** Running before the sea at 15 knots leaves this share: the waves pass under her slowly. */
+    pitchRun: 0.35,
     rollBeam: 1.15 * DEG, rollHead: 0.22 * DEG,
     heave: 0.24,
     /** Three swells: angular frequency, share. The first two beat against each other and make sets with lulls. */
@@ -52,8 +54,8 @@ export const SHIP = {
   motionMemory: 7,
 
   gust: {
-    /** Typical gust as a share of wind speed, and how long one lasts. */
-    share: 0.05, time: 9,
+    /** Typical gust as a share of wind speed up to 15 knots, the share at 40, and how long one lasts. Hard wind comes in lumps. */
+    share: 0.05, hardShare: 0.085, from: 15 * KN, to: 40 * KN, time: 9,
     /** Slow swing of the wind direction. */
     swing: 2.5 * DEG,
   },

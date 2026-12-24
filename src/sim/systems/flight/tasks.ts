@@ -90,7 +90,9 @@ export function hoverWork(s: SimState, d: Drone): void {
   sendHome(s, d, null, people ? `${d.tail} has ${people} aboard, ${left ? `${left} still down there. Coming home` : 'that is everyone. Coming home'}.` : `Nobody to pick up at ${c.label}. ${d.tail} coming home.`);
   if (left === 0 && ACTORS[a.kind].top === 0 && a.kind === 'survivors') { a.stores.gone = 1; dropContact(s, c.id); }
 }
-const keyOf = (s: SimState, kind: string, actor: number): string | null => { const k = s.taskings.find((x) => x.kind === kind && x.target === actor && x.status === 'active') ?? s.taskings.find((x) => x.kind === kind && x.status === 'active'); return k ? String(k.data['key']) : null; };
+const keyOf = (s: SimState, kind: string, actor: number): string | null => {
+  // People count for the job they were picked up for, also when that job is already settled.
+  const k = s.taskings.find((x) => x.kind === kind && x.target === actor) ?? s.taskings.find((x) => x.kind === kind && x.status === 'active'); return k ? String(k.data['key']) : null; };
 function add(s: SimState, name: string, n: number): void { s.scenario.vars[name] = Number(s.scenario.vars[name] ?? 0) + n; }
 
 /** A lifter that has landed with people on board. They only count once they are on the ship. */

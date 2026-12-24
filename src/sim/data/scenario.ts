@@ -32,6 +32,8 @@ export interface ScenarioDef {
   rules?: RuleDef[];
   beats: Beat[];
   win: { when: Cond[]; title: string };
+  /** Other ways to win, tried in order after `win`. */
+  wins?: { when: Cond[]; title: string }[];
   lose: { when: Cond[]; title: string }[];
   coach?: CoachStep[];
   vars?: Record<string, number | string | boolean>;
