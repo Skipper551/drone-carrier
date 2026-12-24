@@ -74,6 +74,10 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - "Lowest battery" means least flying time left. "Time to spare" is a trigger of its own, because 25 percent is too late for an interceptor.
 - First watch never loads the starter book by itself: it would do the landings the coach teaches.
 - The rules for ship weapons are on hold together with step 5.
+- The table words rules in its own way ("unless a tasking needs it"), the engine keeps its own sentence for the log.
+- After "Take over" the rule leaves that thing alone. A drone stays the player's until "Let the rules decide again".
+- Parked drones drop their flag unless a rule still holds them. Flags say "Rule 3", because R3 is a repair team.
+- A half-written rule is kept for the next time the book is opened.
 
 ## Late turns
 
