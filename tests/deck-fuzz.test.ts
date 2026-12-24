@@ -4,13 +4,13 @@ import { claimStrip, clearFromStrip, reserveRecovery } from '../src/sim/systems/
 import { dice, fuzz, randomDeck, TOO_LONG } from './deck-fuzz.ts';
 import { putOnStrip, run, spotOf } from './deck-kit.ts';
 
-/** `DECK_FUZZ=400 npx vitest run tests/deck-fuzz.test.ts` for a long night. */
-const LONG = Number(process.env.DECK_FUZZ ?? 0), T = LONG ? 3600_000 : 60_000;
+/** Long runs: `bash scripts/deck-fuzz.sh`. DECK_FUZZ is the number of decks, DECK_FUZZ_FROM the first seed. */
+const LONG = Number(process.env.DECK_FUZZ ?? 0), FIRST = Number(process.env.DECK_FUZZ_FROM ?? 1000), T = LONG ? 3600_000 : 60_000;
 
 describe('random decks and random orders', () => {
   test('nothing impossible happens, granted tows finish, waiting ones know why', { timeout: T }, () => {
     const bad: string[] = []; let moves = 0, finished = 0, slowest = 0;
-    for (let i = 0; i < (LONG || 10); i++) { const r = fuzz(1000 + i, { fill: 25 + (i % 6) * 15, pure: true, busy: 60 }); bad.push(...r.problems, ...r.stuck); moves += r.moves; finished += r.finished; slowest = Math.max(slowest, r.slowest); if (bad.length > 5) break; }
+    for (let i = 0; i < (LONG || 10); i++) { const r = fuzz(FIRST + i, { fill: 25 + (i % 6) * 15, pure: true, busy: 60 }); bad.push(...r.problems, ...r.stuck); moves += r.moves; finished += r.finished; slowest = Math.max(slowest, r.slowest); if (bad.length > 5) break; }
     expect(bad.join('\n')).toBe(''); expect(finished).toBeGreaterThan(moves * 0.1); expect(slowest).toBeLessThan(TOO_LONG);
   });
   test('a landed airframe always gets off the strip while there is a spot for it', { timeout: T }, () => {

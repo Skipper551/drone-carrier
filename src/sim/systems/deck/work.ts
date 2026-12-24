@@ -90,7 +90,8 @@ export function workOn(s: SimState, d: Drone): void {
 /** What keeps it from spreading its wings where it stands. */
 export function spreadRefusal(s: SimState, d: Drone): Reason | null {
   const p = placePoly(frameOf(d).spread, d.pose.x, d.pose.y, d.pose.h), name = `spread ${d.tail} here`;
-  const near = s.drones.filter((o) => o.id !== d.id && onBoard(o) && o.level === d.level && o.place.kind !== 'tow' && convexOverlap(hull(o), p));
+  // Never tip to tip: the neighbour would clip the wing on the first bit of a turn.
+  const near = s.drones.filter((o) => o.id !== d.id && onBoard(o) && o.level === d.level && o.place.kind !== 'tow' && convexOverlap(hull(o), p, TOW.clearance));
   if (near.length) return reason('noRoom', `No room to ${name}, ${list(near.map((o) => o.tail))} ${near.length > 1 ? 'are' : 'is'} too close`, near.map(me));
   for (const l of ['L1', 'L2'] as LiftId[]) if (standsOn(d) !== l && convexOverlap(liftPoly(l), p)) return reason('noRoom', `No room to ${name}, a wing would jam ${LIFTS[l].name}`, [{ kind: 'lift', id: l }]);
   const edge = d.level === 0 ? DECK_POLY : HANGAR_POLY;
