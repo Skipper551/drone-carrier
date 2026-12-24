@@ -22,6 +22,7 @@
 - Fire, flooding, doors and crew teams on the table, with crisis cards. Damaged gear works worse.
 - Standing rules for deck, flight, power, helm and crew: written as a sentence, no typing. Conflicts are shown while writing and where they happen.
 - Bad weather (search and rescue in a front) and Saturation (three waves, one catapult, a fire below, a corvette) can be won and lost. Raids show as one card for each direction with the fighter that gets there first.
+- The watch saves itself in the browser and can be continued from the start screen (same build only).
 - Start screen with the four watches, best scores kept in the browser, a live ship behind it. "Choose another watch" in the menu and "Other watches" on the end screen lead back.
 - All eight drone types have work: the submarine hunter lays listening buoys, the swarm spends its units on raiders, the jammer hides the ship (all three in Endless).
 - Endless: fifteen kinds of calls, faults and weather, drawn from the seed, never the same family twice in a row. Pressure goes up a step every three and a half minutes, night falls, and every eight minutes there is a quiet stretch with one wish (airframe, repair party, relief crew). Score and best watch on the end screen. The careful bot lasts about 25 minutes, doing nothing 14 to 21.

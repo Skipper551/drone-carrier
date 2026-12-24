@@ -171,3 +171,9 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - **Buoys lie 2.3 km apart and listen for eight minutes.** The hunter lays them by itself wherever none is near.
 - **A submarine gives up** after a serious hit, or the second time a torpedo comes looking for it. Chasing it away counts as done, sinking it is not asked for.
 - **The large sea chart frames itself around everything known, beside the deck plan.** Before, search circles could lie hidden under the plan.
+
+## Saving
+
+- **The watch saves itself** in the browser every 15 seconds, when the page is left and on the way to the start screen, which then offers to go on. One slot, no list of saves: a watch is short.
+- **A save only fits the build that wrote it.** The state changes shape between versions, and a half-fitting save would break in the middle of a watch. After an update the start screen simply does not offer it.
+- **It comes back paused**, so you can look around first.

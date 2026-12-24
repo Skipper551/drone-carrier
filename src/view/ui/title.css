@@ -3,6 +3,7 @@
 .dc-title header { max-width: 34em; }
 .dc-title h1 { margin: 0; font: 400 clamp(34px, 6vw, 76px)/1 "Saira Stencil One", "B612", system-ui; letter-spacing: .01em; color: #eef3f0; }
 .dc-title header p { margin: 12px 0 0; font-size: 16px; }
+.dc-title .goOn button { margin-top: 18px; padding: 10px 18px; color: #0b1215; font: 700 16px "B612", system-ui; background: #eef3f0; border: 0; border-radius: 2px; cursor: pointer; } .dc-title .goOn button:hover { background: #fff; }
 .dc-title .watches { margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .dc-title .watches button { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 12px; text-align: left; color: inherit; font: inherit; background: rgba(14, 22, 26, .86); border: 1px solid #44545a; border-radius: 2px; cursor: pointer; }
 .dc-title .watches button:hover { border-color: #d5deda; background: rgba(24, 35, 40, .92); }

@@ -40,9 +40,11 @@ export class Game {
   maxCatchUp = 0.25;
 
   start(def: ScenarioDef, seed: number): void {
-    this.def = def; this.state = createState(def, seed); this.log = []; this.acc = 0; this.alpha = 0;
+    this.def = def; this.state = createState(def, seed); this.log = []; this.acc = 0; this.alpha = 0; this.past = [];
     this.ui = { ...this.ui, layer: 'deck', selection: [], hover: null, helmGhost: null, refusal: null };
   }
+  /** Go on with a watch that was written down, see save.ts. */
+  resume(def: ScenarioDef, state: SimState): void { this.start(def, state.seed); this.state = state; }
 
   /** Back to the start screen, where there is one. */
   home: (() => void) | null = null;

@@ -17,6 +17,7 @@ import { CameraRig, Glide } from './rig.ts';
 import { Sheet } from './sheet.ts';
 import { createAudio } from '../audio/index.ts';
 import { BACKDROP, Title } from '../ui/title.ts';
+import { Autosave, saveWatch } from '../../game/save.ts';
 
 /** Shown instead of a blank page when the browser cannot draw the game at all. */
 function sorry(root: HTMLElement, why: string): void {
@@ -48,17 +49,19 @@ export class App {
     this.hint.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font:12px "B612",system-ui;color:#d5deda;background:rgba(10,17,20,.62);padding:5px 12px;border-radius:2px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap'; this.stage.append(this.hint);
     this.caption.style.cssText = 'position:absolute;left:50%;bottom:52px;transform:translateX(-50%);font:600 15px "B612",system-ui;color:#d5deda;text-shadow:0 1px 3px #0a1114,0 0 8px #0a1114;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap'; this.caption.dataset['caption'] = ''; if (this.touch) this.caption.style.bottom = 'calc(74px + env(safe-area-inset-bottom))'; this.stage.append(this.caption);
     if (this.orbit) this.far.layers.enable(LAYER_ISLAND);
-    this.resize(); new ResizeObserver(() => this.resize()).observe(root); this.listen(); this.title = new Title(g, this.stage, (def, seed) => this.begin(def, seed)); g.home = () => this.home(); if (P.title) this.home(); else if (P.follow && !this.orbit) this.watch(); this.warm(); this.last = performance.now() / 1000; requestAnimationFrame(this.tick);
+    this.resize(); new ResizeObserver(() => this.resize()).observe(root); this.listen(); this.title = new Title(g, this.stage, (def, seed, state) => this.begin(def, seed, state)); g.home = () => this.home(); if (P.title) this.home(); else if (P.follow && !this.orbit) this.watch(); this.warm(); this.last = performance.now() / 1000; requestAnimationFrame(this.tick);
     void low;
   }
 
-  private title: Title;
+  private title: Title; private autosave = new Autosave(this.game);
   /** The start screen, with a ship of its own going about her work behind it. */
   private home(): void {
-    const g = this.game; this.stayIn(); g.start(BACKDROP, 3); g.paused = false; g.speed = 1; g.ui.view = this.view = 'table'; this.rig.go('table', true); this.orbit = true; this.sheet.layer.style.display = 'none'; this.far.layers.enable(LAYER_ISLAND); this.showPads(); this.title.show(true);
+    const g = this.game; this.stayIn(); if (!this.title.open) saveWatch(g); g.start(BACKDROP, 3); g.paused = false; g.speed = 1; g.ui.view = this.view = 'table'; this.rig.go('table', true); this.orbit = true; this.sheet.layer.style.display = 'none'; this.far.layers.enable(LAYER_ISLAND); this.showPads(); this.title.show(true);
   }
-  private begin(def: ScenarioDef, seed: number): void {
-    const g = this.game; this.stayIn(); this.title.show(false); this.orbit = false; this.sheet.layer.style.display = ''; this.sheet.layer.inert = false; this.far.layers.disable(LAYER_ISLAND); g.start(def, seed); g.paused = false; g.speed = 1; g.ui.view = this.view = 'table'; this.rig.go('table', true); this.renderer.domElement.focus({ preventScroll: true });
+  private begin(def: ScenarioDef, seed: number, state?: SimState): void {
+    const g = this.game; this.stayIn(); this.title.show(false); this.orbit = false; this.sheet.layer.style.display = ''; this.sheet.layer.inert = false; this.far.layers.disable(LAYER_ISLAND); if (state) g.resume(def, state); else g.start(def, seed);
+    // Whoever comes back finds the clock stopped and looks around first.
+    g.paused = !!state; g.speed = 1; g.ui.view = this.view = 'table'; this.rig.go('table', true); this.renderer.domElement.focus({ preventScroll: true });
   }
 
   private resize(): void {
@@ -123,7 +126,7 @@ export class App {
 
   private tick = (): void => {
     requestAnimationFrame(this.tick); this.frames++; const now = performance.now() / 1000, dt = Math.min(now - this.last, 1); this.last = now; const g = this.game, f = this.frame, t0 = performance.now();
-    g.update(dt); g.alarm.update(g.state, g.paused ? 0 : Math.min(dt, 0.25)); this.showBell(); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
+    g.update(dt); this.autosave.tick(now); g.alarm.update(g.state, g.paused ? 0 : Math.min(dt, 0.25)); this.showBell(); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
     if (g.ui.view !== this.view) this.changeView(g.ui.view);
     this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha, this.rig.eye), f.dt);
     this.knocks(); this.rig.update(f.dt, this.W, this.H); this.goOut(f); this.eyes(); f.lookUp = this.rig.lookUp; f.outdoors = this.indoors ? 0 : 1; const flat = this.rig.settled && this.out.x === 0; if (flat && !this.wasFlat) this.rehome(); this.wasFlat = flat;
@@ -203,7 +206,7 @@ export class App {
     c.addEventListener('dblclick', (e) => send('double', e)); c.addEventListener('contextmenu', (e) => { e.preventDefault(); send('context', e); }); c.addEventListener('wheel', (e) => { e.preventDefault(); send('wheel', e); }, { passive: false });
     addEventListener('keydown', (e) => this.key(e)); // Tap E to stay up, hold it to peek. Counting frames too keeps a stutter from looking like a long hold.
     addEventListener('keyup', (e) => { if (e.code === 'KeyE' && this.eRaised) { this.eRaised = false; if (e.timeStamp - this.eDown > 320 && this.frames - this.eFrame > 6 && this.view !== 'table') this.setView('table'); } });
-    addEventListener('blur', () => { this.eRaised = false; }); for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, () => this.audio.unlock(), { capture: true });
+    addEventListener('blur', () => { this.eRaised = false; }); addEventListener('pagehide', () => { if (!this.title.open) saveWatch(this.game); }); for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, () => this.audio.unlock(), { capture: true });
     addEventListener('beforeunload', () => saveSettings(this.game.settings));
   }
   private key(e: KeyboardEvent): void {
