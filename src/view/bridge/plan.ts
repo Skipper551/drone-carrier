@@ -13,8 +13,11 @@ export const ROOM = {
   /** Room origin in ship coordinates (three: x forward, y up, z starboard). */
   at: { x: (ISLAND.x0 + ISLAND.x1) / 2, y: 8, z: 22 },
   ceiling: 2.5, pit: -0.75,
-  /** Glass line at sill height, from the aft starboard end round by port to the bow end. */
-  glass: [[-5.7, 1.35], [-5.7, -1.15], [-3.7, -3.15], [3.7, -3.15], [5.7, -1.15], [5.7, 1.35]] as [number, number][],
+  /**
+   * Glass line at sill height, from the aft starboard end round by port to the bow end. The forward
+   * corner post stands well aft of the end of both catapult strokes, so it never hides a drone leaving the deck.
+   */
+  glass: [[-5.7, 1.35], [-5.7, -1.15], [-3.7, -3.15], [3.7, -3.15], [5.7, -1.9], [5.7, 1.35]] as [number, number][],
   /** Sill height for each pane between those points. The corners look down on the deck. */
   sill: [0.34, -0.3, 0.34, -0.3, 0.34],
   /** Top of the glass, and how far it leans out there. */
@@ -31,7 +34,7 @@ export const TABLE = { w: 2.4, d: 1.5, y: 0.88, rim: 0.085 };
 export const EYE = { x: 0, y: 1.74, z: 1.12 };
 export const FOV = { table: 58, bridge: 56, window: 62 };
 /** At the glass: standing in the pit by the forward corner or the aft corner. */
-export const WINDOW_EYE = { bow: { x: 3.75, y: 1.02, z: -1.75 }, aft: { x: -3.75, y: 1.02, z: -1.75 }, port: { x: 0, y: 1.02, z: -2.35 } };
+export const WINDOW_EYE = { bow: { x: 4.1, y: 1.02, z: -2.25 }, aft: { x: -4.3, y: 1.02, z: -1.7 }, port: { x: 0, y: 1.02, z: -2.35 } };
 
 /** Layers: things only cameras outside the bridge may see (the island's own outer skin). */
 export const LAYER_ISLAND = 3;

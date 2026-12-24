@@ -5,11 +5,12 @@ import { ROOM } from './plan.ts';
 
 type V3 = [number, number, number];
 interface Who { x: number; z: number; turn: number; sit: boolean; skin: number; vest: number; deck?: 'pit' | 'platform'; hair: number }
-/** The watch: one at each station, an officer of the deck by the aft glass, a messenger by the door. */
+/** The watch: one at each station, the officer of the watch at the port glass, a messenger by the
+ * back wall. Nobody may stand where the player goes: see WINDOW_EYE. */
 const WATCH: Who[] = [
   { x: 3.42, z: -1.98, turn: 0.62, sit: true, skin: 0x8a5f45, vest: 0x39474f, hair: 0x15100d }, { x: -3.42, z: -1.98, turn: -0.62, sit: true, skin: 0xb98d72, vest: 0x5c4a2a, hair: 0x3a2a1c },
   { x: 4.5, z: 0.62, turn: -1.05, sit: true, skin: 0x5a3d2c, vest: 0x39474f, hair: 0x0f0c0b }, { x: -4.5, z: 0.62, turn: 1.05, sit: true, skin: 0xb08066, vest: 0x4a3833, hair: 0x6a5a48 },
-  { x: -4.05, z: -1.75, turn: 0.5, sit: false, skin: 0xa87a5e, vest: 0x39474f, hair: 0x241a14 }, { x: 1.35, z: -1.92, turn: -0.35, sit: true, skin: 0xc09a80, vest: 0x39474f, hair: 0x2b2019 },
+  { x: -1.15, z: -2.35, turn: 0.15, sit: false, skin: 0xa87a5e, vest: 0x39474f, hair: 0x241a14 }, { x: -4.5, z: 1.95, turn: -0.9, sit: false, skin: 0xc09a80, vest: 0x39474f, hair: 0x2b2019 },
 ];
 const SUIT: Paint = { color: 0x333d44, rough: 0.92 }, BOOTS: Paint = { color: 0x121414, rough: 0.7 }, SET: Paint = { color: 0x16191a, rough: 0.5 };
 

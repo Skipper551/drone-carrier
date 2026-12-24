@@ -68,7 +68,7 @@ export class App {
     requestAnimationFrame(this.tick); this.frames++; const now = performance.now() / 1000, dt = Math.min(now - this.last, 1); this.last = now; const g = this.game, f = this.frame, t0 = performance.now();
     g.update(dt); f.dt = Math.min(dt, 0.25); f.now = now; f.alpha = g.alpha;
     if (g.ui.view !== this.view) this.changeView(g.ui.view);
-    this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha));
+    this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha), f.dt);
     this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled;
     this.table.update(f); this.bridge.update(f); this.bridge.showRoom(!flat); this.audio.update(f);
     const k = flat ? this.rig.kickPx() : { x: 0, y: 0 }, css = k.x || k.y ? `translate(${k.x.toFixed(2)}px,${k.y.toFixed(2)}px)` : ''; if (this.stage.style.transform !== css) this.stage.style.transform = css;

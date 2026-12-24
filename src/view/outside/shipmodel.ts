@@ -24,9 +24,9 @@ function hull(m: Mesher): void {
     m.paint(HULL); const A = R[0]!, Z = R[R.length - 1]!; for (let j = 0; j < 6; j++) { const a = A[j]!, d = A[j + 1]!, a0: V3 = [a[0], a[1], 0], d0: V3 = [d[0], d[1], 0], z = Z[j]!, y = Z[j + 1]!, z0: V3 = [z[0], z[1], 0], y0: V3 = [y[0], y[1], 0]; m.quad(a0, a, d, d0); m.quad(z, z0, y0, y); }
   };
   side(-1); side(1);
-  // Deck-edge walkway with a safety net frame, both sides.
+  // Deck-edge walkway with a safety net frame, both sides, where the edge runs nearly straight.
   for (const s of [-1, 1] as const) for (let x = DECK.x0 + 6; x < DECK.x1 - 8; x += 7) {
-    if (s > 0 && x > ISLAND.x0 - 12 && x < ISLAND.x1 + 8) continue; const e = Math.abs(edges(x + 3.5)[s < 0 ? 0 : 1]) + 0.05; m.paint(DARK).slab(x, -1.35, s * e, x + 6.7, -1.25, s * (e + 1.3)); m.paint(RAIL).bar([x, -0.35, s * (e + 1.3)], [x + 6.7, -0.35, s * (e + 1.3)], 0.035, 4).bar([x, -1.3, s * (e + 1.3)], [x, -0.35, s * (e + 1.3)], 0.03, 4);
+    if (s > 0 && x > ISLAND.x0 - 12 && x < ISLAND.x1 + 8) continue; const k = s < 0 ? 0 : 1; if (Math.abs(edges(x)[k] - edges(x + 6.7)[k]) > 1) continue; const e = Math.abs(edges(x + 3.5)[k]) + 0.05; m.paint(DARK).slab(x, -1.35, s * e, x + 6.7, -1.25, s * (e + 1.3)); m.paint(RAIL).bar([x, -0.35, s * (e + 1.3)], [x + 6.7, -0.35, s * (e + 1.3)], 0.035, 4).bar([x, -1.3, s * (e + 1.3)], [x, -0.35, s * (e + 1.3)], 0.03, 4);
   }
   // Hangar side openings, scuttles, bilge keels of nothing: just enough scale on the flanks.
   for (const s of [-1, 1]) for (let x = -86; x < 56; x += 9) { m.paint(BOOT).at(x, -8.1, s * (17.9), () => m.box(1.1, 0.7, 0.5)); }

@@ -26,7 +26,7 @@ export class Glide {
   }
 }
 
-export interface Aim { yaw: number; pitch: number }
+export interface Aim { yaw: number; pitch: number; /** Nothing going on: only a place to rest the eyes. */ idle?: boolean }
 
 /**
  * The player's head. Table, bridge and window are one continuous path: `up` runs from the table to
@@ -40,7 +40,7 @@ export class CameraRig {
   /** Cursor, -1..1 across the window. */
   private cx = 0; private cy = 0; private ox = 0; private oy = 0;
   private yaw = 0; private pitch = 0; private aimYaw = 0.35; private aimPitch = -0.12; private side: 'bow' | 'aft' = 'bow';
-  private free = 0;
+  private free = 0; private idle = 0;
   /** Set by tests to pin the look direction, degrees. */
   pin: Aim | null = null;
   private shake = 0; private shakeT = 0; private shakeDir = new THREE.Vector3();
@@ -67,7 +67,11 @@ export class CameraRig {
     this.up.to(mode === 'table' ? 0 : 1, mode === 'table' && this.win.x > 0.3 ? W : T); this.win.to(mode === 'window' ? 1 : 0, W);
   }
   cursor(nx: number, ny: number): void { this.cx = nx; this.cy = ny; }
-  aim(a: Aim): void { this.aimYaw = a.yaw; this.aimPitch = a.pitch; }
+  /** Point the head at something. When there is nothing left to watch it lingers, then drifts back. No `dt` = at once. */
+  aim(a: Aim, dt = Infinity): void {
+    this.idle = a.idle ? this.idle + dt : 0; if (a.idle && this.idle < 1.2) return;
+    const k = a.idle && Number.isFinite(dt) ? ease(dt, 1.1) : 1; this.aimYaw += (a.yaw - this.aimYaw) * k; this.aimPitch += (a.pitch - this.aimPitch) * k;
+  }
   /** A blow through the structure. Direction in room axes. */
   kick(size: number, dx: number, dy: number, dz: number): void { this.shake = Math.max(this.shake * Math.exp(-this.shakeT * 9), size); this.shakeT = 0; this.shakeDir.set(dx, dy, dz); }
   /** Damped push, 1 at the blow, back through zero, settled in a fifth of a second. */

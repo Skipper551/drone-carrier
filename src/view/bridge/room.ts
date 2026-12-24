@@ -169,7 +169,8 @@ export function buildRoom(extra?: (m: Mesher) => void): Room {
   const group = new THREE.Group(), m = new Mesher(), lampLevel = { value: 1 }, stripLevel = { value: 0 };
   shell(m); rails(m); table(m); lamps(m); extra?.(m);
   // Lamps and floor strips are the same mesh as the walls; `tag` picks which level drives their glow.
-  const material = surfaceMaterial({ wear: 0.55, scale: 0.42, streaks: 0.35, uniforms: { uLamp: lampLevel, uStrip: stripLevel }, vertexHead: 'uniform float uLamp; uniform float uStrip;', vertexBody: 'if (aMat.w > 0.5 && aMat.w < 1.5) vMat.z *= uLamp; else if (aMat.w > 1.5 && aMat.w < 2.5) vMat.z *= uStrip;', side: THREE.DoubleSide });
+  // A dead lamp is a dark lamp: its cover must not go on shining in the light it throws itself.
+  const material = surfaceMaterial({ wear: 0.55, scale: 0.42, streaks: 0.35, uniforms: { uLamp: lampLevel, uStrip: stripLevel }, vertexHead: 'uniform float uLamp; uniform float uStrip;', vertexBody: 'if (aMat.w > 0.5 && aMat.w < 1.5) { float on = clamp(uLamp, 0.05, 1.0); vColor.rgb *= on; vMat.z *= uLamp / on; } else if (aMat.w > 1.5 && aMat.w < 2.5) vMat.z *= uStrip;', side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(m.build(), material); mesh.name = 'room'; const glass = glassPanes(), cup = new THREE.Mesh(mug(), material); cup.position.set(0.86, TABLE.y + 0.0125, -(TABLE.d / 2 + TABLE.rim / 2)); cup.name = 'mug';
   group.add(mesh, cup, glass); return { group, material, glass, lampLevel, stripLevel, mug: cup };
 }
