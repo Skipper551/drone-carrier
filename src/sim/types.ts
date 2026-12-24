@@ -526,6 +526,8 @@ export type Order =
   | { type: 'identify'; contact: number; as: 'friendly' | 'neutral' | 'hostile' | null }
   // Taskings and rules
   | { type: 'tasking'; tasking: number; accept: boolean }
+  /** The interface tells the scenario something it cannot see, for example that the player looked up. */
+  | { type: 'note'; what: string }
   | { type: 'ruleAdd'; def: RuleDef; index?: number }
   | { type: 'ruleEdit'; rule: number; def: RuleDef }
   | { type: 'ruleDelete'; rule: number }

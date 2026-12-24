@@ -1,0 +1,15 @@
+/** Tuning for taskings, confidence and pacing. */
+export const DIRECTOR = {
+  /** Seconds between checks of beats, taskings and the coach. */
+  every: 0.5,
+  identifyRange: 1800,
+  escortAlone: 60,
+  searchCells: 9,
+  /** How far each airframe looks while searching, metres. */
+  searchSight: { scout: 2600, relay: 1200, interceptor: 1200, lifter: 1200, strike: 1200, jammer: 1000, subhunter: 1600, swarm: 1800 } as Record<string, number>,
+  /** Default amounts per tasking kind: seconds of looking, metres of cover, seconds of link. */
+  need: { identify: 6, escort: 3000, relay: 120, rescue: 1, deliver: 1 } as Record<string, number>,
+  confidence: { decline: -3, droneLost: -6, unitAbandoned: -0.5, crewDeath: -5, civilianHit: -40 },
+  /** Idle seconds before the coach repeats itself. */
+  coachIdle: 25,
+};

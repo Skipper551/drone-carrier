@@ -1,7 +1,108 @@
-import type { SimState } from '../../types.ts';
 import type { Handlers } from '../../core/orders.ts';
+import { no, OK } from '../../core/orders.ts';
+import { confidence, emit, reason, report } from '../../core/log.ts';
+import { DT } from '../../core/state.ts';
+import { DIRECTOR } from '../../data/director.ts';
+import type { ScenarioDef } from '../../data/scenario.ts';
+import { SCENARIOS } from '../../data/scenarios/index.ts';
+import type { Outcome, Ref, SimState } from '../../types.ts';
+import { runTaskings } from './taskings.ts';
+import { allHold, byTail, perform } from './vocab.ts';
 
-/** Called once per step, in the order given in step.ts. */
-export function directorSystem(_s: SimState): void {}
+const custom: Record<string, ScenarioDef> = {};
+/** Scenarios from the editor or a linked patrol join the built-in ones here. */
+export function registerScenario(def: ScenarioDef): void { custom[def.id] = def; }
+export function scenarioDef(id: string): ScenarioDef | null { return SCENARIOS[id] ?? custom[id] ?? null; }
 
-export const directorOrders: Handlers = {};
+const EVERY = Math.round(DIRECTOR.every / DT);
+
+export function directorSystem(s: SimState): void {
+  if (s.tick % EVERY !== 1) return;
+  const def = scenarioDef(s.scenario.id); if (!def) return;
+  openStrip(s); countLosses(s); runWeather(s, def);
+  for (const b of def.beats) {
+    const at = s.scenario.vars[`beat:${b.id}`];
+    if (typeof at === 'number' && (!b.repeat || s.time < at + b.repeat)) continue;
+    if (!allHold(s, b.when)) continue;
+    s.scenario.vars[`beat:${b.id}`] = s.time; if (typeof at !== 'number') s.scenario.fired.push(b.id);
+    for (const a of b.do) perform(s, a);
+  }
+  runTaskings(s, DIRECTOR.every);
+  runCoach(s, def);
+  judge(s, def);
+}
+
+function runWeather(s: SimState, def: ScenarioDef): void {
+  (def.weather ?? []).forEach((w, i) => {
+    const key = `weather:${i}`; if (s.scenario.vars[key] || s.time < w.t) return;
+    s.scenario.vars[key] = true; const { t: _t, over, ...change } = w; perform(s, { do: 'weather', ...change, over });
+  });
+}
+
+function openStrip(s: SimState): void {
+  const at = s.scenario.vars['stripOpensAt'];
+  if (typeof at === 'number' && s.time >= at) { delete s.scenario.vars['stripOpensAt']; s.deck.strip.closed = null; s.deck.rev++; report(s, 'good', 'Deck', 'Strip is open again.', { ref: { kind: 'strip', id: 'strip' } }); }
+}
+
+/** Lost airframes and lost people cost the fleet's confidence, once each. */
+function countLosses(s: SimState): void {
+  const C = DIRECTOR.confidence, v = s.scenario.vars;
+  for (const d of s.drones) {
+    const wreck = d.place.kind === 'wreck'; if ((d.place.kind !== 'gone' && !wreck) || v[`lost:${d.id}`]) continue;
+    v[`lost:${d.id}`] = true; s.stats['dronesLost'] = (s.stats['dronesLost'] ?? 0) + 1;
+    confidence(s, d.type === 'swarm' ? C.unitAbandoned * d.units : C.droneLost, `${d.tail} lost`);
+  }
+  let dead = 0; for (const t of s.teams) for (const m of t.members) if (m.state === 'dead') dead++;
+  const seen = Number(v['deadSeen'] ?? 0); if (dead > seen) { v['deadSeen'] = dead; s.stats['crewLost'] = dead; confidence(s, C.crewDeath * (dead - seen), dead - seen === 1 ? 'one of the crew killed' : `${dead - seen} of the crew killed`); }
+}
+
+function runCoach(s: SimState, def: ScenarioDef): void {
+  if (!def.coach || s.scenario.vars['coachOff']) { s.scenario.coach = null; return; }
+  const at = Number(s.scenario.vars['coachStep'] ?? 0);
+  // Later steps count as done too: a player who skips ahead is not dragged back.
+  let i = at; for (let k = at; k < def.coach.length; k++) { const c = def.coach[k]!; if (c.done.length && allHold(s, c.done)) i = k + 1; else if (k > at) break; }
+  if (i !== at) { s.scenario.vars['coachStep'] = i; emit(s, 'coach', null); }
+  const c = def.coach[i];
+  s.scenario.coach = c && (!c.when || allHold(s, c.when)) ? { id: c.id, line: c.line, anchor: resolve(s, c.anchor), gesture: c.gesture, to: resolve(s, c.to ?? null) } : null;
+}
+/** Scenario data names drones by tail and vessels by key. The interface wants ids. */
+function resolve(s: SimState, r: Ref | null): Ref | null {
+  if (!r || typeof r.id !== 'string') return r;
+  if (r.kind === 'drone') { const d = byTail(s, r.id); return d ? { kind: 'drone', id: d.id } : null; }
+  if (r.kind === 'tasking') { const k = s.taskings.find((x) => x.data['key'] === r.id); return k ? { kind: 'tasking', id: k.id } : null; }
+  return r;
+}
+
+function judge(s: SimState, def: ScenarioDef): void {
+  if (s.outcome) return;
+  for (const l of def.lose) if (allHold(s, l.when)) { finish(s, false, l.title); return; }
+  if (s.confidence <= 0) { finish(s, false, 'The fleet has lost confidence in you'); return; }
+  if (def.win.when.length && allHold(s, def.win.when)) finish(s, true, def.win.title);
+}
+
+/** End the watch. Other systems call this when the ship is lost. */
+export function finish(s: SimState, won: boolean, title: string, because: number | null = null): void {
+  if (s.outcome) return;
+  const o: Outcome = { won, title, why: explain(s, won, because), score: Math.round(s.score + s.confidence * 5), t: s.time };
+  s.outcome = o; emit(s, 'outcome', null, { x: 0, y: 0, mag: won ? 1 : -1 });
+}
+
+/** Walk back through the reports that led here, or list what cost the most confidence. */
+function explain(s: SimState, won: boolean, because: number | null): string[] {
+  const out: string[] = [];
+  let r = because === null ? null : s.reports.find((x) => x.id === because) ?? null;
+  while (r && out.length < 5) { out.unshift(r.text); const b: number | null = r.because; r = b === null ? null : s.reports.find((x) => x.id === b) ?? null; }
+  if (out.length < 2) for (const c of [...s.confidenceLog].filter((x) => (won ? x.delta > 0 : x.delta < 0)).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.t - b.t).slice(0, 4)) out.push(`${c.text} (${c.delta > 0 ? '+' : ''}${Math.round(c.delta * 10) / 10})`);
+  return out;
+}
+
+export const directorOrders: Handlers = {
+  tasking: (s, o) => {
+    const k = s.taskings.find((x) => x.id === o.tasking); if (!k) return no(reason('gone', 'That tasking is gone'));
+    if (k.status !== 'offered' && !(k.status === 'active' && !o.accept)) return no(reason('settled', 'That tasking is already settled', [{ kind: 'tasking', id: k.id }]));
+    if (o.accept) k.status = 'active';
+    else { k.status = 'declined'; confidence(s, DIRECTOR.confidence.decline, `${k.title}: declined`); report(s, 'info', 'Fleet', `${k.title}: understood, someone else will go.`); }
+    return OK;
+  },
+  note: (s, o) => { s.scenario.vars[`note:${o.what}`] = true; return OK; },
+};

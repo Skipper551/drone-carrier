@@ -14,3 +14,6 @@ export function steadyWind(s: SimState, heading: number, speed: number): { speed
 export function previewHelm(_s: SimState, _heading: number, _speed: number): HelmPreview {
   const w = { head: 0, cross: 0 }; return { samples: [], steady: { speed: 0, cat: w, strip: w }, notches: 0 };
 }
+export interface WeatherChange { windFrom?: number; windSpeed?: number; seaState?: number; rain?: number; fog?: number }
+/** Let the weather drift to new values (degrees, knots, metres) over some seconds. */
+export function setWeather(_s: SimState, _change: WeatherChange, _over: number): void {}

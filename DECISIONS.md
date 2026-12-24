@@ -5,6 +5,7 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 ## Process
 
 - **Hard stop: 05:00 UTC, Friday 25 December 2026** (owner's instruction). Nothing large starts after 04:00. By 04:30 main is deployed, playable and pushed with PROGRESS.md current. All work and agents stop by 04:50.
+- **Usage is the bottleneck, not time** (owner's instruction). At most three agents at once and only on truly independent work, one agent per step for review and playtest, build order kept, main playable after every step.
 - Work lands straight on `main` (owner's instruction), always through `scripts/land.sh`, which rebases, typechecks, tests and builds first.
 - The three plan reviews in `docs/` (`ui-spec.md`, `game-design.md`, `tech-review.md`) are adopted as the baseline. Exceptions are listed below. Order of authority: BRIEF, DECISIONS, PLAN, docs.
 

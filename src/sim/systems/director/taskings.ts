@@ -1,0 +1,105 @@
+import { confidence, emit, report } from '../../core/log.ts';
+import { DEG, cos, hypot, sin } from '../../core/math.ts';
+import { airborne } from '../../core/state.ts';
+import { DIRECTOR } from '../../data/director.ts';
+import { bestTrackFor } from '../sensors/api.ts';
+import type { Actor, Drone, SimState, Tasking } from '../../types.ts';
+
+type Args = Record<string, unknown>;
+const num = (a: Args, k: string, d: number): number => (typeof a[k] === 'number' ? (a[k] as number) : d);
+
+/** Put a tasking in front of the player. */
+export function offerTasking(s: SimState, a: Args): Tasking {
+  const kind = String(a['kind']), actorId = a['target'] ? s.scenario.vars[`actor:${String(a['target'])}`] : null;
+  const actor = s.actors.find((x) => x.id === actorId) ?? null;
+  const area = a['area'] as { bearing?: number; range?: number; x?: number; y?: number; r: number } | undefined;
+  let spot: Tasking['area'] = null;
+  if (area) {
+    const b = (area.bearing ?? 0) * DEG;
+    spot = area.range !== undefined ? { x: s.ship.x + sin(b) * area.range, y: s.ship.y + cos(b) * area.range, r: area.r } : { x: area.x ?? 0, y: area.y ?? 0, r: area.r };
+  } else if (actor) spot = { x: actor.pose.x, y: actor.pose.y, r: 1500 };
+  const seconds = num(a, 'seconds', 0);
+  const k: Tasking = {
+    id: s.nextId++, kind, title: String(a['title'] ?? kind), brief: String(a['brief'] ?? ''), status: a['auto'] === false ? 'offered' : 'active',
+    issuedAt: s.time, deadline: seconds > 0 ? s.time + seconds : null, area: spot, target: actor?.id ?? null,
+    progress: 0, need: num(a, 'need', defaultNeed(kind)), reward: num(a, 'reward', 8), penalty: num(a, 'penalty', 15),
+    data: { key: String(a['key'] ?? `t${s.nextId}`), ...(kind === 'search' ? { cells: '0'.repeat(DIRECTOR.searchCells * DIRECTOR.searchCells) } : {}) },
+  };
+  s.taskings.push(k); emit(s, 'tasking', { kind: 'tasking', id: k.id });
+  report(s, 'info', 'Fleet', `${k.title}. ${k.brief}`, { ref: { kind: 'tasking', id: k.id } });
+  return k;
+}
+function defaultNeed(kind: string): number { return DIRECTOR.need[kind] ?? 1; }
+
+export function settle(s: SimState, k: Tasking, done: boolean, why: string): void {
+  if (k.status !== 'active' && k.status !== 'offered') return;
+  k.status = done ? 'done' : 'failed'; k.data['settledAt'] = s.time;
+  const id = report(s, done ? 'good' : 'bad', 'Fleet', `${k.title}: ${why}`, { ref: { kind: 'tasking', id: k.id } });
+  k.data['report'] = id;
+  confidence(s, done ? k.reward : -k.penalty, `${k.title}: ${why}`);
+  s.stats[done ? 'taskingsDone' : 'taskingsFailed'] = (s.stats[done ? 'taskingsDone' : 'taskingsFailed'] ?? 0) + 1;
+  if (done) s.score += k.reward * 10;
+  emit(s, done ? 'taskDone' : 'taskFail', { kind: 'tasking', id: k.id });
+}
+
+const linked = (d: Drone): boolean => airborne(d) && d.link !== 'lost' && d.phase !== 'launch';
+const target = (s: SimState, k: Tasking): Actor | null => s.actors.find((a) => a.id === k.target) ?? null;
+
+/** Move every open tasking along. Called twice a second with the time that passed. */
+export function runTaskings(s: SimState, dt: number): void {
+  for (const k of s.taskings) {
+    if (k.status !== 'active') { if (k.status === 'offered' && k.deadline !== null && s.time > k.deadline) settle(s, k, false, 'nobody answered.'); continue; }
+    const a = target(s, k);
+    switch (k.kind) {
+      case 'identify': {
+        if (!a || a.dead) { settle(s, k, false, 'the contact is gone.'); break; }
+        const track = bestTrackFor(s, { kind: 'actor', id: a.id });
+        const near = s.drones.some((d) => linked(d) && hypot(d.pose.x - a.pose.x, d.pose.y - a.pose.y) < DIRECTOR.identifyRange);
+        if (near) k.progress += dt;
+        if (track) { k.data['contact'] = track.id; k.area = { x: track.x, y: track.y, r: Math.max(800, track.err) }; }
+        if (k.progress >= k.need) { settle(s, k, true, `it is the ${a.name}.`); if (track) { track.confidence = 1; track.guess = a.side; } }
+        break;
+      }
+      case 'search': {
+        const N = DIRECTOR.searchCells, c = k.area!, cells = String(k.data['cells']).split('');
+        for (const d of s.drones) if (linked(d)) for (let i = 0; i < cells.length; i++) {
+          if (cells[i] === '1') continue;
+          const x = c.x + ((i % N) / (N - 1) - 0.5) * 2 * c.r, y = c.y + (Math.floor(i / N) / (N - 1) - 0.5) * 2 * c.r;
+          if (hypot(x - c.x, y - c.y) > c.r * 1.05 || hypot(x - d.pose.x, y - d.pose.y) < (DIRECTOR.searchSight[d.type] ?? 1200)) cells[i] = '1';
+        }
+        k.data['cells'] = cells.join(''); k.progress = cells.filter((z) => z === '1').length / cells.length;
+        if (a && !a.dead && bestTrackFor(s, { kind: 'actor', id: a.id })) settle(s, k, true, `found the ${a.name}.`);
+        else if (!a && k.progress >= 0.98) settle(s, k, true, 'area searched.');
+        break;
+      }
+      case 'escort': {
+        if (!a || a.dead) { settle(s, k, false, 'she was lost.'); break; }
+        k.area = { x: a.pose.x, y: a.pose.y, r: k.need };
+        const covered = hypot(a.pose.x - s.ship.x, a.pose.y - s.ship.y) < k.need || s.drones.some((d) => linked(d) && d.mission?.kind === 'escort' && hypot(d.pose.x - a.pose.x, d.pose.y - a.pose.y) < 2500);
+        const away = covered ? 0 : Number(k.data['away'] ?? 0) + dt; k.data['away'] = away; k.data['covered'] = covered;
+        k.progress = k.deadline !== null ? 1 - (k.deadline - s.time) / Math.max(1, k.deadline - k.issuedAt) : 0;
+        if (away > DIRECTOR.escortAlone) settle(s, k, false, 'she was left alone too long.');
+        else if (k.deadline !== null && s.time >= k.deadline) settle(s, k, true, 'she is clear.');
+        break;
+      }
+      case 'intercept': case 'strike': case 'hunt': {
+        if (!a || a.dead) { settle(s, k, true, k.kind === 'intercept' ? 'threat down.' : 'target destroyed.'); break; }
+        const track = bestTrackFor(s, { kind: 'actor', id: a.id });
+        if (track) { k.data['contact'] = track.id; k.area = { x: track.x, y: track.y, r: 900 }; }
+        break;
+      }
+      case 'relay': {
+        const c = k.area!; if (s.drones.some((d) => d.type === 'relay' && linked(d) && hypot(d.pose.x - c.x, d.pose.y - c.y) < c.r)) k.progress += dt;
+        if (k.progress >= k.need) settle(s, k, true, 'link held.');
+        break;
+      }
+      // Rescue and delivery count what the lifters bring home, see systems/flight.
+      case 'rescue': case 'deliver': {
+        k.progress = Number(s.scenario.vars[`${k.kind}:${String(k.data['key'])}`] ?? 0);
+        if (k.progress >= k.need) settle(s, k, true, k.kind === 'rescue' ? `${k.progress} people aboard.` : 'delivered.');
+        break;
+      }
+    }
+    if (k.status === 'active' && k.deadline !== null && s.time > k.deadline && k.kind !== 'escort') settle(s, k, false, 'out of time.');
+  }
+}
