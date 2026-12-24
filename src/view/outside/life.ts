@@ -13,7 +13,7 @@ import { isAir, vesselGeometry } from '../models/vessels.ts';
 import type { Atmos } from './atmos.ts';
 import { LandingLight } from './landinglight.ts';
 import { Puffs } from './puffs.ts';
-import type { ShipModel } from './shipmodel.ts';
+import { PLATE, type ShipModel } from './shipmodel.ts';
 
 const SL = Math.hypot(STRIP.to.x - STRIP.from.x, STRIP.to.y - STRIP.from.y), UX = (STRIP.to.x - STRIP.from.x) / SL, UY = (STRIP.to.y - STRIP.from.y) / SL, NW = 4, SEG = 10;
 const onStrip = (a: number, o: number): [number, number] => [STRIP.from.x + UX * a - UY * o, STRIP.from.y + UY * a + UX * o];
@@ -25,7 +25,7 @@ export class Life {
   readonly deck = new THREE.Group(); readonly world = new THREE.Group(); readonly puffs = new Puffs(); readonly beam = new LandingLight();
   private aboard = new Fleet(24); private air = new Fleet(24); private bots: THREE.InstancedMesh; private wires: THREE.Mesh; private wirePos: THREE.BufferAttribute; private twang: { n: number; t: number } | null = null; private shuttle = [CATS.C1.from.x, CATS.C2.from.x];
   private traffic = new Map<number, THREE.Mesh>(); private trafficMat = surfaceMaterial({ wear: 0.3, scale: 0.05 }); private seen = -1; private bank = new Map<number, number>();
-  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private scale = new THREE.Vector3(); private nose = new THREE.Vector3(); private haze = 0; private lit = 0; private light = new THREE.Color(); private owed = 0;
+  private p: PoseNow = { x: 0, y: 0, z: 0, h: 0 }; private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YZX'); private one = new THREE.Vector3(1, 1, 1); private scale = new THREE.Vector3(); private nose = new THREE.Vector3(); private haze = 0; private lit = 0; private plate = { C1: 0, C2: 0 }; private light = new THREE.Color(); private owed = 0;
 
   constructor(readonly model: ShipModel) {
     this.aboard.prepare(); this.air.prepare(); this.deck.add(this.aboard.group, this.puffs.mesh); this.world.add(this.air.group, this.beam.points); this.bots = new THREE.InstancedMesh(towRobot(), model.metal, 8); this.bots.castShadow = true; this.bots.frustumCulled = false; this.deck.add(this.bots);
@@ -81,6 +81,8 @@ export class Life {
     const s = f.game.state, dt = f.game.paused ? 0 : f.dt, wet = Math.min(1, s.env.rain * 1.6); this.haze = A.fogDensity; this.aboard.begin(); this.air.begin(); this.beam.begin(Math.min(1, s.env.fog * 1.25 + s.env.rain * 0.35)); for (const d of s.drones) this.drone(s, d, a, ship, shipM, s.time, dt); this.aboard.end(wet); this.air.end(0); this.beam.end();
     let n = 0; for (const b of s.deck.bots) { if (b.level !== 0) continue; const p = poseNow(b.pose, a, this.p); this.m.compose(this.v.set(p.x, 0, p.y), this.q.setFromEuler(this.e.set(0, -p.h, 0)), this.one); this.bots.setMatrixAt(n++, this.m); } this.bots.count = n; this.bots.instanceMatrix.needsUpdate = true;
     s.deck.cats.forEach((c, i) => { const k = CATS[c.id], d = s.drones.find((x) => x.phase === 'launch' && x.frame === 'ship' && Math.abs(x.pose.y - k.from.y) < 1 && x.leg === 1); if (d) this.shuttle[i] = Math.min(k.to.x, poseNow(d.pose, a, this.p).x + 2.6); else if (c.phase !== 'firing') this.shuttle[i] = Math.max(k.from.x + 2.6, this.shuttle[i]! - 11 * dt); this.model.shuttles.setMatrixAt(i, this.m.makeTranslation(this.shuttle[i]!, 0, k.from.y)); }); this.model.shuttles.instanceMatrix.needsUpdate = true;
+    // The blast plate stands up as the shuttle takes the strain, unless something is parked or towed over it.
+    for (const c of s.deck.cats) { const id = c.id as 'C1' | 'C2', want = c.phase === 'tension' || c.phase === 'firing', x = PLATE.x(id) - PLATE.l / 2, y = CATS[id].from.y, over = want && s.drones.some((d) => d.frame === 'ship' && d.level === 0 && d.place.kind !== 'gone' && Math.abs(d.pose.x - x) < 7.2 && Math.abs(d.pose.y - y) < 8), to = want && !over ? 0.92 : 0; this.plate[id] += clamp(to - this.plate[id], -dt * 0.75, dt * 1.1); this.model.plates[id].rotation.z = -this.plate[id]; }
     this.cables(s, a, dt); this.smoke(s, dt); this.others(s, a, ship, s.time); const sun = A.sunPower * 0.12; this.light.copy(A.horizon).multiplyScalar(1.25); this.light.r += A.sunColor.r * sun; this.light.g += A.sunColor.g * sun; this.light.b += A.sunColor.b * sun;
     this.puffs.update(dt, -s.ship.wod.cat.head, -s.ship.wod.cat.cross, this.light);
   }

@@ -39,7 +39,7 @@ export class Sea {
   constructor(atmos: Atmos) {
     this.u = {
       ...atmos.u, uRipple: { value: rippleTexture() as THREE.Texture }, uWave: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uOrigin: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
-      uShip: { value: new THREE.Vector4(1, 0, 0, 0) }, uChop: { value: 0.3 }, uCaps: { value: 0 }, uAmb: { value: 1 }, uSunPow: { value: 1 }, uBow: { value: 0 },
+      uShip: { value: new THREE.Vector4(1, 0, 0, 0) }, uChop: { value: 0.3 }, uCaps: { value: 0 }, uAmb: { value: 1 }, uSunPow: { value: 1 }, uBow: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.u,
@@ -49,7 +49,7 @@ export class Sea {
           for (int i = 0; i < 3; i++) { vec2 k = uWave[i].xy; float ph = dot(k, p.xz) + uWave[i].w, a = uWave[i].z * fade; vH += a * sin(ph); vS += k * a * cos(ph); }
           p.y += vH; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: `varying vec3 vP; varying float vH; varying vec2 vS; uniform sampler2D uRipple; uniform vec2 uOrigin[4]; uniform vec4 uShip; uniform float uChop, uCaps, uAmb, uSunPow, uBow;
+      fragmentShader: `varying vec3 vP; varying float vH; varying vec2 vS; uniform sampler2D uRipple; uniform vec2 uOrigin[4]; uniform vec4 uShip; uniform float uChop, uCaps, uAmb, uSunPow, uBow; uniform vec2 uWind;
         ${SKY_GLSL}
         void main(){
           vec3 toEye = cameraPosition - vP; float dist = length(toEye); vec3 V = toEye / dist;
@@ -62,10 +62,14 @@ export class Sea {
           float wide = 11.0 + along * 0.045, core = smoothstep(wide, wide * 0.45, abs(side)) * step(0.0, aft) * exp(-along / (260.0 + 380.0 * spd));
           float hullW = 17.0 * smoothstep(112.0, 42.0, q.x), nearHull = exp(-max(abs(q.y) - hullW, 0.0) / (1.2 + 2.6 * spd)) * step(-110.0, q.x) * step(q.x, 114.0);
           float arm = 0.0; { float back = 104.0 - q.x; if (back > 0.0) { float w = abs(abs(q.y - 0.5 * uShip.w * along * along) - (3.0 + back * 0.33)); arm = exp(-w / (1.5 + back * 0.02)) * exp(-back / (90.0 + 160.0 * spd)); } }
-          float cells = texture2D(uNoise, vP.xz / 20.333 + uOrigin[0] * 3.0).a, fine = texture2D(uNoise, vP.xz / 8.65 + uOrigin[1].yx * 2.0).r;
-          float lace = smoothstep(0.55, 0.12, cells) * 0.6 + fine * 0.5;
+          vec2 tear = (s1 + s2) * 0.55; float cells = texture2D(uNoise, vP.xz / 20.333 + uOrigin[0] * 3.0 + tear * 0.35).a, fine = texture2D(uNoise, vP.xz / 8.65 + uOrigin[1].yx * 2.0 + tear * 0.2).r, froth = texture2D(uNoise, vP.xz / 3.05 + uOrigin[0] * 20.0).g;
+          float lace = smoothstep(0.55, 0.12, cells) * 0.45 + fine * 0.38 + froth * 0.27;
           float foam = clamp((core * 1.25 + nearHull * 0.75 + arm * 0.7) * spd, 0.0, 1.0); foam = clamp(foam * 0.35 + foam * smoothstep(0.75 - foam * 0.7, 1.05 - foam * 0.55, lace), 0.0, 1.0);
-          float crest = vH * 0.55 + (s3.x + s3.y) * 2.2 + (big - 0.5) * 1.3; float caps = smoothstep(1.35 - uCaps, 1.75 - uCaps, crest + fine * 0.6) * smoothstep(0.62, 0.3, cells) * step(0.02, uCaps) * (1.0 - smoothstep(2500.0, 9000.0, dist)); foam = max(foam, caps * 0.8);
+          float crest = vH * 0.55 + (s3.x + s3.y) * 2.2 + (big - 0.5) * 1.3; // A breaking crest is a short line across the wind with a torn patch of old foam behind it.
+          vec2 wq = vec2(dot(vP.xz + uOrigin[0] * 61.0, uWind), dot(vP.xz + uOrigin[0] * 61.0, vec2(-uWind.y, uWind.x))); float crestN = texture2D(uNoise, vec2(wq.x / 6.7, wq.y / 29.0) + tear * 0.12 + uOrigin[2], -2.0).r * 0.6 + texture2D(uNoise, vec2(wq.x / 19.0, wq.y / 53.0) + 0.37, -2.0).r * 0.4, trail = texture2D(uNoise, vec2(wq.x / 43.0, wq.y / 11.0) + tear * 0.10 + 0.61, -1.0).r * 0.6 + texture2D(uNoise, wq / 97.0).r * 0.4;
+          // Cover follows the wind: one crest in three hundred at 7 m/s, a white-streaked sea at 20.
+          float gate = clamp(crest * 0.03, -0.05, 0.05) + (big - 0.55) * 0.22, th = mix(0.83, 0.64, min(uCaps, 1.3) / 1.3), caps = smoothstep(th, th + 0.05, crestN + gate + (froth - 0.5) * 0.05) * (0.45 + 0.55 * smoothstep(0.3, 0.6, fine * 0.5 + froth * 0.5)), old = smoothstep(th + 0.02, th + 0.16, trail + gate) * smoothstep(0.45, 0.7, fine * 0.5 + froth * 0.5) * 0.45 * smoothstep(0.2, 0.7, uCaps);
+          foam = max(foam, max(caps * 0.85, old) * step(0.02, uCaps) * (1.0 - smoothstep(2500.0, 9000.0, dist)));
           sl *= 1.0 - 0.6 * core * min(spd, 1.0);
           vec3 N = normalize(vec3(-sl.x, 1.0, -sl.y)); float nv = max(dot(N, V), 0.0);
           // Rough water never mirrors fully at a grazing look.
@@ -96,6 +100,6 @@ export class Sea {
     sizes.forEach((L, i) => { const x = (ship.x - wx * drift[i]! * time) / L, z = (-ship.y - wz * drift[i]! * time) / L; if (i === 1) u.uOrigin.value[i]!.set(z % 1, x % 1); else u.uOrigin.value[i]!.set(x % 1, z % 1); });
     const curve = ship.speed > 1 ? clamp(ship.yawRate / ship.speed, -0.004, 0.004) : 0; this.turn += (curve - this.turn) * (1 - Math.exp(-dt / 6));
     const a = Math.PI / 2 - ship.heading; u.uShip.value.set(Math.cos(a), Math.sin(a), ship.speed, this.turn);
-    const wind = env.windSpeed; u.uChop.value = clamp(0.1 + wind * 0.021, 0.12, 0.6); u.uCaps.value = clamp((wind - 5.5) * 0.085, 0, 1.25); u.uAmb.value = atmos.ambient; u.uSunPow.value = atmos.sunPower / 3;
+    u.uWind.value.set(wx, wz); const wind = env.windSpeed; u.uChop.value = clamp(0.1 + wind * 0.021, 0.12, 0.6); u.uCaps.value = clamp((wind - 5.5) * 0.085, 0, 1.25); u.uAmb.value = atmos.ambient; u.uSunPow.value = atmos.sunPower / 3;
   }
 }

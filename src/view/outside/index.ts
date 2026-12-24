@@ -27,7 +27,7 @@ export class Outside implements OutsideView {
   private low: boolean;
 
   constructor(readonly game: Game, maxTex: number) {
-    this.low = game.settings.quality === 'low'; this.sky = buildSky(this.atmos); this.sea = new Sea(this.atmos); this.model = buildShip(this.low, maxTex); this.life = new Life(this.model); this.rain = new Rain(this.low); this.ship.add(this.model.group, this.life.deck, this.damage.group, this.lights.group, this.rain.mesh); this.scene.add(this.life.world);
+    this.low = game.settings.quality === 'low'; this.sky = buildSky(this.atmos); this.sea = new Sea(this.atmos); this.model = buildShip(this.low, maxTex, this.atmos); this.life = new Life(this.model); this.rain = new Rain(this.low); this.ship.add(this.model.group, this.life.deck, this.damage.group, this.lights.group, this.rain.mesh); this.scene.add(this.life.world);
     this.scene.add(this.sky, this.sea.mesh, this.ship, this.hemi, this.sun, this.sun.target); this.scene.fog = this.fog;
     const c = this.sun.shadow.camera; c.left = c.bottom = -DECK.x1 - 12; c.right = c.top = DECK.x1 + 12; c.near = 10; c.far = 420; c.layers.enable(LAYER_ISLAND); this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; this.setQuality(this.low);
   }
@@ -44,7 +44,7 @@ export class Outside implements OutsideView {
     this.sea.update(s.env, this.now, s.ship.swell, s.time + lead, lead, A, f.dt);
     this.sun.color.copy(A.sunColor); this.sun.intensity = A.sunPower; this.sun.target.position.set(0, 10, 0); this.sun.position.copy(A.sunDir).multiplyScalar(210).add(this.sun.target.position);
     this.hemi.color.copy(A.zenith).lerp(A.horizon, 0.55); this.hemi.groundColor.copy(A.horizon).multiplyScalar(0.28); this.hemi.intensity = 3.4; this.fog.color.copy(A.horizon); this.fog.density = A.fogDensity * 0.85;
-    const wet = Math.min(1, s.env.rain * 1.6); this.model.metal.u.uWet.value = wet; this.model.deckMaterial.roughness = lerp(0.93, 0.42, wet); this.model.deckMaterial.color.setScalar(lerp(1, 0.62, wet));
+    const wet = Math.min(1, s.env.rain * 1.6); this.model.metal.u.uWet.value = wet; this.model.deckMaterial.u.uWet.value = wet;
     for (const l of s.deck.lifts) this.model.lifts[l.id as LiftId].position.y = -lerp(l.ppos, l.pos, a) * HANGAR_DROP;
     const dt = f.game.paused ? 0 : f.dt, d = s.drones.find((x) => x.phase === 'final' || x.phase === 'rollout'), p = d ? poseNow(d.pose, a, this.pose) : null, L = p && d ? (d.frame === 'ship' ? { x: p.x, y: p.y, h: p.h, up: p.z } : { ...worldToShip(p.x, p.y, s.ship.x, s.ship.y, s.ship.heading), h: p.h - s.ship.heading, up: p.z }) : null; this.lights.update(s, dt, A, f.now, L);
     this.life.update(f, a, this.now, this.ship.matrixWorld, A, this.lights.level); this.damage.update(s, a, f.game.paused ? 0 : f.dt, this.now, this.ship.matrixWorld, this.eye.setFromMatrixPosition(eye.matrixWorld), A);

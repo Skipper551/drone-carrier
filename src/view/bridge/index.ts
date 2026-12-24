@@ -26,7 +26,7 @@ function moodOf(s: Readonly<SimState>, alarm: Alarm): Mood {
 export class Bridge implements BridgeView {
   readonly scene = new THREE.Scene(); readonly room: Room; readonly stations: Stations; readonly crew = new Crew(); readonly frustum = new THREE.Frustum();
   private window = new THREE.DirectionalLight(0xffffff, 1); private hemi = new THREE.HemisphereLight(0xffffff, 0x0a0c0d, 0.3); private glow = new THREE.SpotLight(0xcfe0e4, 6, 9, 1.42, 0.85, 1.5); private lamps: THREE.PointLight[] = []; private desks: THREE.PointLight[] = []; private alarm = new THREE.PointLight(0xff3a22, 0, 9, 1.4);
-  readonly loose: Loose; private trouble = 0; private raid = 0; private dark = 0; private jolt = 0; private rang = false; private warm = new THREE.Color(0xffdfbb); private cold = new THREE.Color(0xcfe2ff); private power = 1; private dip = 0; private seen = -1; private pressed = false;
+  readonly loose: Loose; private trouble = 0; private raid = 0; private dark = 0; private jolt = 0; private rang = false; private warm = new THREE.Color(0xffdfbb); private red = new THREE.Color(0xff3218); private cold = new THREE.Color(0xcfe2ff); private power = 1; private dip = 0; private seen = -1; private pressed = false;
 
   constructor(readonly game: Game, readonly sheet: THREE.Group, private world: Outside) {
     this.room = buildRoom(buildDesks); this.stations = new Stations(game); this.loose = new Loose(this.room.material); this.scene.add(this.loose.group, this.room.group, this.stations.group, this.crew.mesh, sheet, this.hemi, this.window, this.window.target, this.glow, this.glow.target, this.alarm);
@@ -48,6 +48,7 @@ export class Bridge implements BridgeView {
   /** True when the cursor is over something that can be pressed. */
   hot(ray: THREE.Raycaster): boolean { if (this.game.alarm.open && ray.intersectObject(this.stations.warn, false).length) return true; const h = ray.intersectObject(this.stations.helm, false)[0]; return !!h?.uv && this.stations.press(h.uv) !== null; }
 
+  /** How far the player has walked to the glass, 0 to 1. */ atGlass = 0;
   /** `eye` = where the player's head is, room axes. */
   update(f: Frame, eye?: { x: number; z: number }): void {
     const A = this.world.atmos, n = this.world.now, g = f.game, s = g.state, dt = Math.min(f.dt, 0.1), move = g.paused ? 0 : dt, alarm = g.alarm, mood = moodOf(s, alarm); if (this.seen < 0 || this.seen > s.eventSeq) this.seen = s.eventSeq; this.jolt = 0;
@@ -58,12 +59,12 @@ export class Bridge implements BridgeView {
     const c = this.window.color.copy(A.horizon).lerp(A.zenith, 0.3), peak = Math.max(c.r, c.g, c.b, 1e-4); c.multiplyScalar(1 / peak); this.window.intensity = 2.3 * peak; this.hemi.color.copy(c); this.hemi.intensity = 0.14 + 0.8 * peak;
     // A blast outside throws its light through every window at once.
     const flash = this.world.damage.flash; if (flash > 0.02) { this.window.color.lerp(this.warm, Math.min(1, flash * 2)); this.window.intensity += flash * 9; }
-    const sag = this.power < 0.9 ? 0.9 + 0.1 * Math.sin(f.now * 13) * Math.sin(f.now * 7.3) : 1, calm = Math.min(lerp(1, 0.55, this.trouble), lerp(1, 0.28, this.raid)), lamp = calm * clamp((this.power - 0.12) / 0.88, 0, 1) * sag * (1 - this.dip * 0.75); this.room.lampLevel.value = 1.5 * lamp;
+    const sag = this.power < 0.9 ? 0.9 + 0.1 * Math.sin(f.now * 13) * Math.sin(f.now * 7.3) : 1, calm = Math.min(lerp(1, 0.55, this.trouble), lerp(1, 0.28, this.raid)), lamp = calm * clamp((this.power - 0.12) / 0.88, 0, 1) * sag * (1 - this.dip * 0.75); const night = Math.pow(1 - A.day, 1.5); /* Red light keeps eyes fit for the dark outside. */ this.room.lampLevel.value = 1.5 * lamp * (1 - 0.93 * night);
     // Without power two battery lanterns and the strips along the floor are left.
-    for (const l of this.lamps) { l.intensity = 0.95 * lamp + 0.3 * this.dark; l.color.copy(this.warm).lerp(this.cold, this.dark); } this.room.batteryLevel.value = 0.03 + 1.6 * this.dark; this.room.stripLevel.value = Math.max(1.6 * this.raid, 0.75 * this.trouble, 1.8 * this.dark); this.stations.level.value = clamp(mood.dark ? 0 : 0.35 + this.power * 0.75, 0, 1); for (const l of this.desks) l.intensity = 0.34 * this.stations.level.value;
+    for (const l of this.lamps) { l.intensity = 0.95 * lamp * (1 + 0.9 * night) + 0.3 * this.dark; l.color.copy(this.warm).lerp(this.red, night).lerp(this.cold, this.dark); } this.room.batteryLevel.value = 0.03 + 1.6 * this.dark; this.room.stripLevel.value = Math.max(1.6 * this.raid, 0.75 * this.trouble, 1.8 * this.dark, 0.6 * night); this.stations.level.value = clamp(mood.dark ? 0 : 0.35 + this.power * 0.75, 0, 1) * (1 - 0.5 * night); for (const l of this.desks) l.intensity = 0.34 * this.stations.level.value;
     // One slow sweep of red from the engineering side, only while the bell rings. After that the lamps on the panel say it.
     const sweep = alarm.ringing ? Math.pow(Math.max(0, Math.sin(f.now * 3.2)), 1.6) * 8 : 0; if (sweep > 0 || this.dark < 0.05) { this.alarm.position.set(-4.6, 1.5, -0.4); this.alarm.intensity = sweep; } else { this.alarm.position.set(0, -0.35, -1.7); this.alarm.intensity = 0.9 * this.dark; }
-    this.glow.intensity = 5.2 * (1 - 0.35 * this.dark); const u = (this.room.glass.material as THREE.ShaderMaterial).uniforms; u['uTime']!.value = f.now % 1000; u['uRain']!.value = s.env.rain; (u['uOut']!.value as THREE.Color).copy(A.horizon); this.crew.update(f.now, move, s.comps.some((k) => k.fire > 0.03 || k.breach > 0.0008), eye); if (this.room.group.visible) this.stations.update(f.now, this.frustum);
+    this.glow.intensity = 5.2 * (1 - 0.35 * this.dark) * (1 - 0.45 * night); const u = (this.room.glass.material as THREE.ShaderMaterial).uniforms; u['uTime']!.value = f.now % 1000; u['uRain']!.value = s.env.rain; u['uTint']!.value = lerp(0.24, 0.05, this.atGlass); u['uGlow']!.value = 1 - 0.7 * this.atGlass; (u['uOut']!.value as THREE.Color).copy(A.horizon); this.crew.update(f.now, move, s.comps.some((k) => k.fire > 0.03 || k.breach > 0.0008), eye); if (this.room.group.visible) this.stations.update(f.now, this.frustum);
     this.loose.update(n.roll, n.pitch, move, this.jolt);
   }
   private happened(e: SimEvent, now: number): void {

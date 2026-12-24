@@ -4,7 +4,6 @@ import { applyOrder, compDef, createState, SCENARIOS, step } from '../src/sim/in
 import { strikeShip } from '../src/sim/systems/damage/api.ts';
 import { TEAMS } from '../src/sim/data/crew.ts';
 import { standAt } from '../src/sim/systems/crew/people.ts';
-import { standClear } from '../src/view/outside/crowd.ts';
 import { ventOf } from '../src/view/outside/damage.ts';
 import { Plume, SMOKE } from '../src/view/outside/plume.ts';
 import { shipNow } from '../src/view/app/frames.ts';
@@ -20,7 +19,7 @@ describe('damage seen from outside', () => {
   });
   it('draws nobody waiting on the strip or in front of a catapult', () => {
     for (const t of TEAMS) for (const id of ['FD1', 'FD2', 'FD3']) {
-      const p = standAt(id, t.id), [x, y] = standClear(p.x, p.y), q = strip(x, y); expect(q.a < 0 || q.a > 145 || Math.abs(q.o) > STRIP.width / 2 + 3, `${t.callsign} ${id}`).toBe(true);
+      const { x, y } = standAt(id, t.id), q = strip(x, y); expect(q.a < 0 || q.a > 145 || Math.abs(q.o) > STRIP.width / 2 + 3, `${t.callsign} ${id}`).toBe(true);
       for (const c of Object.values(CATS)) expect(x > c.from.x && Math.abs(y - c.from.y) < c.width / 2 + 1, `${t.callsign} ${id}`).toBe(false); expect(compDef(id)).toBeTruthy();
     }
   });

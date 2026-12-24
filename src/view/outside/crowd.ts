@@ -11,17 +11,6 @@ const MAX = 72, HOSES = 4, SEG = 10, SL = Math.hypot(STRIP.to.x - STRIP.from.x, 
 interface Person { x: number; y: number; h: number; v: number; seen: number }
 export interface Nozzle { x: number; y: number; tx: number; ty: number; fire: number }
 
-/**
- * Where somebody waits. A team's place in the simulation is one point in a large room, and on the open
- * deck that point can lie on the strip or in front of a catapult, where nobody in their right mind stands.
- */
-export function standClear(x: number, y: number): [number, number] {
-  const a = (x - STRIP.from.x) * UX + (y - STRIP.from.y) * UY, o = -(x - STRIP.from.x) * UY + (y - STRIP.from.y) * UX, keep = STRIP.width / 2 + 5.5;
-  if (a > -5 && a < SL + 6 && Math.abs(o) < keep) return [STRIP.from.x + UX * a - UY * keep, STRIP.from.y + UY * a + UX * keep];
-  // Between the two catapults, behind the holdback: the place of the launch officer.
-  if (x > CATS.C1.from.x - 14 && Math.abs(y - (CATS.C1.from.y + CATS.C2.from.y) / 2) < 14) return [CATS.C1.from.x + 7, (CATS.C1.from.y + CATS.C2.from.y) / 2]; return [x, y];
-}
-
 /** Everybody on the flight deck, and the hoses they drag. Two draw calls. */
 export class Crowd {
   readonly group = new THREE.Group(); readonly nozzles: Nozzle[] = []; private mesh: THREE.InstancedMesh; private who: THREE.InstancedBufferAttribute; private act: THREE.InstancedBufferAttribute; private u = { uT: { value: 0 } }; private hose: THREE.Mesh; private line: THREE.BufferAttribute;
@@ -46,7 +35,7 @@ export class Crowd {
     }
     if (t.route.length || Math.hypot(t.pose.x - t.pose.px, t.pose.y - t.pose.py) > 0.01) return { x: p.x - Math.floor(i / 2) * 1.2 - (i % 2) * 0.4, y: p.y + (i % 2 ? 0.55 : -0.55), h: null, arms: 0 };
     if (k.kind === 'treat' || k.kind === 'patch' || k.kind === 'fix' || k.kind === 'clear' || k.kind === 'service') return { x: p.x + Math.cos(i * 1.9) * (1.1 + (i % 3) * 0.5), y: p.y + Math.sin(i * 1.9) * (1.1 + (i % 3) * 0.5), h: i * 1.9 + Math.PI, arms: 0.45 };
-    const [x, y] = standClear(p.x, p.y), w = Math.sin(s.time * 0.05 + t.id * 3 + i * 1.7) * 0.6; return { x: x + (i % 3) * 2.6 - 2.6 + w, y: y + Math.floor(i / 3) * 2.2 - 1.1 + Math.cos(i * 2.1) * 0.5, h: i * 1.3 + t.id, arms: 0 };
+    const { x, y } = p, w = Math.sin(s.time * 0.05 + t.id * 3 + i * 1.7) * 0.6; return { x: x + (i % 3) * 2.6 - 2.6 + w, y: y + Math.floor(i / 3) * 2.2 - 1.1 + Math.cos(i * 2.1) * 0.5, h: i * 1.3 + t.id, arms: 0 };
   }
 
   update(s: Readonly<SimState>, a: number, dt: number, wet: number): void {

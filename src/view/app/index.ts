@@ -29,13 +29,13 @@ export class App {
   readonly game = new Game(); readonly rig = new CameraRig(); readonly params = readParams();
   readonly renderer: THREE.WebGLRenderer; readonly stage = document.createElement('div'); readonly sheet: Sheet; readonly table: TableView; readonly outside: Outside; readonly bridge: Bridge; readonly audio: AudioView;
   private far = new THREE.PerspectiveCamera(56, 1.6, 2, 45000); private roomInShip = new THREE.Matrix4().makeTranslation(ROOM.at.x, ROOM.at.y, ROOM.at.z); private frame: Frame; private W = 1; private H = 1; private last = 0;
-  private eDown = 0; private eFrame = 0; private frames = 0; private eRaised = false; private view: ViewMode; private exposure = 0.78; private noted = false; private frameMs = 16; private counts = { calls: 0, triangles: 0, outside: false }; private hint = document.createElement('div'); private touchLook: { id: number; x: number; y: number } | null = null; private seen = 0; private orbit = false;
+  private eDown = 0; private eFrame = 0; private frames = 0; private eRaised = false; private view: ViewMode; private exposure = 0.6; private noted = false; private frameMs = 16; private counts = { calls: 0, triangles: 0, outside: false }; private hint = document.createElement('div'); private touchLook: { id: number; x: number; y: number } | null = null; private seen = 0; private orbit = false;
 
   constructor(readonly root: HTMLElement) {
     const P = this.params, g = this.game; g.settings = loadSettings(); if (P.quality) g.settings.quality = P.quality; if (matchMedia('(prefers-reduced-motion: reduce)').matches) g.settings.reducedMotion = true; if (P.slow) g.maxCatchUp = 1;
     const low = g.settings.quality === 'low'; this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     const r = this.renderer; r.autoClear = false; r.info.autoReset = false; r.setClearColor(0x0a1114); r.toneMapping = THREE.AgXToneMapping; r.shadowMap.enabled = true;
-    g.start(SCENARIOS[P.scenario] ?? SCENARIOS['firstWatch']!, P.seed); g.speed = P.speed; g.paused = P.paused; if (P.layer) g.ui.layer = P.layer; if (P.skip) g.skip(P.skip);
+    g.start(SCENARIOS[P.scenario] ?? SCENARIOS['firstWatch']!, P.seed); { const e = g.state.env; if (P.hour !== null) e.hour = P.hour; if (P.rain !== null) e.rain = e.rainTarget = P.rain; if (P.fog !== null) e.fog = e.fogTarget = P.fog; } g.speed = P.speed; g.paused = P.paused; if (P.layer) g.ui.layer = P.layer; if (P.skip) g.skip(P.skip);
     root.replaceChildren(this.stage); root.style.cssText = 'position:fixed;inset:0;display:block;overflow:hidden;background:#0a1114'; this.stage.style.cssText = 'position:absolute;inset:0;overflow:hidden';
     r.domElement.style.cssText = 'position:absolute;inset:0;touch-action:none;outline:none'; r.domElement.tabIndex = 0; this.stage.append(r.domElement);
     this.table = createTableView(g); this.sheet = new Sheet(this.stage); this.sheet.layer.append(this.table.dom); this.sheet.group.add(this.table.object);
@@ -54,7 +54,7 @@ export class App {
   /** Compile every shader and draw both worlds once, tiny, so the first look up does not stutter. */
   private warm(): void {
     const r = this.renderer; this.rig.update(0, this.W, this.H); this.outside.prepare(this.frame); this.outside.update(this.frame, this.far); this.bridge.update(this.frame); this.bridge.showRoom(true); this.eyes();
-    r.setViewport(0, 0, 8, 8); this.far.layers.enable(LAYER_ISLAND); r.clear(); r.render(this.outside.scene, this.far); r.clearDepth(); r.render(this.bridge.scene, this.rig.camera); if (!this.orbit) this.far.layers.disable(LAYER_ISLAND); r.setViewport(0, 0, this.W, this.H);
+    r.setViewport(0, 0, 8, 8); this.far.layers.enable(LAYER_ISLAND); r.clear(); r.toneMapping = THREE.ACESFilmicToneMapping; r.render(this.outside.scene, this.far); r.toneMapping = THREE.AgXToneMapping; r.clearDepth(); r.render(this.bridge.scene, this.rig.camera); if (!this.orbit) this.far.layers.disable(LAYER_ISLAND); r.setViewport(0, 0, this.W, this.H);
   }
   private pv = new THREE.Matrix4();
   /** Outside eye = ship attitude x room place x head. The room itself never moves. */
@@ -71,15 +71,15 @@ export class App {
     if (g.ui.view !== this.view) this.changeView(g.ui.view);
     this.outside.prepare(f); if (!this.rig.settled || this.view !== 'table') this.rig.aim(aimNow(g, this.outside.now, g.paused ? 1 : f.alpha, this.rig.eye), f.dt);
     this.knocks(); this.rig.update(f.dt, this.W, this.H); f.lookUp = this.rig.lookUp; const flat = this.rig.settled; if (flat && !this.wasFlat) this.rehome(); this.wasFlat = flat;
-    this.table.update(f); this.bridge.update(f, this.rig.eye); this.bridge.showRoom(!flat); this.audio.update(f);
+    this.table.update(f); this.bridge.atGlass = this.rig.atWindow; this.bridge.update(f, this.rig.eye); this.bridge.showRoom(!flat); this.audio.update(f);
     const k = flat ? this.rig.kickPx() : { x: 0, y: 0 }, css = k.x || k.y ? `translate(${k.x.toFixed(2)}px,${k.y.toFixed(2)}px)` : ''; if (this.stage.style.transform !== css) this.stage.style.transform = css;
     this.sheet.place(this.rig.camera, flat); const cur = flat ? this.table.cursor : this.handy ? 'pointer' : 'default'; if (this.stage.style.cursor !== cur) this.stage.style.cursor = cur; this.draw(f); this.frameMs = lerp(this.frameMs, performance.now() - t0, 0.1);
   };
   private draw(f: Frame): void {
     const r = this.renderer, out = this.glassInView(); r.info.reset(); r.clear(); this.eyes();
     // Tinted glass keeps the sky dimmer than the table. At the window the eye opens up.
-    this.exposure = lerp(this.exposure, lerp(0.78, 1.05, this.rig.atWindow) * (1 + 0.7 * (1 - this.outside.atmos.day)), ease(f.dt, 0.3));
-    if (out) { this.outside.update(f, this.far); r.toneMappingExposure = this.orbit ? 1 : this.exposure; r.render(this.outside.scene, this.far); r.clearDepth(); }
+    this.exposure = lerp(this.exposure, lerp(0.6, 0.74, this.rig.atWindow) * (1 + 1.6 * (1 - this.outside.atmos.day)), ease(f.dt, 0.3));
+    if (out) { this.outside.update(f, this.far); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = this.orbit ? 0.7 * (1 + 1.6 * (1 - this.outside.atmos.day)) : this.exposure; r.render(this.outside.scene, this.far); r.toneMapping = THREE.AgXToneMapping; r.clearDepth(); }
     if (!this.orbit) { r.toneMappingExposure = 1; r.render(this.bridge.scene, this.rig.camera); }
     this.counts.calls = r.info.render.calls; this.counts.triangles = r.info.render.triangles; this.counts.outside = out;
   }

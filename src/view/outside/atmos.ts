@@ -23,7 +23,7 @@ export class Atmos {
   update(env: Readonly<EnvState>, time: number): void {
     const a = ((env.hour - 6) / 12) * Math.PI, el = 46 * DEG * Math.sin(a), az = 90 * DEG + (env.hour - 6) * 15 * DEG, e = el / DEG;
     const day = smooth01((e + 7) / 17), low = Math.exp(-Math.pow((e - 1) / 7, 2)), rain = clamp(env.rain, 0, 1), fog = clamp(env.fog, 0, 1);
-    this.day = day; this.cover = clamp(0.42 + env.seaState * 0.055 + rain * 0.5 + fog * 0.4, 0.3, 1);
+    this.day = day; this.cover = clamp(0.31 + env.seaState * 0.085 + rain * 0.55 + fog * 0.4, 0.28, 1);
     const grey = smooth01((this.cover - 0.45) / 0.45);
     // At night the light comes from a high moon.
     if (e > -4) this.sunDir.set(Math.cos(el) * Math.sin(az), Math.max(0.03, Math.sin(el)), -Math.cos(el) * Math.cos(az)).normalize(); else this.sunDir.set(-0.45, 0.62, 0.64).normalize();
@@ -48,8 +48,8 @@ export const SKY_GLSL = /* glsl */ `
   }
   vec4 clouds(vec3 d) {
     vec2 p = d.xz / (max(d.y, 0.0) + 0.11); float a = texture2D(uNoise, p * 0.021 + uCloud).r * 0.62 + texture2D(uNoise, p * 0.067 + uCloud * 1.7 + 0.3).r * 0.28 + texture2D(uNoise, p * 0.19 + uCloud * 2.3).r * 0.1;
-    float lo = mix(0.66, 0.24, uCover), m = smoothstep(lo, lo + 0.26, a); float thick = smoothstep(lo, lo + 0.5, a);
-    float glow = pow(max(dot(d, uSun), 0.0), 6.0); vec3 lit = mix(uHor * 1.12, uZen * 0.55 + uHor * 0.35, thick) + uSunCol * uDay * (0.10 + 0.35 * glow) * (1.0 - thick * 0.75) * (1.1 - uCover);
+    float lo = mix(0.64, 0.2, uCover), m = smoothstep(lo, lo + 0.16, a); float thick = smoothstep(lo + 0.03, lo + 0.34, a);
+    float glow = pow(max(dot(d, uSun), 0.0), 6.0); vec3 lit = mix(uHor * 1.42 + uSunCol * uDay * 0.10 * (1.1 - uCover), uZen * 0.5 + uHor * 0.34, thick) + uSunCol * uDay * (0.10 + 0.35 * glow) * (1.0 - thick * 0.75) * (1.1 - uCover);
     return vec4(lit, m * smoothstep(0.0, 0.05, d.y));
   }
 `;
@@ -65,7 +65,7 @@ export function buildSky(atmos: Atmos): THREE.Mesh {
         c += uSunCol * (smoothstep(0.99985, 0.99994, s) * 14.0 * uDay + pow(s, 900.0) * 0.8 + pow(s, 24.0) * 0.10) * mix(1.0, 0.0, k.a);
         c = mix(c, k.rgb, k.a * 0.92);
         // Haze closes the gap between sea and sky.
-        c = mix(uHor, c, smoothstep(0.0, clamp(uFogD * 420.0, 0.02, 1.0), max(d.y, 0.0) + 0.004));
+        c = mix(uHor, c, smoothstep(0.0, clamp(uFogD * 300.0, 0.02, 1.0), max(d.y, 0.0) + 0.004));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

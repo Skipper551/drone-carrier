@@ -4,10 +4,14 @@ import type { LayerId, ViewMode } from '../../game/game.ts';
 export interface Params {
   scenario: string; seed: number; speed: 1 | 2 | 4; paused: boolean; view: ViewMode | 'outside'; layer: LayerId | null;
   quality: 'low' | 'normal' | null; skip: number; slow: boolean; look: number | null; stats: boolean;
+  /** Time of day and weather at the start, to look at a night or a storm without a scenario for it. */
+  hour: number | null; rain: number | null; fog: number | null;
 }
 export function readParams(q: URLSearchParams = new URLSearchParams(location.search)): Params {
   const view = q.get('view'), layer = q.get('layer'), sp = Number(q.get('speed'));
+  const num = (k: string, lo: number, hi: number): number | null => { const v = q.get(k); return v === null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(hi, Math.max(lo, Number(v))); };
   return {
+    hour: num('hour', 0, 24), rain: num('rain', 0, 1), fog: num('fog', 0, 1),
     scenario: q.get('scenario') ?? 'firstWatch', seed: Number(q.get('seed') ?? 1) || 1,
     speed: sp === 2 || sp === 4 ? sp : 1, paused: q.get('paused') === '1',
     view: view === 'bridge' || view === 'window' || view === 'outside' ? view : 'table',
