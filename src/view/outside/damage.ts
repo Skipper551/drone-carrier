@@ -98,7 +98,8 @@ export class Damage {
     this.crowd.update(s, a, dt, Math.min(1, s.env.rain * 1.6));
     // After a jump in time the smoke is already in the air.
     if (jump) { this.plume.clear(); this.flash = 0; for (let i = 0; i < 40; i++) { this.feed(s, 0.22); this.plume.move(0.22, wx, wz); } } else if (dt > 0) { this.feed(s, dt); this.plume.move(dt, wx, wz); }
-    this.marks.update(dt, this.light); this.plume.u.uGlow.value = 1 - 0.72 * A.day; this.plume.draw(this.light, this.eye.copy(eye).applyMatrix4(this.inv.copy(shipM).invert()), s.time);
+    this.marks.update(dt, this.light); // Eyes open up at night (see the exposure in the app), so the same fire needs less of its own light.
+    this.plume.u.uGlow.value = (1 - 0.72 * A.day) / (1 + 1.1 * (1 - A.day)); this.plume.draw(this.light, this.eye.copy(eye).applyMatrix4(this.inv.copy(shipM).invert()), s.time);
     // One light for the worst fire on deck, or for a blast while it lasts.
     this.flash *= Math.exp(-dt / 0.13); let worst: CompState | null = null; for (const c of s.comps) if (c.id.startsWith('FD') && c.fire > (worst?.fire ?? 0)) worst = c; const f = s.time;
     const fire = worst ? (90 + 620 * worst.fire) * (0.86 + 0.09 * Math.sin(f * 11.3) + 0.08 * Math.sin(f * 17.9 + 1)) : 0, bang = this.flash > 0.02 ? 9000 * this.flash : 0; this.glow.intensity = Math.max(fire, bang); if (bang > fire) this.glow.position.copy(this.flashAt); else if (worst) this.glow.position.set(worst.seat.x, 2.6 + 3 * worst.fire, worst.seat.y);
