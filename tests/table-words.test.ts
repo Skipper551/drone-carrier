@@ -15,7 +15,7 @@ import { buildPatch, zoneLabels } from '../src/view/ui/polar-draw.ts';
 let game: Game, act: Interact, now = 10;
 const s = (): SimState => game.state, named = (tail: string): Drone => s().drones.find((d) => d.tail === tail)!;
 function frame(): void { now += 0.05; placeDrones({ game, s: s(), L: act.layout, V: act.V, now, dt: 0.05, alpha: 1, act } as unknown as Ctx, act.placed); act.tick(now); }
-function send(kind: 'down' | 'move' | 'up' | 'cancel', x: number, y: number): void { act.pointer({ kind, x, y, button: 0, shift: false, alt: false, ctrl: false, delta: 0, touch: false }); frame(); }
+function send(kind: 'down' | 'move' | 'up' | 'cancel' | 'leave', x: number, y: number): void { act.pointer({ kind, x, y, button: 0, shift: false, alt: false, ctrl: false, delta: 0, touch: false }); frame(); }
 beforeEach(() => { game = new Game(); game.start(SCENARIOS.firstWatch!, 1); game.paused = true; act = new Interact(game); act.layout = computeLayout(1440, 900); act.V = levelViews(act.layout, 'deck'); frame(); });
 const deck = (x: number, y: number): { x: number; y: number } => toSheet(act.V[0], x, y);
 function dropAt(tail: string, x: number, y: number): string {
@@ -53,6 +53,10 @@ describe('words', () => {
     d.phase = 'final'; expect(actionsFor(s(), { kind: 'drone', id: d.id }).find((a) => a.id === 'waveOff')!.hold).toBe(true);
   });
   it('looking up clears the hover, and it stays clear until the mouse moves', () => { const p = act.placed.get(named('N-07').id)![0]!; send('move', p.x + 1, p.y); send('move', p.x, p.y); for (let i = 0; i < 20; i++) frame(); expect(game.ui.hover).not.toBeNull(); send('cancel', 0, 0); for (let i = 0; i < 40; i++) frame(); expect(game.ui.hover).toBeNull(); expect(act.tip).toBeNull(); });
+  it('coming back to the table shows no card until the mouse really moves', () => {
+    const p = act.placed.get(named('N-07').id)![0]!, wait = (): void => { for (let i = 0; i < 60; i++) frame(); }; send('move', p.x, p.y); wait(); expect(act.tip).not.toBeNull();
+    send('cancel', 0, 0); send('leave', -1, -1); wait(); send('move', p.x, p.y); wait(); expect(act.tip).toBeNull(); send('move', p.x + 11, p.y); wait(); expect(act.tip).not.toBeNull();
+  });
   it('no order is taken once the watch is over', () => { s().outcome = { won: false, title: 'x', why: [], score: 0, t: 1 }; expect(act.order({ type: 'helm', heading: 1, speed: 5 }).ok).toBe(false); expect(game.ui.refusal?.reason.text).toBe('The watch is over'); });
 });
 

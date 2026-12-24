@@ -43,7 +43,7 @@ export class Interact {
   /** Course and speed being tried on the polar, with the steady wind they would give. */
   helm: { heading: number; speed: number; from: number; wind: number } | null = null;
   /** Where the pointer last pressed. A tip there would only cover what was just done. */
-  private rest = { x: -99, y: -99 };
+  private rest = { x: -99, y: -99 }; private away = false;
   /** When the player last pressed something, seconds. */
   lastInput = 0;
   /** Catapults whose launch plate is showing a reason. */
@@ -173,7 +173,9 @@ export class Interact {
   // ---- pointer ---------------------------------------------------------------------------------
 
   pointer(e: SheetPointer): boolean {
-    this.x = e.x; this.y = e.y; this.touch = e.touch; if (e.kind === 'down') this.lastInput = performance.now() / 1000; if (e.kind === 'down' || e.kind === 'up') this.rest = { x: e.x, y: e.y }; const ui = this.game.ui;
+    this.x = e.x; this.y = e.y; this.touch = e.touch; if (e.kind === 'down') this.lastInput = performance.now() / 1000; if (e.kind === 'down' || e.kind === 'up') this.rest = { x: e.x, y: e.y };
+    // Back from the window the mouse lies where it was left. That is no question, so no card until it moves.
+    if (e.kind === 'cancel' || e.kind === 'leave') this.away = true; else if (this.away) { this.away = false; this.rest = { x: e.x, y: e.y }; } const ui = this.game.ui;
     switch (e.kind) {
       case 'down': {
         if (this.menu) { this.menu = null; if (e.button === 0) return true; }
