@@ -20,7 +20,7 @@ Steps 1 and 2 of the brief side by side: the first playable slice (launch, turn 
 
 - Sound, contacts and hostiles, weapons, crew work, fire and flooding, standing rules, scenarios 2 and 3, endless.
 - Escort, intercept, attack, rescue and deliver only fly to the target so far.
-- No fresh playtest of the slice yet. Known already: in First watch the coach says "Click LAND" while another drone is still on the strip.
+- No fresh playtest of the slice yet.
 
 ## Next
 

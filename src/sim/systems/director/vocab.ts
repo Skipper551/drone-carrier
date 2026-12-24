@@ -68,6 +68,10 @@ export const CONDS: Record<string, CondDef> = {
     label: 'odds are good', args: [arg('tail', 'tail', 'tail'), arg('for', 'choice', 'for', { options: ['launch', 'land'] }), arg('above', 'number', 'better than')],
     test: (s, a) => { const d = byTail(s, t(a, 'tail')); if (!d) return false; const c = a['for'] === 'land' ? landCheck(s, d.id) : launchCheck(s, d.id, d.place.kind === 'spot' && d.place.spot === 'C2' ? 'C2' : 'C1'); return c.odds.good >= n(a, 'above', 0.9); },
   },
+  free: {
+    label: 'nothing is in the way', args: [arg('tail', 'tail', 'tail'), arg('for', 'choice', 'for', { options: ['launch', 'land'] })],
+    test: (s, a) => { const d = byTail(s, t(a, 'tail')); if (!d) return false; const c = a['for'] === 'land' ? landCheck(s, d.id) : launchCheck(s, d.id, d.place.kind === 'spot' && d.place.spot === 'C2' ? 'C2' : 'C1'); return c.blocked.length === 0; },
+  },
   tasking: { label: 'a tasking is', args: [arg('key', 'tasking', 'tasking'), arg('status', 'choice', 'status', { options: ['offered', 'active', 'done', 'failed', 'declined'] })], test: (s, a) => s.taskings.some((k) => k.data['key'] === a['key'] && k.status === a['status']) },
   taskingsOver: { label: 'every tasking is settled', args: [], test: (s) => s.taskings.every((k) => k.status !== 'active' && k.status !== 'offered') },
   actorGone: { label: 'a vessel is destroyed', args: [arg('key', 'actor', 'vessel')], test: (s, a) => { const x = keyed(s, t(a, 'key')); return !!x && x.dead; } },

@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { applyOrder, createState, SCENARIOS, step } from '../src/sim/index.ts';
+import { applyOrder, createState, q, SCENARIOS, step } from '../src/sim/index.ts';
+import { DEG } from '../src/sim/core/math.ts';
+import { STRIP } from '../src/sim/data/layout.ts';
+import { setPlace, stripPoint } from '../src/sim/systems/deck/api.ts';
 import { ACTS, CONDS } from '../src/sim/systems/director/vocab.ts';
 import type { Act, Cond } from '../src/sim/data/scenario.ts';
 
@@ -34,4 +37,16 @@ describe('director', () => {
     expect(s.confidence).toBeLessThan(before);
     expect(applyOrder(s, { type: 'tasking', tasking: id, accept: false }, { by: 'player' }).ok).toBe(false);
   });
+});
+
+describe('coach', () => {
+  /** First watch up to the moment S-01 is close and asks for the strip, with the wind already down it. */
+  const waiting = (block: boolean) => {
+    const s = createState(SCENARIOS['firstWatch']!, 1); applyOrder(s, { type: 'helm', heading: 35 * DEG }, { by: 'player' }); while (!s.drones.some((d) => d.tail === 'S-01')) step(s);
+    s.scenario.vars['coachStep'] = SCENARIOS['firstWatch']!.coach!.findIndex((c) => c.id === 'land');
+    if (block) { const d = s.drones.find((x) => x.tail === 'N-07')!, p = stripPoint(STRIP.stop); setPlace(s, d, { kind: 'loose' }); Object.assign(d.pose, { x: p.x, y: p.y, px: p.x, py: p.y }); s.deck.rev++; }
+    for (let i = 0; i < 5; i++) step(s); return s;
+  };
+  test('says click LAND when the strip is free', () => { expect(waiting(false).scenario.coach?.line).toMatch(/Click LAND/); });
+  test('does not say click LAND while somebody stands on the strip', () => { const s = waiting(true); expect(q.landCheck(s, s.drones.find((d) => d.tail === 'S-01')!.id).blocked.length).toBeGreaterThan(0); expect(s.scenario.coach?.line ?? '').not.toMatch(/Click LAND/); });
 });

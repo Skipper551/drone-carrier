@@ -37,6 +37,17 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Fonts: B612 and B612 Mono (made for cockpit displays, Open Font License), Saira Stencil One for paint on the real deck.
 - No pointer lock on the bridge. The browser would take Escape, and the cursor is needed for the stations.
 
+## Deck work
+
+- Tow speed is 3.0 m/s, was 2.5. The longer ship had made strip to park to catapult 9 s slower (101 s against 92). At 3.0 it is back to about 92.
+- A drone plugs in by itself when it arrives at a charger, slowly. If the player stops it, it stays off until it is plugged in again.
+- Charging power goes round in order of asking: everybody gets a slow charge first, then the fast ones share what is left.
+- Armed strike drones do not charge.
+- Plans (go, load, repair, charge, stand ready) never launch by themselves. Cancelling a tow or ordering another move ends the plan. Folding wings on a catapult stands the drone down.
+- An open scout on S2 boxes in a folded one on S1. The tow says why and offers to fold it.
+- Wrecks take 40 s to clear and cannot be pushed overboard. Pushing a whole airframe overboard costs 6 confidence.
+- Cost of the aft park: a tow from A5 to catapult 1 fouls the strip for most of its way, because lift 2 is solid. Meant as pressure to plan ahead. To be judged in the first playtest.
+
 ## Flight
 
 - A cleared drone holds in the stack until about 25 s from the wire. Landers follow each other by 36 s.

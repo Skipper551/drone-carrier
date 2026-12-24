@@ -2,7 +2,7 @@ import type { DroneTypeId, LiftId } from '../types.ts';
 
 /** Tuning for towing, lifts, charging and work on the deck. Metres, seconds, m/s, radians. */
 export const TOW = {
-  speed: 2.5, accel: 1.2,
+  speed: 3.0, accel: 1.2,
   /** Robots drive alone faster than they tow. */
   botSpeed: 4.5, botRadius: 0.9,
   couple: 4, uncouple: 3,
