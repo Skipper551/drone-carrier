@@ -73,6 +73,8 @@ export class Game {
     this.acc += Math.min(dt, this.maxCatchUp) * this.speed;
     const t0 = performance.now(); let n = 0;
     while (this.acc >= DT) { step(this.state); this.acc -= DT; n++; }
+    // A rule may stop the clock: "stop the clock and tell me".
+    if (n && this.state.events.some((e) => e.kind === 'rule' && e.mag === 2 && e.tick > this.state.tick - n)) { this.paused = true; this.acc = 0; }
     if (n) this.stepMs += ((performance.now() - t0) / n - this.stepMs) * 0.05;
     this.alpha = this.acc / DT;
   }

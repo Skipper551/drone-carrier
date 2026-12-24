@@ -6,6 +6,7 @@ import { AIRFRAMES } from '../../data/airframes.ts';
 import { FLIGHT } from '../../data/flight.ts';
 import type { Drone, Mission, OrderResult, OrderSource, Reason, SimState, Tasking } from '../../types.ts';
 import { contactById } from '../sensors/api.ts';
+import { takenBy } from './radio.ts';
 
 /** What this drone would do about a tasking, or why it cannot help. */
 export function missionForTasking(s: SimState, d: Drone, k: Tasking): Mission | Reason {
@@ -35,11 +36,11 @@ export function loadoutFor(d: Drone, m: Mission): string | null {
 
 type Give = (order: Extract<Parameters<Handler<'mission'>>[1], { type: 'mission' }>) => OrderResult;
 export function sortie(s: SimState, o: { drone: number; tasking: number }, src: OrderSource, give: Give, launch: () => OrderResult): OrderResult {
-  void src; const d = findDrone(s, o.drone), k = s.taskings.find((x) => x.id === o.tasking); if (!d) return no(reason('noDrone', 'No such airframe')); if (!k || k.status !== 'active') return no(reason('gone', 'That tasking is not open'));
+  const d = findDrone(s, o.drone), k = s.taskings.find((x) => x.id === o.tasking); if (!d) return no(reason('noDrone', 'No such airframe')); if (!k || k.status !== 'active') return no(reason('gone', 'That tasking is not open'));
   const m = missionForTasking(s, d, k); if ('code' in m) return no(m); const load = loadoutFor(d, m);
   if (airborne(d)) return load ? no(reason('loadout', `${d.tail} is flying without what this needs`, [{ kind: 'drone', id: d.id }])) : give({ type: 'mission', drone: d.id, mission: m });
   if (!onBoard(d)) return give({ type: 'mission', drone: d.id, mission: m });
-  const old = d.mission; d.mission = m; if (load) { d.plan = [{ do: 'load', loadout: load }, { do: 'launch' }]; return OK; }
-  const at = d.place.kind === 'spot' ? d.place.spot : null; if (at === 'C1' || at === 'C2' || at === 'PAD') return OK;
+  const old = d.mission; d.mission = m; if (load) { takenBy(d, src); d.plan = [{ do: 'load', loadout: load }, { do: 'launch' }]; return OK; }
+  const at = d.place.kind === 'spot' ? d.place.spot : null; if (at === 'C1' || at === 'C2' || at === 'PAD') { takenBy(d, src); return OK; }
   const r = launch(); if (!r.ok) d.mission = old; return r;
 }

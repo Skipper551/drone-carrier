@@ -7,7 +7,7 @@ import { deckOrders } from './systems/deck/index.ts';
 import { directorOrders } from './systems/director/index.ts';
 import { flightOrders } from './systems/flight/index.ts';
 import { powerOrders } from './systems/power/index.ts';
-import { rulesOrders } from './systems/rules/index.ts';
+import { rulesOrders } from './systems/rules/orders.ts';
 import { sensorsOrders } from './systems/sensors/index.ts';
 import { shipOrders } from './systems/ship/index.ts';
 import { weaponsOrders } from './systems/weapons/index.ts';

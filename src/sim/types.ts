@@ -497,14 +497,45 @@ export interface RuleDef {
   scope: RuleChip; when: RuleChip; ifs: RuleChip[];
   /** Tried in order until one is accepted. "send to the nearest free charger, else park aft". */
   then: RuleChip[];
+  /** Seconds before it acts on the same thing again. */
   cooldown: number;
+  /** Ask the player before every action. */
+  ask?: boolean;
 }
+/** Something that set the rule off and is not settled yet. */
+export interface RuleTask {
+  key: string; since: number; tries: number; next: number;
+  /** open: still to be done. kept: done, and held as long as the reason lasts. asked: waits for the player. allowed: the player said yes. yielded: the player decided otherwise. */
+  state: 'open' | 'kept' | 'asked' | 'allowed' | 'yielded';
+  /** Which entry of `then` was accepted, null while none was. */
+  act: number | null;
+  /** What stopped it last time, null when nothing did. */
+  why: Reason | null; waiting: boolean;
+  /** Who got what it wanted. */
+  over: { by: number | 'player'; since: number } | null;
+}
+/** Something the rule has in its hands, by resource: "bus:charging", "go:12", "spot:A5". */
+export interface RuleHold {
+  key: string; value: string; until: RuleUntil; task: string; since: number;
+  /** What the thing was set to right after the order, to notice the player changing it. And before, to put it back. Empty when neither applies. */
+  world: string; was: string;
+}
+export type RuleUntil = 'reason' | 'home' | 'trip' | 'charge' | 'job' | 'wings' | 'launch' | 'land' | 'lift' | 'team';
 export interface Rule extends RuleDef {
   id: number;
   fired: number; lastFired: number | null; overridden: number;
   /** Things the trigger is currently true for, so it fires once per event. */
   latched: string[];
+  /** False until its first look round, so an event rule does not react to what was already so. */
+  primed: boolean;
+  tasks: RuleTask[]; holds: RuleHold[];
+  /** Stood down until then, because it kept repeating itself or fought another rule. */
+  restUntil: number; rests: number; restWhy: Reason | null;
 }
+/** What rules did lately, newest last. */
+export interface RuleAct { t: number; rule: number; key: string; value: string; on: string; text: string; ref: Ref | null }
+/** A rule that wants the player's word first. */
+export interface RuleAsk { id: number; rule: number; task: string; text: string; ref: Ref | null; until: number }
 /** Two rules, or a rule and the player, wanted the same thing. */
 export interface RuleClash { t: number; winner: number | 'player'; loser: number; ref: Ref; text: string }
 
@@ -561,7 +592,7 @@ export interface SimState {
   /** Which truth is behind each contact. Same readers as `actors`. */
   contactTruth: Record<number, { kind: 'actor' | 'drone' | 'projectile' | 'none'; id: number }>;
   taskings: Tasking[];
-  rules: Rule[]; clashes: RuleClash[]; ruleLoad: { capacity: number; delay: number };
+  rules: Rule[]; clashes: RuleClash[]; ruleLoad: { capacity: number; delay: number; next: number }; ruleLog: RuleAct[]; ruleAsks: RuleAsk[];
   reports: Report[]; events: SimEvent[]; eventSeq: number;
 }
 
@@ -625,7 +656,9 @@ export type Order =
   | { type: 'ruleAdd'; def: RuleDef; index?: number }
   | { type: 'ruleEdit'; rule: number; def: RuleDef }
   | { type: 'ruleDelete'; rule: number }
-  | { type: 'ruleOrder'; ids: number[] };
+  | { type: 'ruleOrder'; ids: number[] }
+  | { type: 'ruleSwitch'; rule: number; on: boolean }
+  | { type: 'ruleAnswer'; ask: number; yes: boolean };
 
 export type OrderOf<K extends Order['type']> = Extract<Order, { type: K }>;
 export type OrderResult = { ok: true } | { ok: false; reason: Reason };

@@ -38,3 +38,5 @@ export { shotOdds } from './systems/weapons/projectiles.ts';
 /** Missions: what a drone would do about a tasking, what it must load first, and what it still has to shoot with. */
 export { missionForTasking, loadoutFor } from './systems/flight/sortie.ts';
 export { shotsLeft, targetId, mayShoot } from './systems/flight/tasks.ts';
+/** Standing rules: the words to build a rule from are in data/rules.ts, these say what a rule may be, reads like, is doing and will quarrel about. */
+export { newChip, optionsOf, ruleChoices, ruleRefusal, ruleSentence, chipText, rulesNow, ruleDriving, ruleConflicts, ruleTry, type RuleNow, type RuleTaskNow, type RuleMood, type RuleConflict, type RuleTry } from './systems/rules/api.ts';
