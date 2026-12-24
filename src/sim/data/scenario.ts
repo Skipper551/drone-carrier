@@ -28,6 +28,8 @@ export interface ScenarioDef {
   ship: { heading: number; speed: number };
   power?: Partial<Record<BusId, number>>;
   capacitor?: number;
+  /** What the fleet thinks of you when the watch begins, 100 when left out. */
+  confidence?: number;
   airgroup: AirgroupEntry[];
   rules?: RuleDef[];
   beats: Beat[];
@@ -37,4 +39,6 @@ export interface ScenarioDef {
   lose: { when: Cond[]; title: string }[];
   coach?: CoachStep[];
   vars?: Record<string, number | string | boolean>;
+  /** No end but the last one: happenings are drawn as the pressure goes up, see data/endless.ts. */
+  endless?: boolean;
 }

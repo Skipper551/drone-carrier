@@ -66,6 +66,7 @@
 .dc .crisis.new { animation: dcblink .5s steps(1) 6; }
 @keyframes dcblink { 50% { background: #5a2720; } }
 .dc .crisis .clock { font: 700 18px/1.1 "DC Colon", "B612 Mono", monospace; color: #f07a64; }
+.dc .wish { border-color: var(--select); } .dc .wish .choices { display: grid; gap: 6px; margin-top: 8px; } .dc .wish .choices button { display: grid; gap: 2px; text-align: left; white-space: normal; padding: 6px 10px; height: auto; } .dc .wish .choices span { font-size: 12px; }
 .dc .task { cursor: default; } .dc .task.offered { border-style: dashed; } .dc .task.drop { outline: 2px solid var(--select); outline-offset: -2px; }
 .dc .task .now { font-size: 12px; } .dc .task.sel { border-color: var(--select); }
 .dc .task .bar { height: 3px; background: #26343a; margin-top: 6px; } .dc .task .bar i { display: block; height: 100%; background: var(--ink); }

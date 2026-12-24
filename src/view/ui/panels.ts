@@ -19,6 +19,7 @@ import { contactOf, taskingNow } from '../table/contacts.ts';
 import { behindBus, reactorWhy, watch } from '../table/damage.ts';
 import { chargeTimes, droneState, fit, loadText, marginText, pct, taskText, tipLines } from './describe.ts';
 import { attr, button, h, holdButton, place, Rows, show, style, text, toggle } from './dom.ts';
+import { wishCard } from './wish.ts';
 import { Hold } from './hold.ts';
 import { icon } from './icon.ts';
 import { Overlay } from './overlay.ts';
@@ -130,7 +131,7 @@ export class Panels {
   // ---- right column ----------------------------------------------------------------------------
 
   private rightColumn(): Part {
-    const col = h('div', 'right'), cris = h('div', 'right'), asks = h('div', 'right'), offer = this.offer(), tasks = h('div', 'right'), more = button('', 'quiet', () => { all = true; }); for (const e of [cris, asks, tasks]) { e.style.position = 'relative'; e.style.flex = 'none'; } const card = h('div', 'panel card'), reps = h('div', 'panel reports'); col.append(cris, asks, offer.el, tasks, card, reps); const askRows = askCards(this.act, asks); this.root.append(col); this.box.right = col;
+    const col = h('div', 'right'), cris = h('div', 'right'), asks = h('div', 'right'), offer = this.offer(), wish = wishCard(this.act), tasks = h('div', 'right'), more = button('', 'quiet', () => { all = true; }); for (const e of [cris, asks, tasks]) { e.style.position = 'relative'; e.style.flex = 'none'; } const card = h('div', 'panel card'), reps = h('div', 'panel reports'); col.append(cris, asks, wish.el, offer.el, tasks, card, reps); const askRows = askCards(this.act, asks); this.root.append(col); this.box.right = col;
     type CR = { el: HTMLElement; title: HTMLElement; clock: HTMLElement; what: HTMLElement; go: HTMLButtonElement[]; c: Crisis }; const born = new Map<string, number>();
     const hold = new Hold(), FULL = 3; let all = false; cris.addEventListener('pointerenter', (e) => { hold.held = e.pointerType !== 'touch'; }); cris.addEventListener('pointerleave', () => { hold.held = false; all = false; });
     const cr = new Rows<Crisis, CR>(cris, (c) => c.key, (c) => { const r: CR = { el: h('div', 'panel card crisis'), title: h('h3', 'grow'), clock: h('span', 'clock'), what: h('p'), go: [0, 1].map((i) => button('', '', () => { const a = r.c.acts[i]; if (a) this.act.orders(a.orders, r.c.ref); })), c }; r.el.append(h('div', 'row', r.title, r.clock), r.what, h('div', 'acts', ...r.go, button('Show me', 'quiet', () => this.act.focus(r.c.ref)))); attr(r.el, 'role', 'alert'); r.el.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) this.act.focus(r.c.ref); }); r.el.addEventListener('pointerenter', () => { this.act.game.ui.hover = r.c.ref; }); r.el.addEventListener('pointerleave', () => { this.act.game.ui.hover = null; }); born.set(c.key, performance.now()); return r; },
@@ -142,14 +143,14 @@ export class Panels {
     const sel = this.selectionCard(card), rows: { el: HTMLElement; t: HTMLElement; txt: HTMLElement }[] = Array.from({ length: 5 }, () => { const o = { el: h('div', 'rep'), t: h('span', 't mono'), txt: h('span', 'txt') }; o.el.append(o.t, o.txt); reps.append(o.el); return o; });
     return {
       resize: (L) => { place(col, L.right); }, update: (s, now) => {
-        const list = hold.apply(this.crises), room = all ? 12 : FULL + 3; cr.set(list.slice(0, room)); if (list.length > room) { text(more, `${list.length - room} more`); if (!more.isConnected) col.insertBefore(more, tasks); } else more.remove(); askRows(s); offer.update(s); tr.set(s.taskings.filter((t) => t.status === 'active' || t.status === 'offered').slice(-4)); sel(s, now);
+        const list = hold.apply(this.crises), room = all ? 12 : FULL + 3; cr.set(list.slice(0, room)); if (list.length > room) { text(more, `${list.length - room} more`); if (!more.isConnected) col.insertBefore(more, tasks); } else more.remove(); askRows(s); offer.update(s); wish.update(s); tr.set(s.taskings.filter((t) => t.status === 'active' || t.status === 'offered').sort((a, b) => (a.status === 'offered' ? 0 : 1) - (b.status === 'offered' ? 0 : 1) || (a.deadline ?? 1e9) - (b.deadline ?? 1e9) || a.id - b.id).slice(0, 7)); sel(s, now);
         const n = this.L.H > 1000 ? 5 : 4, last = s.reports.slice(-n); rows.forEach((o, i) => { const r = last[i - (5 - last.length)]; show(o.el, !!r); if (!r) return; text(o.t, mmss(r.t)); const src = r.cause?.by === 'rule' ? (() => { const id = (r.cause as { ruleId: number }).ruleId, x = s.rules.find((y) => y.id === id); const up = last[i - (5 - last.length) - 1]?.cause, again = up?.by === 'rule' && up.ruleId === id; return x ? again ? ` (rule\u00a0${placeOf(s, id)})` : ` (rule\u00a0${placeOf(s, id)}: ${x.name})` : ' (a rule that is gone)'; })() : ''; text(o.txt, `${r.from}: ${r.text}${src}`); for (const l of ['info', 'good', 'warn', 'bad']) toggle(o.el, l, r.level === l); });
       },
     };
   }
   /** In the sandbox the starter book is offered from the start. Elsewhere it waits behind its button in the rule list. */
   private offer(): { el: HTMLElement; update: (s: SimState) => void } {
-    let no = -1; const el = h('div', 'panel card'), seed = (): number => this.act.game.def.id === 'sandbox' ? this.act.s.seed : -2; el.append(h('h3', '', 'Let the crew do the routine?'), h('p', 'dim', 'Eight standing rules to begin with: home on a low battery, landings in order, plug in after landing, and more. You can change every one.'), h('div', 'acts', button('Load the starter book', 'go', () => { this.act.orders(starterOrders(this.act.s)); }), button('Not now', 'quiet', () => { no = seed(); })));
+    let no = -1; const el = h('div', 'panel card'), seed = (): number => this.act.game.def.id === 'sandbox' ? this.act.s.seed : -2; el.append(h('h3', '', 'Let the crew do the routine?'), h('p', 'dim', 'Nine standing rules to begin with: home on a low battery, landings in order, plug in after landing, and more. You can change every one.'), h('div', 'acts', button('Load the starter book', 'go', () => { this.act.orders(starterOrders(this.act.s)); }), button('Not now', 'quiet', () => { no = seed(); })));
     return { el, update: (s) => show(el, seed() >= 0 && no !== seed() && !s.rules.length && !s.outcome) };
   }
   private selectionCard(card: HTMLElement): (s: SimState, now: number) => void {

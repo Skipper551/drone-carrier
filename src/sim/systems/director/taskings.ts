@@ -1,6 +1,7 @@
 import { confidence, emit, report } from '../../core/log.ts';
 import { DEG, cos, hypot, sin } from '../../core/math.ts';
 import { airborne } from '../../core/state.ts';
+import { ACTORS } from '../../data/actors.ts';
 import { DIRECTOR } from '../../data/director.ts';
 import { bestTrackFor, cueContact, looksName, seer } from '../sensors/api.ts';
 import { secondsToCollision } from '../hostiles/api.ts';
@@ -89,7 +90,7 @@ export function runTaskings(s: SimState, dt: number): void {
         if (!a || a.dead) { settle(s, k, false, 'the contact is gone.'); break; }
         // Settled by somebody recognising it, whoever that is, and the report says who.
         const c = bestTrackFor(s, { kind: 'actor', id: a.id }); guide(s, k, a);
-        if (c) { k.progress = Math.max(k.progress, k.need * Math.min(1, c.confidence / TRACK.sure)); if (c.confidence >= TRACK.sure && c.looks === a.kind) settle(s, k, true, `${seer(s, c)} ${c.how === 'eyes' ? 'have' : 'has'} seen it: ${looksName(a.kind, true)}, the ${a.name}.`); }
+        if (c) { k.progress = Math.max(k.progress, k.need * Math.min(1, c.confidence / TRACK.sure)); if (c.confidence >= TRACK.sure && c.looks === a.kind) settle(s, k, true, `${seer(s, c)} ${c.how === 'eyes' ? 'have' : 'has'} seen it: ${looksName(a.kind, true)}${a.name === ACTORS[a.kind].name ? '' : `, the ${a.name}`}.`); }
         break;
       }
       case 'search': {

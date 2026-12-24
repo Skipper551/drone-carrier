@@ -14,6 +14,9 @@ describe('a raid', () => {
     for (const o of send.orders) expect(applyOrder(s, o, { by: 'player' }).ok).toBe(true);
     const tail = send.label.slice(5), after = findCrises(s).find((c) => c.key.startsWith('raid'))!; expect(after.what.startsWith(`${tail} is on it.`)).toBe(true); expect(after.acts[0]?.label).not.toBe(send.label);
   });
+  test('a runaway drone with a call of its own is not shown a second time as a raid', () => {
+    const s = createState(SCENARIOS['firstWatch']!, 1); until(s, 600, () => s.taskings.some((k) => k.kind === 'intercept' && k.status === 'active' && !!k.data['contact'])); until(s, 20); expect(q.inbound(s).length + s.taskings.length).toBeGreaterThan(1); expect(findCrises(s).filter((c) => c.key.startsWith('raid'))).toEqual([]);
+  });
   test('something marked friendly or neutral by hand is no raid', () => {
     const s = watch(); until(s, 200, () => q.inbound(s).length > 0); const c = q.inbound(s)[0]!.c; c.playerId = 'neutral'; expect(q.inbound(s).some((x) => x.c.id === c.id)).toBe(false);
   });

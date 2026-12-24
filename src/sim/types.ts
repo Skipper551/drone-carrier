@@ -565,6 +565,8 @@ export interface SimEvent { n: number; tick: number; kind: EventKind; ref: Ref |
 
 export interface CoachLine { id: string; line: string; anchor: Ref | null; gesture: 'click' | 'drag' | 'hold' | 'none'; to: Ref | null }
 
+/** One wish out of a few, open for a while. The first one is taken when nobody answers. */
+export interface FleetOffer { id: number; title: string; text: string; until: number; options: { id: string; label: string; note: string }[] }
 export interface Outcome { won: boolean; title: string; why: string[]; score: number; t: number }
 
 export interface SimState {
@@ -572,7 +574,7 @@ export interface SimState {
   /** `time` is always tick * DT, never accumulated. Ids start at 1; 0 means the ship. */
   tick: number; time: number; nextId: number;
   rng: Record<RngStream, number>;
-  scenario: { id: string; vars: Record<string, number | string | boolean>; fired: string[]; coach: CoachLine | null };
+  scenario: { id: string; vars: Record<string, number | string | boolean>; fired: string[]; coach: CoachLine | null; offer?: FleetOffer | null };
   outcome: Outcome | null;
   confidence: number; confidenceLog: { t: number; delta: number; text: string }[]; score: number;
   stats: Record<string, number>;
@@ -655,6 +657,7 @@ export type Order =
   | { type: 'identify'; contact: number; as: 'friendly' | 'neutral' | 'hostile' | null }
   // Taskings and rules
   | { type: 'tasking'; tasking: number; accept: boolean }
+  | { type: 'choose'; option: string }
   /** The interface tells the scenario something it cannot see, for example that the player looked up. */
   | { type: 'note'; what: string }
   | { type: 'ruleAdd'; def: RuleDef; index?: number }

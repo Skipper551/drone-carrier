@@ -49,7 +49,9 @@ const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-wes
 /** Hostile drones on their way in, one card for each direction, with the fighter that could meet the next one soonest. */
 function raids(s: SimState): Crisis[] {
   const groups: { at: number; list: Inbound[] }[] = [], sent = (id: number): string[] => s.drones.filter((d) => d.mission && 'contact' in d.mission && d.mission.contact === id && d.place.kind !== 'gone').map((d) => d.tail);
-  for (const x of q.inbound(s)) { if (x.c.domain !== 'air' || x.t > 260) continue; const b = q.bearingTo(s, x.c), g = groups.find((o) => Math.abs(((b - o.at + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.6); if (g) g.list.push(x); else groups.push({ at: b, list: [x] }); }
+  // A call of its own already shows that one, with its own clock.
+  const called = new Set(s.taskings.filter((k) => k.status === 'active').map((k) => Number(k.data['contact'] ?? 0)));
+  for (const x of q.inbound(s)) { if (x.c.domain !== 'air' || x.t > 260 || called.has(x.c.id)) continue; const b = q.bearingTo(s, x.c), g = groups.find((o) => Math.abs(((b - o.at + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.6); if (g) g.list.push(x); else groups.push({ at: b, list: [x] }); }
   const taken = new Set<number>();
   return groups.map((g): Crisis => {
     const n = g.list.length, first = g.list[0]!, open = g.list.filter((x) => !sent(x.c.id).length), on = [...new Set(g.list.flatMap((x) => sent(x.c.id)))], acts: Action[] = [];

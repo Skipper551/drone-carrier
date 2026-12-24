@@ -8,6 +8,7 @@ import { SCENARIOS } from '../../data/scenarios/index.ts';
 import type { Outcome, Ref, SimState } from '../../types.ts';
 import { custom } from './custom.ts';
 import { chill, runTaskings } from './taskings.ts';
+import { choose, endlessScore, runEndless } from './endless.ts';
 import { allHold, byTail, keyed, perform } from './vocab.ts';
 import { bestTrackFor } from '../sensors/api.ts';
 import { secondsToReach } from '../flight/reach.ts';
@@ -29,6 +30,7 @@ export function directorSystem(s: SimState): void {
     s.scenario.vars[`beat:${b.id}`] = s.time; if (typeof at !== 'number') s.scenario.fired.push(b.id);
     for (const a of b.do) perform(s, a);
   }
+  if (def.endless && !s.outcome) runEndless(s, perform);
   chill(s); runTaskings(s, DIRECTOR.every);
   runCoach(s, def);
   judge(s, def);
@@ -103,7 +105,7 @@ function judge(s: SimState, def: ScenarioDef): void {
 /** End the watch. Other systems call this when the ship is lost. */
 export function finish(s: SimState, won: boolean, title: string, because: number | null = null): void {
   if (s.outcome) return;
-  const o: Outcome = { won, title, why: explain(s, won, because), score: Math.round(s.score + s.confidence * 5), t: s.time };
+  const o: Outcome = { won, title, why: explain(s, won, because), score: Math.round(s.score + s.confidence * 5) + (s.scenario.vars['endless'] ? endlessScore(s) : 0), t: s.time };
   s.outcome = o; emit(s, 'outcome', null, { x: 0, y: 0, mag: won ? 1 : -1 });
 }
 
@@ -141,5 +143,6 @@ export const directorOrders: Handlers = {
     else { k.status = 'declined'; confidence(s, DIRECTOR.confidence.decline, `${k.title}: declined`); report(s, 'info', 'Fleet', `${k.title}: understood, someone else will go.`); }
     return OK;
   },
+  choose: (s, o) => (choose(s, o.option, perform) ? OK : no(reason('gone', 'That is not on offer any more'))),
   note: (s, o) => { s.scenario.vars[`note:${o.what}`] = true; return OK; },
 };

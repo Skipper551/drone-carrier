@@ -12,14 +12,14 @@ export interface GameResult {
   sorties: Record<string, number>; saved: number; broken: string[];
 }
 /** Seconds between two looks at the table, and after an order until the next: drag, read, decide. A person is no faster over a whole watch. */
-const LOOK = 2, HAND = 6, LIMIT = 1800;
+const LOOK = 2, HAND = 6, LIMIT = 1800, LIMIT_ENDLESS = 4200;
 
 export function playGame(scenario: string, seed: number, bot: string, how: Player | null = null, watch: ((o: Order, t: number, ok: boolean) => void) | null = null): GameResult {
   const def = SCENARIOS[scenario]; if (!def) throw new Error(`No scenario ${scenario}`); const think = how ?? playerNamed(bot === 'rules' ? 'idle' : bot); if (!think) throw new Error(`No player ${bot}`);
   const s = createState(def, seed), m: Memory = { waits: {}, helmAt: 5 }, broken: string[] = [], sorties: Record<string, number> = {}, up = new Set<number>(); let orders = 0, refused = 0, last = 0, gap = 0, gapAt = 0, next = 3, view = null as ReturnType<typeof lookAt> | null;
   // A captain who writes good standing rules and then keeps his hands in his pockets.
   if (bot === 'rules') { for (const r of [...s.rules]) applyOrder(s, { type: 'ruleDelete', rule: r.id }, { by: 'player' }); for (const def of RULES_ONLY) applyOrder(s, { type: 'ruleAdd', def }, { by: 'player' }); }
-  while (!s.outcome && s.time < LIMIT) {
+  while (!s.outcome && s.time < (def.endless ? LIMIT_ENDLESS : LIMIT)) {
     if (s.time >= next) {
       view = lookAt(s, view); next = s.time + LOOK;
       const give = (o: Order): boolean => { const r = applyOrder(s, o, { by: 'player' }); watch?.(o, s.time, r.ok); if (r.ok) orders++; else refused++; return r.ok; };

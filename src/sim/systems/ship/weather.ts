@@ -1,3 +1,4 @@
+import { ENDLESS } from '../../data/endless.ts';
 import { SHIP } from '../../data/ship.ts';
 import { DEG, KN, PI, approach, approachAngle, clamp01, lerp, sin, wrapPi, wrapTau } from '../../core/math.ts';
 import { report } from '../../core/log.ts';
@@ -32,7 +33,7 @@ export function stepWeather(s: SimState): void {
   e.seaState = approach(e.seaState, e.seaStateTarget, r.seaState * DT);
   e.rain = approach(e.rain, e.rainTarget, r.rain * DT); e.fog = approach(e.fog, e.fogTarget, r.fog * DT);
   e.waveFrom = approachAngle(e.waveFrom, e.windFrom, SHIP.waveTurn * DT);
-  e.hour = (e.hour + DT / 3600) % 24;
+  e.hour = (e.hour + DT / 3600 * (s.scenario.vars['endless'] ? ENDLESS.clock : 1)) % 24;
   // Gusts: noise with a memory, so the vane breathes and does not jitter.
   const k = DT / g.time;
   e.gust += -e.gust * k + gauss(s, 'env') * Math.sqrt(2 * k) * lerp(g.share, g.hardShare, clamp01((e.windSpeed - g.from) / (g.to - g.from))) * e.windSpeed;

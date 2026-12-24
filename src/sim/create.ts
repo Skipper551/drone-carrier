@@ -42,7 +42,7 @@ export function createState(def: ScenarioDef, seed: number): SimState {
   const s: SimState = {
     version: STATE_VERSION, seed: seed >>> 0, tick: 0, time: 0, nextId: 1, rng: seedStreams(seed),
     scenario: { id: def.id, vars: { ...def.vars }, fired: [], coach: null },
-    outcome: null, confidence: 100, confidenceLog: [], score: 0, stats: {},
+    outcome: null, confidence: def.confidence ?? 100, confidenceLog: [], score: 0, stats: {},
     env: {
       windFrom: from, windSpeed: wind, windFromTarget: from, windSpeedTarget: wind, gust: 0,
       seaState: def.env.seaState, seaStateTarget: def.env.seaState, waveFrom: (def.env.waveFrom ?? def.env.windFrom) * DEG,

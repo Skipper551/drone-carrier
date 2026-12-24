@@ -146,3 +146,12 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - **Meeting raids can be left to a standing rule** ("Meet hostile drones" in the starter book, off). It sends one interceptor to each hostile contact but does not think about who is charged next, so rules alone lose nine games in ten.
 - **The corvette counts as beaten when she turns away**, by damage or because she has fired everything. Sinking her is not asked for.
 - An airframe whose tow robot is lost halfway off a lift is loose on deck, not on the lift, and can be fetched from there.
+
+## Endless
+
+- **Starts at confidence 60.** The fleet does not know you yet. From 100, a captain who did nothing lasted almost as long as a careful one.
+- **Weather and faults come on top**: the next call follows after 45 percent of the usual wait, otherwise the first ten minutes are thin.
+- **A step of pressure is 3.5 minutes**, not four, so that a good watch lasts about half an hour and not three quarters.
+- **The wish is an airframe, a repair party or a relief crew.** "A reload of darts" from the design is gone, because darts are not rationed. Whoever does not answer gets the first one.
+- **Fifteen game hours pass in an hour of play**, so the watch starts in the afternoon and gets dark after about twenty minutes.
+- **No victory screen.** The end shows how long the watch lasted, the score, and the best one on this machine (kept in the browser only).
