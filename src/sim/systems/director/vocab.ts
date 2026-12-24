@@ -28,10 +28,11 @@ export const keyed = (s: SimState, key: string): Actor | null => { const id = s.
 export const comp = (s: SimState, id: string): CompState | null => s.comps.find((c) => c.id === id) ?? null;
 export const beatTime = (s: SimState, id: string): number | null => { const v = s.scenario.vars[`beat:${id}`]; return typeof v === 'number' ? v : null; };
 
-export const DRONE_STATES = ['airborne', 'aboard', 'on catapult', 'moving', 'charging', 'gone', 'on final', 'in stack', 'on strip', 'parked', 'on a charger', 'returning'] as const;
+export const DRONE_STATES = ['airborne', 'aboard', 'on catapult', 'moving', 'charging', 'gone', 'on final', 'in stack', 'on strip', 'parked', 'on a charger', 'returning', 'launching'] as const;
 export function droneIs(d: Drone, what: string): boolean {
   switch (what) {
     case 'airborne': return airborne(d) && d.phase !== 'launch';
+    case 'launching': return d.phase === 'launch';
     case 'aboard': return onBoard(d);
     case 'on catapult': return d.place.kind === 'spot' && (d.place.spot === 'C1' || d.place.spot === 'C2');
     case 'moving': return d.place.kind === 'tow';

@@ -3,6 +3,7 @@ import { applyOrder, createState, q, SCENARIOS, step } from '../src/sim/index.ts
 import { DEG } from '../src/sim/core/math.ts';
 import { STRIP } from '../src/sim/data/layout.ts';
 import { setPlace, stripPoint } from '../src/sim/systems/deck/api.ts';
+import { DIRECTOR } from '../src/sim/data/director.ts';
 import { ACTS, CONDS } from '../src/sim/systems/director/vocab.ts';
 import type { Act, Cond } from '../src/sim/data/scenario.ts';
 
@@ -49,4 +50,19 @@ describe('coach', () => {
   };
   test('says click LAND when the strip is free', () => { expect(waiting(false).scenario.coach?.line).toMatch(/Click LAND/); });
   test('does not say click LAND while somebody stands on the strip', () => { const s = waiting(true); expect(q.landCheck(s, s.drones.find((d) => d.tail === 'S-01')!.id).blocked.length).toBeGreaterThan(0); expect(s.scenario.coach?.line ?? '').not.toMatch(/Click LAND/); });
+  test('all the way through First watch it never asks for something that is already happening', () => {
+    const s = createState(SCENARIOS['firstWatch']!, 1), by = { by: 'player' } as const, d = (tail: string) => s.drones.find((x) => x.tail === tail), heard: string[] = []; let asked = '', late = 0;
+    const answer: Record<string, () => void> = {
+      turn: () => { applyOrder(s, { type: 'helm', heading: 35 * DEG }, by); }, launch: () => { applyOrder(s, { type: 'launch', drone: d('S-03')!.id }, by); }, look: () => { applyOrder(s, { type: 'note', what: 'lookUp' }, by); },
+      second: () => { applyOrder(s, { type: 'move', drone: d('N-09')!.id, to: 'C2' }, by); }, land: () => { applyOrder(s, { type: 'land', drone: d('S-01')!.id }, by); }, power: () => { applyOrder(s, { type: 'power', bus: 'charging', notches: 3 }, by); },
+    };
+    for (let i = 0; i < 3600; i++) {
+      step(s); const c = s.scenario.coach; if (!c) { asked = ''; continue; }
+      // The director looks a few times a second, so one look of delay is fine and no more.
+      const stale = (c.id === 'launch' && d('S-03')!.phase !== 'none') || ((c.id === 'plug' || c.id === 'power') && d('S-01')!.place.kind !== 'spot') || (c.id === 'land' && d('S-01')!.phase === 'final');
+      late = stale ? late + 1 : 0; expect(late, `"${c.line}" at ${s.time.toFixed(1)} s`).toBeLessThanOrEqual(Math.ceil(DIRECTOR.every * 10));
+      if (c.id !== asked) { asked = c.id; heard.push(c.id); answer[c.id]?.(); }
+    }
+    expect(heard.slice(0, 4)).toEqual(['turn', 'launch', 'look', 'second']); expect(heard).toContain('land'); expect(heard[heard.length - 1]).toBe('power'); expect(d('S-01')!.chargeRate).toBeGreaterThan(0);
+  });
 });

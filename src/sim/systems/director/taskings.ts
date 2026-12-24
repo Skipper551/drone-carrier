@@ -26,17 +26,20 @@ export function offerTasking(s: SimState, a: Args): Tasking {
     data: { key: String(a['key'] ?? `t${s.nextId}`), ...(kind === 'search' ? { cells: '0'.repeat(DIRECTOR.searchCells * DIRECTOR.searchCells) } : {}) },
   };
   s.taskings.push(k); emit(s, 'tasking', { kind: 'tasking', id: k.id });
-  report(s, 'info', 'Fleet', `${k.title}. ${k.brief}`, { ref: { kind: 'tasking', id: k.id } });
+  report(s, 'info', 'Fleet', `${titled(k)} ${k.brief}`, { ref: { kind: 'tasking', id: k.id } });
   return k;
 }
 function defaultNeed(kind: string): number { return DIRECTOR.need[kind] ?? 1; }
 
+/** The title as a sentence of its own: "Who is that?" keeps its question mark, others get a full stop. */
+const titled = (k: Tasking): string => (/[.?!]$/.test(k.title) ? k.title : `${k.title}.`);
+const sentence = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 export function settle(s: SimState, k: Tasking, done: boolean, why: string): void {
   if (k.status !== 'active' && k.status !== 'offered') return;
   k.status = done ? 'done' : 'failed'; k.data['settledAt'] = s.time;
-  const id = report(s, done ? 'good' : 'bad', 'Fleet', `${k.title}: ${why}`, { ref: { kind: 'tasking', id: k.id } });
+  const id = report(s, done ? 'good' : 'bad', 'Fleet', `${titled(k)} ${sentence(why)}`, { ref: { kind: 'tasking', id: k.id } });
   k.data['report'] = id;
-  confidence(s, done ? k.reward : -k.penalty, `${k.title}: ${why}`);
+  confidence(s, done ? k.reward : -k.penalty, `${titled(k)} ${sentence(why)}`);
   s.stats[done ? 'taskingsDone' : 'taskingsFailed'] = (s.stats[done ? 'taskingsDone' : 'taskingsFailed'] ?? 0) + 1;
   if (done) s.score += k.reward * 10;
   emit(s, done ? 'taskDone' : 'taskFail', { kind: 'tasking', id: k.id });

@@ -42,12 +42,13 @@ export const FIRST_WATCH: ScenarioDef = {
   lose: [{ title: 'Too many airframes lost', when: [{ is: 'lost', count: 2 }] }],
   coach: [
     { id: 'turn', line: 'Too much crosswind. Drag the bow marker towards the wind.', anchor: { kind: 'env', id: 'polar' }, gesture: 'drag', done: [{ is: 'odds', tail: 'S-03', for: 'launch', above: 0.95 }] },
-    { id: 'launch', line: 'S-03 is ready. Click LAUNCH.', anchor: { kind: 'cat', id: 'C1' }, gesture: 'click', done: [{ is: 'drone', tail: 'S-03', state: 'airborne' }] },
+    { id: 'launch', line: 'S-03 is ready. Click LAUNCH.', anchor: { kind: 'cat', id: 'C1' }, gesture: 'click', done: [{ is: 'any', conds: [{ is: 'drone', tail: 'S-03', state: 'launching' }, { is: 'drone', tail: 'S-03', state: 'airborne' }] }] },
     { id: 'look', line: 'Hold E to look up.', anchor: null, gesture: 'hold', done: [{ is: 'any', conds: [{ is: 'note', what: 'lookUp' }, { is: 'time', t: 110 }] }] },
     { id: 'second', line: 'Ready the next one: drag N-09 onto catapult 2.', anchor: { kind: 'drone', id: 'N-09' }, to: { kind: 'spot', id: 'C2' }, gesture: 'drag', done: [{ is: 'any', conds: [{ is: 'drone', tail: 'N-09', state: 'moving' }, { is: 'drone', tail: 'N-09', state: 'on catapult' }, { is: 'drone', tail: 'N-09', state: 'airborne' }] }] },
     { id: 'strip', line: 'S-01 needs the strip. Bring the wind down it.', anchor: { kind: 'env', id: 'polar' }, gesture: 'drag', when: [{ is: 'drone', tail: 'S-01', state: 'returning' }], done: [{ is: 'any', conds: [{ is: 'odds', tail: 'S-01', for: 'land', above: 0.93 }, { is: 'drone', tail: 'S-01', state: 'on final' }, { is: 'drone', tail: 'S-01', state: 'aboard' }] }] },
     { id: 'land', line: 'Good odds. Click LAND.', anchor: { kind: 'strip', id: 'strip' }, gesture: 'click', when: [{ is: 'drone', tail: 'S-01', state: 'returning' }, { is: 'free', tail: 'S-01', for: 'land' }], done: [{ is: 'any', conds: [{ is: 'drone', tail: 'S-01', state: 'on final' }, { is: 'drone', tail: 'S-01', state: 'aboard' }] }] },
-    { id: 'plug', line: 'Drag S-01 to a spot with a plug.', anchor: { kind: 'drone', id: 'S-01' }, to: { kind: 'spot', id: 'A5' }, gesture: 'drag', when: [{ is: 'drone', tail: 'S-01', state: 'aboard' }], done: [{ is: 'drone', tail: 'S-01', state: 'on a charger' }] },
+    // The deck crew tows it to a plug by itself. This is for a player who sent it somewhere else.
+    { id: 'plug', line: 'Drag S-01 to a spot with a plug.', anchor: { kind: 'drone', id: 'S-01' }, to: { kind: 'spot', id: 'A5' }, gesture: 'drag', when: [{ is: 'drone', tail: 'S-01', state: 'parked' }, { is: 'not', cond: { is: 'drone', tail: 'S-01', state: 'on a charger' } }], done: [{ is: 'drone', tail: 'S-01', state: 'on a charger' }] },
     { id: 'power', line: 'Slow. Drag more power into charging.', anchor: { kind: 'bus', id: 'charging' }, gesture: 'drag', when: [{ is: 'drone', tail: 'S-01', state: 'on a charger' }], done: [{ is: 'power', bus: 'charging', value: 3 }] },
   ],
 };
