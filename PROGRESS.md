@@ -6,7 +6,8 @@
 
 ## Now
 
-- Step 4 (crew, fire, flooding): the simulation runs on `main` and is being finished in the worktree `sim-crew`. The table view of it is being built in the worktree `agent-a80fe3958046e1094`.
+- Step 4 (crew, fire, flooding): the simulation is finished on `main`. The table view of it is being built in the worktree `agent-a80fe3958046e1094`, the bridge and outside view in `agent-af9d3d11a2e334cf8`.
+- Step 6 (standing rules), without the weapon part: the engine is being built in the worktree `agent-a0d60d5376f1b49c8`.
 - **Step 5 (ship weapons) is on hold.** The agent building it was stopped by the model provider's usage-policy safeguards at 07:38 UTC on 24 December, on its first step. The message says this sometimes happens with normal requests, and suggests rephrasing in a new session or changing the model. That is for the owner to decide. Its unfinished, unreviewed changes are uncommitted in the worktree `agent-ac4bc08cb2d308a47`; nothing of them is on `main`.
 
 ## Works

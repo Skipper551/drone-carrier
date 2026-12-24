@@ -45,6 +45,16 @@ Newest at the bottom of each section. Each line: what was decided, and why.
 - Rescued people count only when the lifter has landed.
 - Losing the Corran Light ends First watch as a loss.
 
+## Crew, fire and flooding
+
+- Automatic crews hold a hit but usually pay for it: the room is lost and one or two people with it. The player wins by sending a second team at once.
+- People leave a deadly room by themselves. A team on a direct order stays, says so, and can die there.
+- The fire party shuts small doors by itself, never the two big hangar doors, because those stop the tows.
+- Repairs at sea stop short of 100 percent. The rest needs a yard.
+- A sinking ship ends the watch with the real cause, not with lost confidence.
+- Without steering she holds her course. The rudder does not jam in a turn.
+- A single hit handled well takes about two minutes plus repairs, handled by the crew alone about five. To be judged in play before it is changed (`WORKING.hose` in `data/crew.ts`).
+
 ## Bridge
 
 - The bridge is 8 m above the flight deck and the watch sits in a sunken pit. Any higher and the sill hides the landing strip.
