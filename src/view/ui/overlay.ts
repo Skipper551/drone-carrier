@@ -2,6 +2,7 @@ import type { Order, Ref, SimState } from '../../sim/index.ts';
 import { secondsToTouch } from '../../sim/systems/flight/api.ts';
 import { findDrone, q } from '../../sim/index.ts';
 import { CATS, DECK } from '../../sim/data/layout.ts';
+import { watch } from '../table/damage.ts';
 import { actionsFor, nameOf } from '../table/actions.ts';
 import { clamp, lerp, mmss, stripStatus } from '../table/ctx.ts';
 import type { Interact } from '../table/interact.ts';
@@ -97,10 +98,13 @@ export class Overlay {
     if (this.tip.dataset.k !== key) { this.tip.dataset.k = key; this.tip.replaceChildren(...lines.map((l, i) => i ? h('div', 'dim', l) : h('b', '', l))); } // On a small screen it goes to the foot of the plan, clear of the panel beside it.
     if (this.L.compact) at(this.tip, 8, this.L.H - this.tip.offsetHeight - 6); else this.put(this.tip, t.x, t.y, 16, 20);
   }
+  private menuNotes: HTMLElement[] = [];
   private contextMenu(s: SimState): void {
-    const m = this.act.menu; show(this.menu, !!m); if (!m) { this.menuKey = ''; return; } const list = actionsFor(s, m.ref), key = m.ref.kind + m.ref.id + list.map((a) => a.id + (a.off ?? '') + (a.on ? 1 : 0)).join(); if (key === this.menuKey) return;
-    const fresh = this.menuKey === ''; this.menuKey = key; this.menu.replaceChildren(h('div', 'cap', nameOf(s, m.ref)), ...list.map((a) => {
-      const b = button('', (a.off ? 'off' : '') + (a.danger ? ' danger' : ''), () => { this.act.menu = null; this.act.run(m.ref, a.id); }); const l = h('span', '', (a.on ? '● ' : '') + a.label); if (a.off) l.append(h('small', '', a.off)); b.append(l); if (a.key) b.append(h('kbd', '', a.key)); return b;
+    const m = this.act.menu; show(this.menu, !!m); if (!m) { this.menuKey = ''; return; } const list = actionsFor(s, m.ref), key = m.ref.kind + m.ref.id + list.map((a) => a.id + a.label + (a.off ? 0 : 1) + (a.on ? 1 : 0) + (a.hold ? 1 : 0)).join();
+    // Notes change by the second. The buttons stay, or a press would land on one that is no longer there.
+    if (key === this.menuKey) { list.forEach((a, i) => { const n = this.menuNotes[i]; if (n) text(n, a.off ?? a.note ?? ''); }); return; }
+    const fresh = this.menuKey === ''; this.menuKey = key; this.menuNotes = []; this.menu.replaceChildren(h('div', 'cap', nameOf(s, m.ref)), ...list.map((a) => {
+      const run = (): void => { this.act.menu = null; this.act.run(m.ref, a.id); }, b = a.hold ? holdButton('', a.danger ? 'danger' : '', run) : button('', (a.off ? 'off' : '') + (a.danger ? ' danger' : '') + (a.on ? ' now' : ''), run), l = h('span', '', (a.on ? '● ' : '') + a.label + (a.hold ? ', hold to confirm' : '')), n = h('small', '', a.off ?? a.note ?? ''); this.menuNotes.push(n); l.append(n); b.append(l); if (a.key) b.append(h('kbd', '', a.key)); return b;
     })); if (!list.length) this.menu.append(h('div', 'cap', 'Nothing to do here')); if (fresh) { this.put(this.menu, m.x, m.y, 4, 4); cue('open'); }
   }
   private hint = svg('svg', { class: 'hint' }); private lead = svg('path', { stroke: css(C.select), 'stroke-width': '1.5', fill: 'none' }); private ringA = svg('circle', { fill: 'none', stroke: css(C.select), 'stroke-width': '2' }); private way = svg('path', { stroke: css(C.select), 'stroke-width': '1.25', 'stroke-dasharray': '3 6', opacity: '0.5', fill: 'none' }); private ringB = svg('circle', { fill: 'none', stroke: css(C.select), 'stroke-width': '1.5', r: '17', opacity: '0.6' }); private hand = svg('path', { d: 'M0 0V17L4 13.4 6.6 19.2 9.2 18 6.7 12.4 12 12Z', fill: css(C.select), stroke: css(C.ground), 'stroke-width': '1.25' }); private press = svg('circle', { r: '10', fill: css(C.select), opacity: '0.3' });
@@ -113,7 +117,8 @@ export class Overlay {
   private plates = false; private coachId = ''; private since = 0;
   /** One line at a time on a leader beside its object. After four idle seconds a ghost hand shows the gesture. */
   private coachLine(s: SimState, now: number): void {
-    const c = s.scenario.coach, on = !!c && !s.outcome && !this.act.menu && !this.dial?.held && !(this.act.drag && c.gesture !== 'drag'); show(this.coach, on); attr(this.hint, 'display', on ? '' : 'none'); if (!on || !c) { this.coachId = ''; return; }
+    // A lesson waits while the ship burns.
+    const c = s.scenario.coach, dmg = watch(s), on = !!c && !dmg.trapped.length && !dmg.list.some((x) => x.fire > 0 || x.kind === 'flood') && !s.outcome && !this.act.menu && !this.dial?.held && !(this.act.drag && c.gesture !== 'drag'); show(this.coach, on); attr(this.hint, 'display', on ? '' : 'none'); if (!on || !c) { this.coachId = ''; return; }
     if (c.gesture === 'click' && ((c.anchor?.kind === 'strip' && this.land.go.hidden) || (c.anchor?.kind === 'cat' && this.cats[c.anchor.id === 'C2' ? 'C2' : 'C1'].stop)) && this.plates) { show(this.coach, false); attr(this.hint, 'display', 'none'); return; }
     if (this.coachId !== c.id) { if (this.coachId) cue('coach'); this.coachId = c.id; this.since = now; } text(this.coach, c.line);
     const w = this.coach.offsetWidth, hh = this.coach.offsetHeight, L = this.L, tab = this.hiddenTab(c.anchor), a = tab ?? this.pressable(c.anchor, c.gesture) ?? this.anchor(c.anchor); if (this.act.drag || this.dial?.held || performance.now() / 1000 - this.act.lastInput < 1) this.since = Math.max(this.since, now - 1);

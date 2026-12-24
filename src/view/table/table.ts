@@ -10,7 +10,7 @@ import { flightDeck, glass, hangarDeck, lowerDeck, shafts } from './draw/ship.ts
 import { fontsReady, GlyphAtlas } from './font.ts';
 import { Panels } from '../ui/panels.ts';
 import { hand } from './draw/drag.ts';
-import { comps } from './draw/comps.ts';
+import { comps, fires } from './draw/comps.ts';
 import { sea } from './draw/sea.ts';
 import { Interact } from './interact.ts';
 import { computeLayout, levelViews, type Layout, type LevelView } from './layout.ts';
@@ -74,7 +74,7 @@ export class Table implements TableView {
     sea(c);
     // The chart lies over the static plan, so on that layer the small deck is drawn again on top of it.
     if (this.game.ui.layer === 'sea') { const b = this.live, V = this.V; b.lum = V[1].lum; hangarDeck(b, V[1]); b.lum = V[0].lum; flightDeck(b, V[0]); b.lum = 1; shafts(b, V[0], V[1]); }
-    this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c); hand(c);
+    this.wind.draw(c); strip(c); cats(c); lifts(c); spots(c); zones(c); hazards(c); fires(c); routes(c); wire(c); bots(c); drones(c); stripWord(c); comps(c); hand(c);
   }
 
   pointer(e: SheetPointer, _f: Frame): boolean { return this.act.pointer(this.k === 1 ? e : { ...e, x: e.x / this.k, y: e.y / this.k }); }

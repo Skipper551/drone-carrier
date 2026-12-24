@@ -10,9 +10,9 @@ export function button(label: string, cls: string, onClick: (e: MouseEvent) => v
 }
 /** A button that has to be held down for a moment. A short press only says so. */
 export function holdButton(label: string, cls: string, run: () => void, ms = 550): HTMLButtonElement {
-  const b = h('button', 'hold ' + cls, label), said = label; b.type = 'button'; b.title = 'Hold to confirm'; b.style.setProperty('--hold', ms + 'ms'); let timer = 0, note = 0;
+  const b = h('button', 'hold ' + cls, label); b.type = 'button'; b.title = 'Hold to confirm'; b.style.setProperty('--hold', ms + 'ms'); let timer = 0, note = 0;
   const start = (): void => { if (timer) return; b.classList.add('holding'); timer = window.setTimeout(() => { timer = 0; b.classList.remove('holding'); run(); }, ms); };
-  const stop = (): void => { if (!timer) return; clearTimeout(timer); timer = 0; b.classList.remove('holding'); b.textContent = 'Keep holding'; clearTimeout(note); note = window.setTimeout(() => { b.textContent = said; }, 1200); };
+  const stop = (): void => { if (!timer) return; clearTimeout(timer); timer = 0; b.classList.remove('holding'); b.classList.add('short'); clearTimeout(note); note = window.setTimeout(() => b.classList.remove('short'), 1200); };
   b.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) start(); }); for (const k of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) b.addEventListener(k, stop);
   b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) start(); } }); b.addEventListener('keyup', stop); b.addEventListener('click', (e) => e.stopPropagation()); return b;
 }

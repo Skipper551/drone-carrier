@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Game } from '../../game/game.ts';
-import { SCENARIOS, type Order } from '../../sim/index.ts';
+import { compDef, SCENARIOS, type Order } from '../../sim/index.ts';
+import { strikeShip, type StrikeKind } from '../../sim/systems/damage/api.ts';
 import type { Frame, SheetPointer } from '../contracts.ts';
 import { BUSY, dress } from './demo.ts';
 import { Table } from './table.ts';
@@ -25,5 +26,7 @@ export function startTableDev(root: HTMLElement): void {
     const now = performance.now() / 1000; frame.dt = Math.min(0.25, now - last); frame.now = now; last = now; game.update(frame.dt); frame.alpha = game.alpha; table.update(frame); el.style.cursor = table.cursor;
     renderer.info.reset(); renderer.render(scene, cam); requestAnimationFrame(loop);
   };
-  Object.assign(window, { __dc: { game, table, order: (o: Order) => game.order(o), skip: (s: number) => game.skip(s), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, stepMs: game.stepMs }) } }); loop();
+  /** One hit by the simulation's own hand, in the middle of a room. */
+  const hit = (comp: string, kind: StrikeKind = 'missile', energy = 1): void => { const d = compDef(comp); strikeShip(game.state, { x: (d.x0 + d.x1) / 2 + 3, y: (d.y0 + d.y1) / 2, level: d.level, energy, kind, because: null }); };
+  Object.assign(window, { __dc: { game, table, hit, order: (o: Order) => game.order(o), skip: (s: number) => game.skip(s), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, stepMs: game.stepMs }) } }); loop();
 }

@@ -1,37 +1,61 @@
 import type { Ref, SimState } from '../../sim/index.ts';
 import { airborne, compDef, q } from '../../sim/index.ts';
-import { DOORS } from '../../sim/data/layout.ts';
+import { MAGAZINE } from '../../sim/data/damage.ts';
+import { DEG } from '../../sim/core/math.ts';
 import { actionsFor, type Action } from '../table/actions.ts';
-import { lower } from './describe.ts';
+import { mmss } from '../table/ctx.ts';
+import { roomName, watch } from '../table/damage.ts';
 
 /** A loss that is under way. Decisions that can wait never come here. */
-export interface Crisis { key: string; kind: 'fire' | 'flood' | 'air' | 'power' | 'threat'; place: string; what: string; /** Seconds until it costs something, when that can be told. */ left: number | null; ref: Ref; act: Action | null; weight: number }
+export interface Crisis { key: string; kind: 'fire' | 'flood' | 'air' | 'power' | 'threat' | 'people'; place: string; what: string; /** Seconds until it costs something, when that can be told. */ left: number | null; ref: Ref; /** One or two orders that help, the better one first. */ acts: Action[]; weight: number }
 
-const NEXT: Record<string, string[]> = {}; for (const d of DOORS) { (NEXT[d.a] ??= []).push(d.b); (NEXT[d.b] ??= []).push(d.a); }
-const first = (s: SimState, ref: Ref, ids: string[]): Action | null => { const xs = actionsFor(s, ref); for (const id of ids) { const a = xs.find((x) => x.id === id && !x.off); if (a) return a; } return null; };
+const pick = (s: SimState, ref: Ref, ids: string[]): Action[] => { const xs = actionsFor(s, ref); return ids.map((id) => xs.find((x) => x.id === id && !x.off)).filter((x): x is Action => !!x).slice(0, 2); };
+const names = (s: SimState, ids: number[]): string => ids.map((id) => s.teams.find((t) => t.id === id)!.callsign).join(' and ');
+/** Who sees to it. Saying so keeps the player from sending a second lot. */
+function onIt(s: SimState, comp: string, kinds: string[]): string {
+  const at = s.teams.filter((t) => 'comp' in t.task && t.task.comp === comp && kinds.includes(t.task.kind)), here = at.filter((t) => t.comp === comp && !t.route.length).map((t) => t.id), far = at.filter((t) => t.comp !== comp || t.route.length).map((t) => t.id);
+  return here.length ? `${names(s, here)} at work.` : far.length ? `${names(s, far)} on the way.` : 'Nobody is on it.';
+}
+
+function aboard(s: SimState): Crisis[] {
+  const out: Crisis[] = [], w = watch(s), f = w.f;
+  for (const [id, m] of Object.entries(w.mags)) {
+    if (m.flooded >= 1) continue; const ref: Ref = { kind: 'comp', id }, name = compDef(id).name, need = (1 - m.flooded) * MAGAZINE.flood, loss = (q.lossOf[id] ?? '').replace(/^A/, 'a').replace(/\.$/, '');
+    if (m.valves) out.push({ key: 'mag' + id, kind: 'fire', place: `${name}, flooding`, what: `${Math.ceil(need)} s until it is safe and ${loss} is gone.`, left: m.seconds, ref, acts: pick(s, ref, ['flood']), weight: 5 });
+    else if (m.seconds !== null) out.push({ key: 'mag' + id, kind: 'fire', place: `${name} is going to go up`, what: `Flood it ${m.seconds > need + 1 ? `within ${mmss(m.seconds - need)}` : 'now'} or lose the ship. Flooding ruins ${loss}.`, left: m.seconds, ref, acts: pick(s, ref, ['flood', 'firefight']), weight: m.seconds * 0.4 });
+    else if (m.danger > 0.05) out.push({ key: 'mag' + id, kind: 'fire', place: `${name} is warm`, what: 'It is holding for now.', left: null, ref, acts: pick(s, ref, ['firefight', 'flood']), weight: 400 });
+  }
+  for (const x of w.trapped) {
+    const ref: Ref = { kind: 'team', id: x.team }, d = x.door ? s.doors.find((k) => k.id === x.door) : null, other = d && !w.by.get(d.id.split('-').find((r) => r !== x.comp) ?? '')?.fire, free: Action[] = x.door ? [{ id: 'free', label: 'Let them out', orders: [{ type: 'door', door: x.door, state: 'open' }] }] : [];
+    out.push({ key: 'trap' + x.team, kind: 'people', place: `${x.callsign} cannot get out`, what: `${x.people} people in the ${roomName(x.comp)}. ${x.door ? `Sealed at the ${q.doorName(x.door)}.` : 'Every way is sealed.'}${other ? '' : ' There is fire on the other side.'}`, left: x.air < 3599 ? x.air : null, ref, acts: free, weight: x.air });
+  }
+  for (const c of s.comps) {
+    const d = compDef(c.id), ref: Ref = { kind: 'comp', id: c.id }, x = w.by.get(c.id), mag = !!w.mags[c.id];
+    if (x && c.fire > 0 && !(mag && w.mags[c.id]!.seconds !== null)) {
+      const t = Math.min(x.next?.t ?? Infinity, x.lostIn ?? Infinity), out2 = x.outIn !== null && x.outIn < t, people = onIt(s, c.id, ['firefight']), few = s.teams.filter((k) => k.task.kind === 'firefight' && k.task.comp === c.id).length < 2;
+      out.push({ key: 'fire' + c.id, kind: 'fire', place: `Fire, ${roomName(c.id)}`, what: `${x.text}. ${people}`, left: out2 || t === Infinity ? null : t, ref, acts: out2 ? [] : pick(s, ref, few ? ['firefight', 'doors'] : ['doors']), weight: out2 ? 500 + x.outIn! : t === Infinity ? 420 : 30 + t * (d.system === 'deck' ? 1.2 : 1) });
+    } else if (x && c.fire <= 0 && w.catches.has(c.id) && w.catches.get(c.id)!.t < 150 && !mag) { const t = w.catches.get(c.id)!.t; out.push({ key: 'hot' + c.id, kind: 'fire', place: `${d.name} is about to catch fire`, what: onIt(s, c.id, ['firefight']), left: t, ref, acts: pick(s, ref, ['firefight', 'doors']), weight: 60 + t }); }
+    if (c.breach > 0 && !mag) { const full = f.full.find((k) => k.comp === c.id)?.t ?? null; out.push({ key: 'flood' + c.id, kind: 'flood', place: `Flooding, ${roomName(c.id)}`, what: `${full !== null ? '' : c.water > 0.6 ? 'Full to the waterline. ' : 'The pumps hold it. '}${onIt(s, c.id, ['patch'])}`, left: full, ref, acts: s.teams.some((t) => t.task.kind === 'patch' && t.task.comp === c.id) ? [] : pick(s, ref, ['patch']), weight: full !== null ? 80 + full : 450 }); }
+  }
+  for (const k of w.hurt) { const ref: Ref = { kind: 'comp', id: k.comp }; out.push({ key: 'hurt' + k.comp, kind: 'people', place: `${k.n} hurt, ${roomName(k.comp)}`, what: k.care ? `${k.care} on the way.` : 'Nobody is with them.', left: k.left < Infinity ? k.left : null, ref, acts: k.care ? [] : pick(s, ref, ['treat']), weight: k.care ? 460 : 20 + Math.min(k.left, 400) }); }
+  const lean = s.ship.list / DEG, side = lean > 0 ? 'starboard' : 'port', fill = lean > 0 ? 'port' : 'starboard', end = Math.min(f.capsize ?? Infinity, f.sink ?? Infinity);
+  if (Math.abs(lean) > 3 || end < Infinity) out.push({ key: 'list', kind: 'flood', place: Math.abs(lean) > 0.5 ? `She lists ${Math.round(Math.abs(lean))} degrees to ${side}` : 'She is taking on too much water', what: end < Infinity ? (f.capsize !== null ? 'She capsizes if this goes on.' : 'She sinks if this goes on.') : s.damage.ballast.fill === fill ? `Filling the ${fill} tanks.` : 'Aircraft handling and landings suffer.', left: end < Infinity ? end : null, ref: { kind: 'ship', id: 0 }, acts: Math.abs(lean) > 0.5 && s.damage.ballast.fill !== fill && !q.counterFloodCheck(s, fill) ? [{ id: 'trim', label: `Fill the ${fill} tanks`, orders: [{ type: 'counterFlood', side: fill }] }] : [], weight: end < Infinity ? 10 + end * 0.6 : 300 - Math.abs(lean) * 10 });
+  return out;
+}
 
 export function findCrises(s: SimState): Crisis[] {
-  const out: Crisis[] = [];
-  for (const c of s.comps) {
-    const d = compDef(c.id), ref: Ref = { kind: 'comp', id: c.id };
-    if (c.fire > 0.04) {
-      const mag = d.system === 'magFwd' || d.system === 'magAft', near = (NEXT[c.id] ?? []).find((n) => ['magFwd', 'magAft'].includes(compDef(n).system)), fighting = s.teams.some((t) => t.task.kind === 'firefight' && t.task.comp === c.id);
-      out.push({ key: 'fire' + c.id, kind: 'fire', place: `Fire, ${lower(d.name)}`, what: mag ? 'The magazine is burning. Flood it or lose the ship.' : near ? `It is next to the ${lower(compDef(near).name)}.` : fighting ? 'A team is on it.' : 'Nobody is fighting it.', left: null, ref, act: mag ? first(s, ref, ['flood']) : fighting ? null : first(s, ref, ['firefight']), weight: mag ? 0 : near ? 60 : 200 * (1.3 - c.fire) });
-    }
-    if (c.water > 0.08 && !c.flooding && (c.breach > 0 || c.water > 0.25)) out.push({ key: 'flood' + c.id, kind: 'flood', place: `Flooding, ${lower(d.name)}`, what: c.breach > 0 ? 'The hole is still open. She will start to list.' : 'Water is standing. The pumps have it.', left: null, ref, act: first(s, ref, ['patch']), weight: 260 * (1.4 - c.water) });
-  }
-  for (const m of s.magazines) if (m.danger > 0.05 && m.flooding <= 0) { const id = m.id === 'magFwd' ? 'MGF' : 'MGA', ref: Ref = { kind: 'comp', id }; if (!out.some((x) => x.key === 'fire' + id)) out.push({ key: 'mag' + m.id, kind: 'fire', place: `${compDef(id).name} is heating up`, what: `${Math.round(m.danger * 100)}% of the way to going off.`, left: null, ref, act: first(s, ref, ['flood']), weight: 90 * (1 - m.danger) }); }
+  const out: Crisis[] = aboard(s);
   for (const d of s.drones) {
     const ref: Ref = { kind: 'drone', id: d.id };
-    if (d.cookoff !== null) out.push({ key: 'cook' + d.id, kind: 'fire', place: `${d.tail} is about to cook off`, what: 'Live weapons in the heat.', left: d.cookoff, ref, act: first(s, ref, ['drop', 'over']), weight: d.cookoff });
-    if (airborne(d) && d.phase !== 'final' && d.phase !== 'rollout') { const m = q.marginSeconds(s, d); if (m < 45) out.push({ key: 'dry' + d.id, kind: 'air', place: m < 0 ? `${d.tail} will not make it home` : `${d.tail} is running dry`, what: d.phase === 'marshal' || d.phase === 'return' ? 'It needs the strip next.' : 'It is still on its mission.', left: Math.max(0, m), ref, act: first(s, ref, d.phase === 'marshal' || d.phase === 'return' ? ['land', 'recall'] : ['recall']), weight: Math.max(0, m) }); }
+    if (d.cookoff !== null) out.push({ key: 'cook' + d.id, kind: 'fire', place: `${d.tail} is about to cook off`, what: 'Live weapons in the heat.', left: d.cookoff, ref, acts: pick(s, ref, ['drop', 'over']), weight: d.cookoff });
+    if (airborne(d) && d.phase !== 'final' && d.phase !== 'rollout') { const m = q.marginSeconds(s, d); if (m < 45) out.push({ key: 'dry' + d.id, kind: 'air', place: m < 0 ? `${d.tail} will not make it home` : `${d.tail} is running dry`, what: d.phase === 'marshal' || d.phase === 'return' ? 'It needs the strip next.' : 'It is still on its mission.', left: Math.max(0, m), ref, acts: pick(s, ref, d.phase === 'marshal' || d.phase === 'return' ? ['land'] : ['recall']), weight: Math.max(0, m) }); }
   }
   const inbound = s.contacts.filter((c) => c.domain === 'missile' && (c.playerId ?? c.guess) !== 'friendly');
   if (inbound.length) {
     let t = Infinity, id = inbound[0]!.id; for (const c of inbound) { const dx = s.ship.x - c.x, dy = s.ship.y - c.y, r = Math.hypot(dx, dy), v = (c.vx * dx + c.vy * dy) / Math.max(1, r); if (v > 5 && r / v < t) { t = r / v; id = c.id; } }
-    if (t < 120) out.push({ key: 'inbound', kind: 'threat', place: inbound.length > 1 ? `${inbound.length} missiles inbound` : 'Missile inbound', what: 'Turn a mount towards them.', left: t, ref: { kind: 'contact', id }, act: { id: 'decoy', label: 'Drop decoys', orders: [{ type: 'decoy' }] }, weight: t });
+    if (t < 120) out.push({ key: 'inbound', kind: 'threat', place: inbound.length > 1 ? `${inbound.length} missiles inbound` : 'Missile inbound', what: 'Turn a mount towards them.', left: t, ref: { kind: 'contact', id }, acts: [{ id: 'decoy', label: 'Drop decoys', orders: [{ type: 'decoy' }] }], weight: t });
   }
-  if (s.power.scram > 0) out.push({ key: 'scram', kind: 'power', place: 'Reactor tripped', what: `Only ${s.power.available} notches until it restarts.`, left: s.power.scram, ref: { kind: 'bus', id: 'propulsion' }, act: null, weight: 150 });
-  else if (s.power.heat > 0.85 && s.power.push) out.push({ key: 'heat', kind: 'power', place: 'Reactor overheating', what: 'It will trip and take half the power with it.', left: (1 - s.power.heat) * 120, ref: { kind: 'bus', id: 'propulsion' }, act: { id: 'push', label: 'Stop pushing', orders: [{ type: 'push', on: false }] }, weight: (1 - s.power.heat) * 120 });
+  if (s.power.scram > 0) out.push({ key: 'scram', kind: 'power', place: 'Reactor tripped', what: `Only ${s.power.available} notches until it restarts.`, left: s.power.scram, ref: { kind: 'bus', id: 'propulsion' }, acts: [], weight: 150 });
+  else if (s.power.heat > 0.85 && s.power.push) out.push({ key: 'heat', kind: 'power', place: 'Reactor overheating', what: 'It will trip and take half the power with it.', left: (1 - s.power.heat) * 120, ref: { kind: 'bus', id: 'propulsion' }, acts: [{ id: 'push', label: 'Stop pushing', orders: [{ type: 'push', on: false }] }], weight: (1 - s.power.heat) * 120 });
   return out.sort((a, b) => a.weight - b.weight);
 }

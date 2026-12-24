@@ -2,9 +2,14 @@ import type { CrewTask, Drone, FireMode, Order, Ref, SimState, SpotId } from '..
 import { loaded } from '../../sim/systems/deck/work.ts';
 import { compDef, findDrone, frameOf, mountDef, q, spotDef } from '../../sim/index.ts';
 import { LIFTS, SPOTS } from '../../sim/data/layout.ts';
+import { TEAMS } from '../../sim/data/crew.ts';
+import { MAGAZINE } from '../../sim/data/damage.ts';
+import { healthCap } from '../../sim/systems/crew/api.ts';
+import { mmss } from './ctx.ts';
+import { bestTeam, doorEffect, MAG_ROOM, openDoors, watch } from './damage.ts';
 
 /** One thing the player can do to one object. Menus, cards, keys and right click all use this list. */
-export interface Action { id: string; label: string; key?: string; orders: Order[]; /** Why it cannot be done right now. */ off?: string; /** What right click and double click do. */ main?: boolean; danger?: boolean; /** Already in effect. */ on?: boolean; /** Costly by accident: its button has to be held. */ hold?: boolean }
+export interface Action { id: string; label: string; key?: string; orders: Order[]; /** Why it cannot be done right now. */ off?: string; /** What right click and double click do. */ main?: boolean; danger?: boolean; /** Already in effect. */ on?: boolean; /** Costly by accident: its button has to be held. */ hold?: boolean; /** What comes of it. Changes as time goes on, the label does not. */ note?: string }
 
 const freeSpot = (s: SimState, id: SpotId): boolean => !q.occupantOf(s, id) && !s.deck.moves.some((m) => m.to === id) && !(id in s.deck.closedSpots) && !s.drones.some((d) => d.recoverTo === id);
 export function freeSpots(s: SimState, d: Drone, level: 0 | 1): SpotId[] {
@@ -22,8 +27,8 @@ export function actionsFor(s: SimState, ref: Ref): Action[] {
       return (['hostile', 'neutral', 'friendly'] as const).map((as) => ({ id: as, label: `Mark ${as}`, orders: [{ type: 'identify', contact: c.id, as }], on: c.playerId === as }) as Action)
         .concat(c.playerId ? [{ id: 'clear', label: 'Clear your mark', orders: [{ type: 'identify', contact: c.id, as: null }] }] : []);
     }
-    case 'team': { const t = s.teams.find((x) => x.id === ref.id); return t ? [{ id: 'standby', label: 'Stand by', orders: [{ type: 'team', team: t.id, task: { kind: 'standby' } }], on: t.task.kind === 'standby' }, { id: 'rest', label: 'Rest', orders: [{ type: 'team', team: t.id, task: { kind: 'rest' } }], on: t.task.kind === 'rest' }] : []; }
-    case 'door': { const d = s.doors.find((x) => x.id === ref.id); return d ? (['open', 'shut', 'sealed'] as const).map((state) => ({ id: state, label: state === 'open' ? 'Open' : state === 'shut' ? 'Shut' : 'Seal', orders: [{ type: 'door', door: d.id, state }], on: d.state === state, main: (d.state === 'open' ? 'shut' : 'open') === state }) as Action) : []; }
+    case 'team': return teamActions(s, Number(ref.id));
+    case 'door': return doorActions(s, String(ref.id));
     case 'mount': { const m = s.mounts.find((x) => x.id === ref.id); return m ? (['hold', 'ask', 'free'] as FireMode[]).map((mode) => ({ id: mode, label: MODE_NAME[mode], orders: [{ type: 'fireMode', mount: m.id, mode }], on: m.mode === mode }) as Action) : []; }
     case 'comp': return compActions(s, String(ref.id));
     case 'tasking': { const t = s.taskings.find((x) => x.id === ref.id); return t?.status === 'offered' ? [{ id: 'accept', label: 'Accept', main: true, orders: [{ type: 'tasking', tasking: t.id, accept: true }] }, { id: 'decline', label: 'Decline', orders: [{ type: 'tasking', tasking: t.id, accept: false }] }] : []; }
@@ -33,16 +38,28 @@ export function actionsFor(s: SimState, ref: Ref): Action[] {
 export const MODE_NAME: Record<FireMode, string> = { hold: 'Hold fire', ask: 'Ask me', free: 'Free to fire' };
 
 function compActions(s: SimState, id: string): Action[] {
-  const c = s.comps.find((x) => x.id === id); if (!c) return []; const out: Action[] = [], def = compDef(id), cx = (def.x0 + def.x1) / 2, cy = (def.y0 + def.y1) / 2;
-  const send = (task: CrewTask, label: string, kinds: string[]): void => {
-    const t = s.teams.filter((x) => kinds.includes(x.kind) && !x.trapped && (x.task.kind === 'standby' || x.task.kind === 'rest')).sort((a, b) => Math.hypot(a.pose.x - cx, a.pose.y - cy) - Math.hypot(b.pose.x - cx, b.pose.y - cy))[0];
-    out.push({ id: task.kind, label, main: out.length === 0, orders: t ? [{ type: 'team', team: t.id, task }] : [], ...(t ? {} : { off: 'No repair team is free' }) });
-  };
-  if (c.fire > 0.01) send({ kind: 'firefight', comp: id }, 'Send nearest team to the fire', ['repair', 'deck']);
-  if (c.breach > 0) send({ kind: 'patch', comp: id }, 'Send nearest team to patch', ['repair']);
-  if (c.health < 0.98 && c.fire <= 0.01) send({ kind: 'fix', comp: id }, 'Send nearest team to repair', ['repair', 'engineering']);
-  if (def.system === 'magFwd' || def.system === 'magAft') { const m = s.magazines.find((x) => x.id === def.system), on = !!m && m.flooding > 0; out.push({ id: 'flood', label: on ? 'Stop flooding' : 'Flood magazine', danger: !on, orders: [{ type: 'floodMag', magazine: def.system, on: !on }] }); }
+  const c = s.comps.find((x) => x.id === id); if (!c) return []; const out: Action[] = [], w = watch(s), mag = s.magazines.find((m) => MAG_ROOM[m.id] === id);
+  const send = (task: CrewTask, to: string, none: string): void => { const t = bestTeam(s, task); out.push({ id: task.kind, label: t ? `Send ${t.name} ${to}` : none, main: !out.some((x) => x.main), orders: t ? [{ type: 'team', team: t.id, task }] : [], ...(t ? { note: `There in ${mmss(t.p.seconds)}. ${t.p.warn[0]?.text ?? t.p.effect}` } : { off: 'Nobody free can get there' }) }); };
+  if (mag) { const m = w.mags[id], left = Math.ceil((1 - mag.flooding) * MAGAZINE.flood), lost = `Takes ${left} s and ruins the ammunition`; if (mag.flooding < 1) out.push(c.flooding ? { id: 'flood', label: 'Stop flooding', orders: [{ type: 'floodMag', magazine: mag.id, on: false }], note: `${left} s until it is all under water` } : { id: 'flood', label: 'Flood the magazine', danger: !m, main: !!m && m.seconds !== null, hold: !m, orders: [{ type: 'floodMag', magazine: mag.id, on: true }], note: lost }); }
+  if (c.fire > 0 || c.heat > 0.3) send({ kind: 'firefight', comp: id }, c.fire > 0 ? 'to the fire' : 'to cool it', 'Fight the fire');
+  if (c.breach > 0) send({ kind: 'patch', comp: id }, 'to the hole', 'Close the hole');
+  if (w.hurt.some((h) => h.comp === id)) send({ kind: 'treat', comp: id }, 'to the wounded', 'Help the wounded');
+  if (c.fire <= 0 && c.health < healthCap(c) - 0.005) send({ kind: 'fix', comp: id }, 'to repair it', 'Repair it');
+  const open = openDoors(s, id); if (open.length && (c.fire > 0 || c.smoke > 0.2)) out.push({ id: 'doors', label: open.length === 1 ? 'Shut its door' : `Shut its ${open.length} doors`, orders: open.map((door) => ({ type: 'door', door, state: 'shut' }) as Order), note: 'Slows fire and smoke. People still get through' });
   return out;
+}
+function doorActions(s: SimState, id: string): Action[] {
+  const d = s.doors.find((x) => x.id === id); if (!d) return [];
+  return (['open', 'shut', 'sealed'] as const).map((state): Action => {
+    const on = d.state === state, off = on ? null : q.doorRefusal(s, id, state), cut = state === 'sealed' && !on ? q.sealCheck(s, id) : null, effect = on ? '' : doorEffect(s, id, state), usual = state === 'open' ? 'Air and people pass freely' : state === 'shut' ? 'People still get through, a little slower' : 'Nobody gets through, and no air';
+    return { id: state, label: state === 'open' ? 'Open' : state === 'shut' ? 'Shut' : 'Seal', on, orders: on ? [] : [{ type: 'door', door: id, state }], main: (d.state === 'open' ? 'shut' : 'open') === state, note: [cut?.text, effect || (cut ? '' : usual)].filter(Boolean).join('. '), ...(off ? { off: off.text } : {}), ...(cut ? { hold: true, danger: true } : {}) };
+  });
+}
+function teamActions(s: SimState, id: number): Action[] {
+  const t = s.teams.find((x) => x.id === id), post = TEAMS[id - 1]?.post; if (!t || !post) return []; const out: Action[] = [];
+  const add = (a: string, label: string, task: CrewTask, main = false): void => { const p = q.teamPreview(s, id, task), on = t.task.kind === task.kind && ('comp' in task ? 'comp' in t.task && t.task.comp === task.comp : true); out.push({ id: a, label, main, on, orders: on ? [] : [{ type: 'team', team: id, task }], ...(p.ok ? { note: `${p.seconds > 0.5 ? `There in ${mmss(p.seconds)}. ` : ''}${p.warn[0]?.text ?? p.effect}` } : { off: p.why?.text ?? 'Not possible' }) }); };
+  if (post.kind !== 'standby') add('post', 'Back to the usual post', post); add('rest', 'Rest', { kind: 'rest' }); add('standby', 'Wait here', { kind: 'standby' });
+  const c = s.comps.find((x) => x.id === t.comp); if (c && (c.fire > 0 || c.smoke > 0.2 || c.water > 0.2 || c.air < 0.6)) add('abandon', 'Get out of there', { kind: 'abandon' }, true); return out;
 }
 
 function droneActions(s: SimState, d: Drone): Action[] {
@@ -99,7 +116,7 @@ export function nameOf(s: SimState, r: Ref): string {
     case 'contact': return s.contacts.find((c) => c.id === r.id)?.label ?? 'Contact';
     case 'team': return s.teams.find((t) => t.id === r.id)?.callsign ?? 'Team';
     case 'tasking': return s.taskings.find((t) => t.id === r.id)?.title ?? 'Tasking';
-    case 'door': { const [a, b] = String(r.id).split('-'); return `Door, ${compDef(a!).name.toLowerCase()} to ${compDef(b!).name.toLowerCase()}`; }
+    case 'door': { const n = q.doorName(String(r.id)); return n.charAt(0).toUpperCase() + n.slice(1); }
     case 'strip': return 'Landing strip'; case 'ship': return 'Halcyon'; case 'rule': return s.rules.find((x) => x.id === r.id)?.name ?? 'Rule';
     default: return String(r.id);
   }

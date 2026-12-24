@@ -6,6 +6,8 @@ import { chargeSpeed, shareCharge } from '../../sim/systems/deck/work.ts';
 import { CATS, LIFTS } from '../../sim/data/layout.ts';
 import { nameOf } from '../table/actions.ts';
 import { deg3, kn, mmss, stripStatus } from '../table/ctx.ts';
+import { roomLines } from '../table/draw/comps.ts';
+import { roomName, watch } from '../table/damage.ts';
 import { missionText } from '../table/interact.ts';
 
 /** Seconds to full on a slow and on a fast charge, with the power there is now. */
@@ -57,6 +59,15 @@ export function taskText(s: SimState, t: CrewTask): string {
     case 'firefight': return `Fire in ${compDef(t.comp).name.toLowerCase()}`; case 'patch': return `Patching ${compDef(t.comp).name.toLowerCase()}`; case 'fix': return `Repairing ${compDef(t.comp).name.toLowerCase()}`; case 'treat': return `Treating in ${compDef(t.comp).name.toLowerCase()}`; case 'man': return `Manning ${compDef(t.comp).name.toLowerCase()}`; case 'abandon': return 'Getting out';
   }
 }
+/** What a team is at, with the time that matters. */
+export function teamDoing(s: SimState, t: Team): string {
+  const now = q.teamNow(s, t), shut = watch(s).trapped.find((x) => x.team === t.id); if (now.doing === 'down') return 'Nobody left on their feet'; if (shut) return `Shut in ${roomName(t.comp)}, air for ${mmss(shut.air)}`;
+  const at = taskText(s, t.task); return now.doing === 'going' ? `${at}, there in ${mmss(now.seconds)}` : at;
+}
+export function teamShape(t: Team): string {
+  const n = (k: 'hurt' | 'dead'): number => t.members.filter((m) => m.state === k).length, worst = Math.min(...t.members.filter((m) => m.state === 'hurt' && m.left !== null && m.care === 'team').map((m) => m.left!));
+  return [`${fit(t)} of ${t.members.length} fit`, n('hurt') ? `${n('hurt')} hurt${worst < Infinity ? `, ${mmss(worst)} to live without help` : ''}` : '', n('dead') ? `${n('dead')} dead` : '', t.fatigue > 0.7 ? 'worn out' : t.fatigue > 0.4 ? 'tiring' : ''].filter(Boolean).join(', ');
+}
 export const fit = (t: Team): number => t.members.filter((m) => m.state === 'fit').length;
 
 /** Button text for an order that would solve a refusal. */
@@ -78,9 +89,14 @@ export function tipLines(s: SimState, r: Ref): string[] {
     case 'strip': { const st = stripStatus(s), w = s.ship.wod.strip; return ['Landing strip', st.status === 'clear' ? 'Clear' : st.status === 'use' ? 'In use' : st.status === 'foul' ? `Fouled by ${st.culprits.map((c) => nameOf(s, c)).join(', ')}` : s.deck.strip.closed?.text ?? 'Closed', `Head ${Math.round(kn(w.head))} kn, cross ${Math.round(kn(Math.abs(w.cross)))} kn`]; }
     case 'lift': { const l = s.deck.lifts.find((x) => x.id === r.id)!; return [nameOf(s, r), l.pos !== l.target ? (l.target ? 'Going down' : 'Coming up') : l.pos < 0.5 ? 'Up, level with the flight deck' : 'Down in the hangar', LIFTS[l.id].big ? 'Carries every type' : 'Too small for a heavy lifter']; }
     case 'contact': { const c = s.contacts.find((x) => x.id === r.id); if (!c) return []; const g = c.playerId ?? c.guess; return [c.label, `${g === 'unknown' ? 'Unknown' : g.charAt(0).toUpperCase() + g.slice(1)}${c.playerId ? ', your mark' : `, ${pct(c.confidence)} sure`}`, `${(Math.hypot(c.x - s.ship.x, c.y - s.ship.y) / 1000).toFixed(1)} km, ${Math.round(kn(Math.hypot(c.vx, c.vy)))} kn`]; }
-    case 'comp': { const c = s.comps.find((x) => x.id === r.id)!, bits = [c.fire > 0.01 ? `Fire ${pct(c.fire)}` : '', c.smoke > 0.05 ? `smoke ${pct(c.smoke)}` : '', c.water > 0.02 ? `water ${pct(c.water)}` : ''].filter(Boolean); return [nameOf(s, r), bits.join(', ') || 'Nothing wrong', c.health < 0.98 ? `Machinery ${pct(c.health)}` : '']; }
-    case 'door': { const d = s.doors.find((x) => x.id === r.id)!; return [nameOf(s, r), d.state === 'open' ? 'Open' : d.state === 'shut' ? 'Shut. People can pass' : 'Sealed. Nobody passes']; }
-    case 'team': { const t = s.teams.find((x) => x.id === r.id)!; return [`${t.callsign}  ${t.kind} team`, t.trapped ? 'Trapped' : taskText(s, t.task), `${fit(t)} of ${t.members.length} fit, ${t.fatigue > 0.7 ? 'worn out' : t.fatigue > 0.4 ? 'tiring' : 'fresh'}`]; }
+    case 'comp': {
+      const id = String(r.id), c = s.comps.find((x) => x.id === id)!, w = watch(s), x = w.by.get(id), mag = w.mags[id], n = q.peopleIn(s, id), bits = roomLines(w, c).filter((l) => l.bold || /WORKS|DESTROYED|SMOKE/.test(l.t)).map((l) => l.t.charAt(0) + l.t.slice(1).toLowerCase()), next = w.catches.get(id);
+      const people = n ? `${n} ${n === 1 ? 'person' : 'people'} in there` : 'Nobody in there', air = c.air < 0.6 ? `, air ${pct(c.air)}` : '';
+      if (!bits.length) return [nameOf(s, r), next ? `Catches fire in about ${mmss(next.t)}` : `Nothing wrong. ${people}${air}`, `Without it: ${lower(q.lossOf[id] ?? 'nothing')}`];
+      return [nameOf(s, r), bits.join(', '), `${x && !mag ? x.text + '. ' : ''}${people}${air}`];
+    }
+    case 'door': { const d = s.doors.find((x) => x.id === r.id)!, cut = d.state === 'sealed' ? null : q.sealCheck(s, d.id); return [nameOf(s, r), d.state === 'open' ? 'Open' : d.state === 'shut' ? 'Shut. People can pass' : 'Sealed. Nobody passes', cut ? cut.text : '']; }
+    case 'team': { const t = s.teams.find((x) => x.id === r.id)!, now = q.teamNow(s, t); return [`${t.callsign}  ${t.lead.name}`, `${teamDoing(s, t)}. ${now.why}`, teamShape(t)]; }
     case 'mount': { const m = s.mounts.find((x) => x.id === r.id)!; return [nameOf(s, r), m.why?.text ?? (m.ready > 0 ? `${Math.round(m.ready)} ready` : 'Empty')]; }
     case 'tasking': { const t = s.taskings.find((x) => x.id === r.id); return t ? [t.title, t.brief] : []; }
     default: return [nameOf(s, r)];

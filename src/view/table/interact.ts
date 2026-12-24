@@ -6,6 +6,8 @@ import type { Game, LayerId } from '../../game/game.ts';
 import type { HelmSample, MovePreview } from '../../sim/queries.ts';
 import type { SheetPointer } from '../contracts.ts';
 import { cue } from '../ui/cue.ts';
+import type { TeamPreview } from '../../sim/systems/crew/api.ts';
+import { roomName, watch } from './damage.ts';
 import { actionsFor, freeSpots, mainAction, nameOf } from './actions.ts';
 import { clamp, kn, mmss, onStrip, sameRef, STRIP_LEN, STRIP_N, STRIP_U } from './ctx.ts';
 import type { Placed } from './draw/drones.ts';
@@ -26,7 +28,7 @@ export interface Drag {
   /** Pointer to object centre at pick-up, so the airframe does not jump under the finger. */
   gx: number; gy: number; since: number;
   target: DropTarget | null; preview: MovePreview | null; chip: Chip | null;
-  via: LiftId | null;
+  via: LiftId | null; crew?: TeamPreview | null;
 }
 export interface Chart { toWorld(px: number, py: number): Vec2; toSheet(wx: number, wy: number): Vec2; rect: { x: number; y: number; w: number; h: number }; scale: number }
 
@@ -147,6 +149,7 @@ export class Interact {
       return best;
     }
     const layer = this.game.ui.layer, deck = this.deckAt(x, y, 14);
+    if (layer !== 'comps' && layer !== 'sea') { const m = this.below.find((r) => inRect(r, x, y)); if (m) return { kind: 'comp', id: m.id }; for (const t of this.s.teams) if (t.trapped || ['firefight', 'patch', 'fix', 'treat', 'clear'].includes(t.task.kind)) { const p = this.teamAt(t.id); if (p && Math.hypot(p.x - x, p.y - y) < 12) return { kind: 'team', id: t.id }; } }
     if (layer === 'comps') {
       for (const t of this.s.teams) { const p = this.teamAt(t.id); if (p && Math.hypot(p.x - x, p.y - y) < (this.touch ? 22 : 12)) return { kind: 'team', id: t.id }; }
       if (deck) for (const d of DOORS) { const [lx, ly] = [d.x, d.y], lv = this.doorLevels(d.a, d.b); if (lv.includes(deck.level) && Math.hypot(deck.x - lx, deck.y - ly) * this.V[deck.level].s < (this.touch ? 18 : 9) && d.id !== 'FD1-FD2' && d.id !== 'FD2-FD3') return { kind: 'door', id: d.id }; }
@@ -154,7 +157,7 @@ export class Interact {
     const id = this.droneAt(x, y); if (id !== null) return { kind: 'drone', id };
     if (!deck) return null; const { level: l, x: sx, y: sy } = deck;
     if (l < 2) for (const k of Object.keys(LIFTS) as LiftId[]) { const g = LIFTS[k]; if (Math.abs(sx - g.x) < g.l / 2 + 0.5 && Math.abs(sy - g.y) < g.w / 2 + 0.5) return { kind: 'lift', id: k }; }
-    if (layer === 'comps' && l > 0) { for (const c of COMPS) if (c.level === l && sx >= c.x0 && sx < c.x1 && sy >= c.y0 && sy < c.y1) return { kind: 'comp', id: c.id }; return null; }
+    if (layer === 'comps' && (l > 0 || watch(this.s).list.some((t) => t.comp.startsWith('FD')))) { for (const c of COMPS) if (c.level === l && sx >= c.x0 && sx < c.x1 && sy >= c.y0 && sy < c.y1) return { kind: 'comp', id: c.id }; return null; }
     if (l === 0) {
       for (const k of ['C1', 'C2'] as const) { const g = CATS[k]; if (sx > g.from.x - 5 && sx < g.to.x && Math.abs(sy - g.from.y) < 4) return { kind: 'cat', id: k }; }
       const rx = sx - STRIP.from.x, ry = sy - STRIP.from.y, al = rx * STRIP_U.x + ry * STRIP_U.y, off = rx * STRIP_N.x + ry * STRIP_N.y; if (al > 0 && al < STRIP_LEN && Math.abs(off) < STRIP.width / 2) return { kind: 'strip', id: 'strip' };
@@ -162,7 +165,22 @@ export class Interact {
     const sp = this.spotNear(l as 0 | 1, sx, sy, 6); return sp ? { kind: 'spot', id: sp } : null;
   }
   doorLevels(a: string, b: string): number[] { return [a, b].map((id) => COMPS.find((c) => c.id === id)!.level); }
-  teamAt(id: number): Vec2 | null { const t = this.s.teams.find((x) => x.id === id); if (!t) return null; const l = COMPS.find((c) => c.id === t.comp)?.level ?? 1, v = this.V[l]; return this.levelShown(l) ? { x: v.x + t.pose.x * v.s, y: v.y + t.pose.y * v.s } : null; }
+  /** Marks on the deck plan for trouble further down. A click goes there. */
+  below: { id: string; x: number; y: number; w: number; h: number }[] = [];
+  private crewPos = new Map<number, Vec2>(); private crewScale = '';
+  teamAt(id: number): Vec2 | null { return this.crewPos.get(id) ?? null; }
+  crewIn(comp: string): number { let n = 0; for (const t of this.s.teams) if (t.comp === comp && !t.route.length) n++; return n; }
+  /** Teams at work below stand in a row at the foot of the room, so its words stay free. Elsewhere they are where they are. */
+  private placeTeams(): void {
+    const s = this.s, want: { id: number; x: number; y: number; free: boolean }[] = [], scale = `${this.game.ui.layer}/${this.V[0].s}/${this.V[2].y}`, jump = scale !== this.crewScale || this.game.settings.reducedMotion; this.crewScale = scale;
+    for (const t of s.teams) {
+      const c = COMPS.find((x) => x.id === t.comp)!, v = this.V[c.level]; if (!this.levelShown(c.level) || !t.members.some((m) => m.state !== 'dead')) { this.crewPos.delete(t.id); continue; }
+      if (c.level === 2 && !t.route.length) { const all = s.teams.filter((x) => x.comp === t.comp && !x.route.length), w = (c.x1 - c.x0) * v.s, gap = Math.min(24, (w - 22) / Math.max(1, all.length - 1)); if (all.length === 1 && (c.y1 - c.y0) * v.s < 46) want.push({ id: t.id, x: v.x + c.x1 * v.s - 13, y: v.y + ((c.y0 + c.y1) / 2) * v.s, free: false }); else want.push({ id: t.id, x: v.x + ((c.x0 + c.x1) / 2) * v.s + (all.indexOf(t) - (all.length - 1) / 2) * gap, y: v.y + c.y1 * v.s - 12, free: false }); }
+      else want.push({ id: t.id, x: v.x + t.pose.x * v.s, y: v.y + t.pose.y * v.s, free: true });
+    }
+    for (let k = 0; k < 2; k++) for (const a of want) for (const b of want) { if (a === b || !a.free) continue; const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy); if (d >= 22) continue; const u = d > 0.5 ? { x: dx / d, y: dy / d } : { x: a.id > b.id ? 1 : -1, y: 0 }; a.x += (u.x * (22 - d)) / 2; a.y += (u.y * (22 - d)) / 2; }
+    for (const w of want) { const p = this.crewPos.get(w.id); if (!p || jump || Math.hypot(p.x - w.x, p.y - w.y) > 90) this.crewPos.set(w.id, { x: w.x, y: w.y }); else { p.x += (w.x - p.x) * 0.16; p.y += (w.y - p.y) * 0.16; } }
+  }
   spotPoint(id: string): Vec2 | null { const sp = SPOTS.find((x) => x.id === id); if (!sp) return null; const l = sp.kind === 'lift' ? 0 : sp.level, v = this.V[l]; return this.levelShown(l) ? { x: v.x + sp.x * v.s, y: v.y + sp.y * v.s } : null; }
   private spotNear(level: 0 | 1, x: number, y: number, r: number, big = false): SpotId | null {
     let best: SpotId | null = null, bd = Infinity;
@@ -192,7 +210,11 @@ export class Interact {
         if (this.drag) { this.drop(); return true; }
         if (!p || p.held) return true;
         if (p.button === 2) { if (p.ref) this.obvious(p.ref); return true; }
-        if (p.button === 0) { this.select(p.ref, p.shift || e.shift); if (p.ref) cue('select'); }
+        if (p.button === 0) {
+          this.select(p.ref, p.shift || e.shift); if (p.ref) cue('select');
+          // A door has nothing to look at, only things to do. A mark for trouble below leads there.
+          if (p.ref?.kind === 'door') this.menu = { ref: p.ref, x: e.x, y: e.y }; else if (p.ref?.kind === 'comp' && ui.layer !== 'comps') this.setLayer('comps');
+        }
         return true;
       }
       case 'double': { const r = this.pick(e.x, e.y); if (r?.kind === 'lift') { this.obvious(r); return true; } if (r) { this.select(r); ui.selection = [r]; this.game.ui.hover = r; cue('open'); this.onOpen(r); } return true; }
@@ -218,7 +240,7 @@ export class Interact {
 
   /** Panels start drags too: a row in the landing stack is the same airframe. */
   dragFrom(kind: 'drone' | 'team' | 'mount', id: number | string, x: number, y: number): void {
-    const n = Number(id); this.press = null; this.x = x; this.y = y;
+    const n = Number(id); this.press = null; if (kind === 'team') this.setLayer('comps'); this.x = x; this.y = y;
     this.drag = { kind, ids: kind === 'mount' ? [] : [n], mount: kind === 'mount' ? String(id) : null, x, y, x0: x, y0: y, gx: 0, gy: 0, since: this.now, target: null, preview: null, chip: null, via: null }; if (kind !== 'mount') this.select({ kind, id: n }); this.legal.clear(); this.legalRev = -1; cue('lift');
   }
   private startDrag(p: { ref: Ref | null; x: number; y: number }): void {
@@ -239,7 +261,11 @@ export class Interact {
     for (const f of this.drops) { const t = f(x, y); if (t) return t; }
     const d = this.drag!, first = d.kind === 'drone' ? findDrone(this.s, d.ids[0]!) : null;
     const ch = this.overChart(x, y); if (ch) { const w = ch.toWorld(x, y), c = this.contactAt(ch, x, y, 20); return { kind: 'sea', x: w.x, y: w.y, contact: c?.id ?? null }; }
-    if (d.kind === 'team') { const id = this.droneAt(x, y); if (id !== null) return { kind: 'drone', id }; const k = this.deckAt(x, y); if (!k) return null; const c = COMPS.find((m) => m.level === k.level && k.x >= m.x0 && k.x < m.x1 && k.y >= m.y0 && k.y < m.y1); return c ? { kind: 'comp', id: c.id } : null; }
+    if (d.kind === 'team') {
+      const id = this.droneAt(x, y), k = this.deckAt(x, y), c = k && COMPS.find((m) => m.level === k.level && k.x >= m.x0 && k.x < m.x1 && k.y >= m.y0 && k.y < m.y1), st = c && this.s.comps.find((m) => m.id === c.id);
+      // A fire under a parked airframe is what the team is wanted for, not the airframe.
+      if (id !== null && !(st && (st.fire > 0.01 || st.breach > 0))) return { kind: 'drone', id }; return c ? { kind: 'comp', id: c.id } : null;
+    }
     if (d.kind !== 'drone' || !first) return null;
     for (const z of ZONES) { const v = this.V[z.level], zx = v.x + z.x * v.s, zy = v.y + z.y * v.s + z.dy; if (this.levelShown(z.level) && Math.abs(x - zx) < 44 && Math.abs(y - zy) < 10) return { kind: 'zone', id: z.id, spots: z.spots }; }
     const k = this.deckAt(x, y, 24); if (!k || k.level === 2) return null; const lv = k.level as 0 | 1;
@@ -270,7 +296,7 @@ export class Interact {
     d.target = t; if (!t && d.kind === 'drone') d.chip = this.nowhere(d); if (JSON.stringify(t) !== was) { this.asked = 0; this.assess(); if (t && t.kind !== 'sea') cue('snap'); } else if (t?.kind === 'sea') this.assess();
   }
   private assess(): void {
-    const d = this.drag; if (!d) return; d.preview = null; d.chip = null; this.asked = this.now; const t = d.target; if (!t) { if (d.kind === 'drone') d.chip = this.nowhere(d); return; }
+    const d = this.drag; if (!d) return; d.preview = null; d.chip = null; d.crew = null; this.asked = this.now; const t = d.target; if (!t) { if (d.kind === 'drone') d.chip = this.nowhere(d); return; }
     if (d.kind === 'team') { d.chip = this.teamChip(d.ids[0]!, t); return; }
     if (d.kind === 'mount') { d.chip = t.kind === 'sea' && t.contact !== null ? { text: `Aim at ${nameOf(this.s, { kind: 'contact', id: t.contact })}`, tone: 'ok', refs: [] } : null; return; }
     const a = findDrone(this.s, d.ids[0]!); if (!a) return;
@@ -297,8 +323,10 @@ export class Interact {
     return { text: lead + (p.foulsStrip ? ', crosses the strip' : ''), tone: p.foulsStrip && s.deck.stack.length ? 'risk' : 'ok', refs: [] };
   }
   private teamChip(id: number, t: DropTarget): Chip | null {
-    const task = this.teamTask(id, t); if (!task) return null; const name = t.kind === 'comp' ? COMPS.find((c) => c.id === t.id)!.name : t.kind === 'drone' ? findDrone(this.s, t.id)?.tail : t.kind === 'mount' ? nameOf(this.s, { kind: 'mount', id: t.id }) : '';
-    const verb: Record<string, string> = { firefight: 'Fight the fire in', patch: 'Patch the hole in', fix: 'Repair', treat: 'Treat the hurt in', man: 'Man', service: 'Work on', clear: 'Clear away', reload: 'Reload', handle: 'Handle aircraft on', rest: 'Rest in', standby: 'Stand by in' }; return { text: `${verb[task.kind] ?? 'Go to'} ${name}`, tone: 'ok', refs: [] };
+    const task = this.teamTask(id, t), team = this.s.teams.find((x) => x.id === id); if (!task || !team) return null; const p = q.teamPreview(this.s, id, task); this.drag!.crew = p; if (!p.ok) return { text: p.why?.text ?? 'Not possible', tone: 'no', refs: p.why?.refs ?? [] };
+    const name = t.kind === 'comp' ? roomName(t.id) : t.kind === 'drone' ? findDrone(this.s, t.id)?.tail ?? '' : t.kind === 'mount' ? nameOf(this.s, { kind: 'mount', id: t.id }) : '';
+    const verb: Record<string, string> = { firefight: 'Fight the fire in', patch: 'Patch the hole in', fix: 'Repair', treat: 'Help the hurt in', man: 'Man', service: 'Work on', clear: 'Clear away', reload: 'Reload', handle: 'Handle aircraft on', rest: 'Rest in', standby: 'Stand by in' };
+    return { text: `${verb[task.kind] ?? 'Go to'} ${name}, ${p.seconds > 0.5 ? `there in ${mmss(p.seconds)}` : 'here already'}. ${p.warn[0]?.text ?? p.effect}`, tone: p.warn.length ? 'risk' : 'ok', refs: p.warn[0]?.refs ?? [] };
   }
   teamTask(id: number, t: DropTarget): import('../../sim/index.ts').CrewTask | null {
     const team = this.s.teams.find((x) => x.id === id); if (!team) return null;
@@ -306,7 +334,7 @@ export class Interact {
     if (t.kind === 'mount') return { kind: 'reload', mount: t.id };
     if (t.kind !== 'comp') return null; const c = this.s.comps.find((x) => x.id === t.id), hurt = this.s.teams.some((x) => x.comp === t.id && x.members.some((m) => m.state === 'hurt'));
     if (team.kind === 'medical' && hurt) return { kind: 'treat', comp: t.id };
-    if (c && c.fire > 0.01) return { kind: 'firefight', comp: t.id }; if (c && c.breach > 0) return { kind: 'patch', comp: t.id }; if (c && c.health < 0.98) return { kind: 'fix', comp: t.id };
+    if (c && c.fire > 0.01 && !(c.breach > 0 && team.kind === 'repair' && this.s.teams.some((x) => x !== team && x.task.kind === 'firefight' && x.task.comp === t.id))) return { kind: 'firefight', comp: t.id }; if (c && c.breach > 0) return { kind: 'patch', comp: t.id }; if (c && c.health < 0.98) return { kind: 'fix', comp: t.id };
     if (team.kind === 'deck' && (t.id.startsWith('FD') || t.id.startsWith('HG'))) return { kind: 'handle', level: t.id.startsWith('FD') ? 0 : 1 }; if (t.id === 'QTR') return { kind: 'rest' };
     return { kind: 'man', comp: t.id };
   }
@@ -339,7 +367,7 @@ export class Interact {
   // ---- every frame -----------------------------------------------------------------------------
 
   tick(now: number): void {
-    this.now = now; const g = this.game, ui = g.ui, s = this.s;
+    this.now = now; const g = this.game, ui = g.ui, s = this.s; this.placeTeams();
     ui.selection = ui.selection.filter((r) => this.alive(r)); if (ui.hover && !this.alive(ui.hover)) ui.hover = null;
     const p = this.press;
     if (p && !p.held && !this.drag && now - p.t > (this.touch ? HOLD_TOUCH : HOLD) && (p.button === 2 || this.touch) && p.ref) { p.held = true; this.select(p.ref); this.menu = { ref: p.ref, x: p.x, y: p.y }; cue('open'); }
@@ -352,7 +380,7 @@ export class Interact {
         for (const id of d.ids) if (!findDrone(s, id) || findDrone(s, id)!.place.kind === 'gone') { this.cancelDrag(); return; }
         if (this.pinAt && now - this.pinAt.t > PIN && d.via !== this.pinAt.lift) { d.via = this.pinAt.lift; cue('snap'); }
         if (now - this.asked > 0.25) this.assess(); this.legalStep(d);
-      }
+      } else if (d.kind === 'team' && now - this.asked > 0.25) this.assess();
     }
     // Orders given while paused start one after another when time runs again, so each can be seen to take.
     if (this.wasPaused && !g.paused) { let i = 0; for (const id of this.queued.keys()) this.queued.set(id, now + 0.08 * ++i); }

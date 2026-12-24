@@ -8,6 +8,7 @@ import { missionFor, type Drag } from '../interact.ts';
 import { toSheet } from '../layout.ts';
 import { drawAirframe } from '../silhouettes.ts';
 import { C } from '../theme.ts';
+import { crewInHand } from './comps.ts';
 import { route } from './deck.ts';
 import { blocker, ghost } from './drones.ts';
 
@@ -21,7 +22,7 @@ function landing(c: Ctx, a: Drone, d: Drag): SpotId | null {
 
 export function hand(c: Ctx): void {
   const { b, act, s } = c, d = act.drag; if (!d || d.kind === 'pan') { held.on = false; return; } b.lum = 1;
-  if (d.kind !== 'drone') { if (d.kind === 'mount' && d.target?.kind !== 'sea') b.ring(d.x, d.y, 12, 1.5, C.select, 0.8); else { b.disc(d.x, d.y, 10, C.ground); b.ring(d.x, d.y, 10, 2, C.select); b.disc(d.x, d.y, 3, C.select); } return; }
+  if (d.kind !== 'drone') { if (d.kind === 'team') crewInHand(c, d.ids[0]!); else if (d.kind === 'mount' && d.target?.kind !== 'sea') b.ring(d.x, d.y, 12, 1.5, C.select, 0.8); else { b.disc(d.x, d.y, 10, C.ground); b.ring(d.x, d.y, 10, 2, C.select); b.disc(d.x, d.y, 3, C.select); } return; }
   const a = findDrone(s, d.ids[0]!); if (!a) return; const t = d.target, tone = d.chip?.tone, bad = tone === 'no', up = airborne(a), spot = landing(c, a, d), chart = act.overChart(d.x, d.y);
   const from = act.placed.get(a.id)?.[0]; let wx = d.x + d.gx, wy = d.y + d.gy, wh = a.pose.h, ws = held.on ? held.s : from?.s ?? 5; const deck = act.deckAt(d.x, d.y, 30);
 
