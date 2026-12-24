@@ -2,11 +2,12 @@
 import { convexOverlap, placePoly, pointInPoly } from '../../core/geom.ts';
 import { emit, reason, report } from '../../core/log.ts';
 import { approach, clamp } from '../../core/math.ts';
-import { DT, frameOf, onBoard, spotDef } from '../../core/state.ts';
+import { DT, frameOf, onBoard, spotDef, systemHealth } from '../../core/state.ts';
 import type { Loadout } from '../../data/airframes.ts';
 import { CHARGE, FAST_WEAR, FOLDED_CHARGE, NO_LIVE_CHARGE, QUEUE, TOW, WORK } from '../../data/deck.ts';
 import { BULKHEADS, LIFTS } from '../../data/layout.ts';
 import type { Drone, DroneJob, LiftId, OrderSource, Reason, Ref, SimState, SpotId } from '../../types.ts';
+import { crewWork } from '../crew/api.ts';
 import { corridorMeets, setPlace } from './api.ts';
 import { DECK_POLY, HANGAR_POLY, ISLAND_POLY, liftPoly, nearestEdge } from './grid.ts';
 import { hasCorridor, hull } from './obstacles.ts';
@@ -19,8 +20,8 @@ export const standsOn = (d: Drone): SpotId | null => (d.place.kind === 'spot' ? 
 /** An order from the player takes the drone away from the rules. Any other source is remembered as the cause. */
 export function took(d: Drone, src: OrderSource): void { if (src.by === 'player') { d.manual = true; d.manualUntil = 0; d.cause = null; } else d.cause = src; }
 
-/** How fast the deck teams work, 1 is normal. The crew system will decide this. */
-export function workRate(_s: SimState, _kind: DroneJob['kind'] | 'wreck'): number { return 1; }
+/** How fast the teams work, 1 is normal. Fewer or tired people are slower, a team sent to this drone helps. */
+export function workRate(s: SimState, kind: DroneJob['kind'] | 'wreck', drone = 0): number { return crewWork(s, kind, drone); }
 
 // ---------------------------------------------------------------- charging
 
@@ -56,10 +57,10 @@ export function shareCharge(on: readonly Pick<Drone, 'type' | 'charge'>[], notch
 /** Share out the charging bus and let it flow. */
 export function chargeAll(s: SimState): void {
   const on = s.drones.filter((d) => d.charge > 0).sort((a, b) => a.chargeAt - b.chargeAt || a.id - b.id); if (!on.length) return;
-  const got = shareCharge(on, s.power.got.charging);
+  const got = shareCharge(on, s.power.got.charging), works = systemHealth(s, 'chargers');
   on.forEach((d, i) => {
     const no = chargeRefusal(d); if (no && no.code !== 'full') { setCharge(s, d, 0); if (no.code === 'armed') report(s, 'warn', 'Deck', `${d.tail} is armed, charging stopped.`, { ref: me(d) }); return; }
-    d.chargeRate = chargeSpeed(d, got[i]!); const add = Math.min(1 - d.battery, d.chargeRate * DT); d.battery += add;
+    d.chargeRate = chargeSpeed(d, got[i]!) * works; const add = Math.min(1 - d.battery, d.chargeRate * DT); d.battery += add;
     if (got[i]! > CHARGE[d.type].slow) d.wear = Math.min(1, d.wear + add * FAST_WEAR);
     if (d.battery < 1 - 1e-9) return;
     d.battery = 1; setCharge(s, d, 0); emit(s, 'chargeDone', me(d), d.pose); report(s, 'info', 'Deck', `${d.tail} charged.`, { ref: me(d) });
@@ -79,7 +80,7 @@ export function beginJob(s: SimState, d: Drone, kind: DroneJob['kind'], loadout:
 }
 export function workOn(s: SimState, d: Drone): void {
   const j = d.job; if (!j) return;
-  const left = j.need - j.progress, by = Math.min(left, DT * workRate(s, j.kind)); j.progress += by;
+  const left = j.need - j.progress, by = Math.min(left, DT * workRate(s, j.kind, d.id)); j.progress += by;
   // Repairs count as they go, so stopping half way keeps what was done.
   if (j.kind === 'repair' && left > 0) d.hull = Math.min(1, d.hull + (1 - d.hull) * by / left);
   if (j.progress < j.need - 1e-6) return;
@@ -132,7 +133,7 @@ export function tidy(s: SimState): void {
   for (const d of s.drones) {
     if (d.place.kind === 'wreck') {
       d.job = null; if (d.charge) setCharge(s, d, 0); if (d.phase !== 'none') continue;
-      d.place.clear = clamp(d.place.clear + DT * workRate(s, 'wreck'), 0, WORK.wreck);
+      d.place.clear = clamp(d.place.clear + DT * workRate(s, 'wreck', d.id), 0, WORK.wreck);
       if (d.place.clear >= WORK.wreck - 1e-6) { setPlace(s, d, { kind: 'gone', how: 'Wreck cleared away', at: s.time }); report(s, 'info', 'Deck', `The wreck of ${d.tail} is cleared away.`, { ref: me(d) }); }
       continue;
     }

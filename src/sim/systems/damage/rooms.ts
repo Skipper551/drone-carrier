@@ -59,7 +59,7 @@ export function advanceRooms(r: Room[], c: Conditions, dt: number, from: number[
     const hot = A.heat - B.heat;
     if (hot !== 0) {
       const k = l.wall * HEAT.wall + l.deck * (hot > 0 ? HEAT.down : HEAT.up) + (state === 0 ? HEAT.door * (up && hot > 0 ? 0.3 : 1) : 0), q = k * hot * dt;
-      dH[l.a]! -= q * 0.4 * SLOW[l.a]!; dH[l.b]! += q * SLOW[l.b]!; if (hot < 0) { dH[l.a]! -= q * 0.6 * SLOW[l.a]!; dH[l.b]! -= q * 0.6 * SLOW[l.b]!; }
+      dH[l.a]! -= q * (hot > 0 ? HEAT.loss : 1) * SLOW[l.a]!; dH[l.b]! += q * (hot > 0 ? 1 : HEAT.loss) * SLOW[l.b]!;
       const into = hot > 0 ? l.b : l.a, much = Math.abs(q); if (much > best[into]!) { best[into] = much; if (from) from[into] = hot > 0 ? l.a : l.b; }
     }
     if (l.door < 0) continue;

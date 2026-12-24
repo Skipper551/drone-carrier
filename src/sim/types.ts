@@ -383,6 +383,8 @@ export interface DamageState {
   hits: number;
   /** The ship is lost and this is how it ends. */
   doom: { at: number; title: string; because: number | null } | null;
+  /** When each warning was last given, so nobody says the same thing twice. */
+  told: Record<string, number>;
 }
 
 // ---------------------------------------------------------------- weapons

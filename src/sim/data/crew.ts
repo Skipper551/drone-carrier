@@ -5,7 +5,7 @@ export interface TeamDef { id: number; kind: TeamKind; callsign: string; size: n
 const t = (id: number, kind: TeamKind, callsign: string, size: number, home: string, post: CrewTask = { kind: 'standby' }): TeamDef => ({ id, kind, callsign, size, home, post });
 export const TEAMS: TeamDef[] = [
   t(1, 'deck', 'Deck 1', 6, 'FD2', { kind: 'handle', level: 0 }), t(2, 'deck', 'Deck 2', 6, 'FD3', { kind: 'handle', level: 0 }), t(3, 'deck', 'Deck 3', 6, 'HG2', { kind: 'handle', level: 1 }),
-  t(4, 'repair', 'Repair 1', 5, 'WKS'), t(5, 'repair', 'Repair 2', 5, 'LIF'), t(6, 'repair', 'Repair 3', 5, 'QTR'),
+  t(4, 'repair', 'Repair 1', 5, 'WKS'), t(5, 'repair', 'Repair 2', 5, 'HG2'), t(6, 'repair', 'Repair 3', 5, 'QTR'),
   t(7, 'engineering', 'Engineers 1', 5, 'RCT', { kind: 'man', comp: 'RCT' }), t(8, 'engineering', 'Engineers 2', 5, 'PMP', { kind: 'man', comp: 'PMP' }),
   t(9, 'medical', 'Medics 1', 4, 'SCK', { kind: 'man', comp: 'SCK' }), t(10, 'medical', 'Medics 2', 4, 'SCK', { kind: 'man', comp: 'SCK' }),
   t(11, 'operations', 'Ops 1', 5, 'OPS', { kind: 'man', comp: 'OPS' }), t(12, 'operations', 'Ops 2', 4, 'OPS', { kind: 'man', comp: 'OPS' }),
@@ -34,11 +34,11 @@ export const SKILL: Record<'firefight' | 'patch' | 'fix' | 'treat', Record<TeamK
   treat: { medical: 1, repair: 0.35, deck: 0.35, engineering: 0.35, operations: 0.35 },
 };
 /** Share of smoke and heat that gets through what they wear. */
-export const GEAR: Record<TeamKind, number> = { repair: 0.35, deck: 0.7, engineering: 0.6, medical: 0.8, operations: 1 };
+export const GEAR: Record<TeamKind, number> = { repair: 0.35, deck: 0.7, engineering: 0.6, medical: 0.5, operations: 1 };
 
 export const WORKING = {
   /** Fire put out per second by a full, fresh, trained team. */
-  hose: 0.0085,
+  hose: 0.0081,
   /** Hole closed per second. */
   patch: 0.00013,
   /** Machinery repaired per second, and deck gear and robots. */
@@ -66,7 +66,7 @@ export const TIRED = {
 
 export const HURT = {
   /** Chance per person and second in a full fire (goes with the cube), in full smoke above `smokeFrom`, under water. */
-  fire: 0.006, smoke: 0.0024, smokeFrom: 0.45, water: 0.03, waterFrom: 0.85, faint: 0.03,
+  fire: 0.006, smoke: 0.0013, smokeFrom: 0.45, water: 0.03, waterFrom: 0.85, faint: 0.03,
   /** Seconds a wounded one has, from and to. Fire, smoke and water around them take them faster. */
   bleed: [200, 330] as const, fireBleed: 5, smokeBleed: 1.2, waterBleed: 8,
   /** Seconds to get one onto a stretcher, and seconds in bed with a medical team at hand. */

@@ -67,7 +67,7 @@ export function createState(def: ScenarioDef, seed: number): SimState {
     },
     drones: [], comps: COMPS.map((c) => ({ id: c.id, fire: 0, smoke: 0, water: 0, heat: 0, breach: 0, health: 1, flooding: false, air: 1, worst: 1, seat: { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }, because: null })),
     doors: DOORS.map((d) => ({ id: d.id, state: 'open', cause: null })), teams: makeTeams(seed),
-    damage: { ballast: { port: 0, starboard: 0, fill: 'none' }, pumps: 1, sunk: 0, hits: 0, doom: null }, crewAuto: true,
+    damage: { ballast: { port: 0, starboard: 0, fill: 'none' }, pumps: 1, sunk: 0, hits: 0, doom: null, told: {} }, crewAuto: true,
     mounts: MOUNTS.map((m) => ({ id: m.id, kind: m.kind, mode: 'hold', health: 1, ready: 0, reload: 0, heat: 0, aim: m.arc, paim: m.arc, elev: 0, targets: [], burst: null, request: null, firing: false, reloadTeam: null, why: null, cause: null })),
     magazines: [{ id: 'magFwd', stores: {}, flooding: 0, danger: 0 }, { id: 'magAft', stores: {}, flooding: 0, danger: 0 }],
     projectiles: [], clouds: [], buoys: [], actors: [], enemy: { seenAt: null, x: 0, y: 0, vx: 0, vy: 0, err: 0, by: null }, contacts: [], contactTruth: {}, taskings: [],

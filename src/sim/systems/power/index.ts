@@ -4,6 +4,7 @@ import { isNumber, no, OK, type Handlers } from '../../core/orders.ts';
 import { DT, systemHealth } from '../../core/state.ts';
 import { BUSES, BUS_NAME, POWER } from '../../data/power.ts';
 import type { BusId, OrderSource, SimState } from '../../types.ts';
+import { crewReactor } from '../crew/api.ts';
 import { allocate, capacitorRate } from './api.ts';
 
 export { spendCapacitor, capReserve, capacitorRate } from './api.ts';
@@ -11,7 +12,7 @@ export { spendCapacitor, capReserve, capacitorRate } from './api.ts';
 /** Notches the reactor can give now. */
 function supply(s: SimState): number {
   const p = s.power, whole = p.reactorMax + (p.push ? POWER.push.notches : 0) - (p.scram > 0 ? POWER.push.scramNotches : 0);
-  return Math.max(0, Math.floor(whole * systemHealth(s, 'reactor') + 1e-9));
+  return Math.max(0, Math.floor(whole * systemHealth(s, 'reactor') * crewReactor(s) + 1e-9));
 }
 
 /** Share out the power again. `cause` is blamed for anything newly cut. Runs inside orders too, so a paused game shows the result at once. */
@@ -40,7 +41,7 @@ export function powerSystem(s: SimState): void {
     report(s, 'bad', 'Engineering', `Reactor scram, too hot. Down ${k.scramNotches} notches for ${k.scramSeconds} seconds.`, { ref: { kind: 'comp', id: 'RCT' } });
   }
   const now = supply(s);
-  share(s, { by: 'auto', why: now < was ? (p.scram > 0 ? 'Reactor scram' : systemHealth(s, 'reactor') < 1 ? 'Reactor damaged' : 'Reactor push ended') : 'Asked for more than the reactor makes' });
+  share(s, { by: 'auto', why: now < was ? (p.scram > 0 ? 'Reactor scram' : systemHealth(s, 'reactor') < 1 ? 'Reactor damaged' : crewReactor(s) < 1 ? 'Nobody watches the reactor' : 'Reactor push ended') : 'Asked for more than the reactor makes' });
   p.capacitor = clamp01(p.capacitor + capacitorRate(s) * DT);
 }
 

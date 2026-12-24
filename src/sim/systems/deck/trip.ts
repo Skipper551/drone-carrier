@@ -1,4 +1,5 @@
 /** Working out trips: which way, through which lift, what is in the way and what would fix it. Pure. */
+import { crewTow } from '../crew/api.ts';
 import { reason } from '../../core/log.ts';
 import { cos, sin } from '../../core/math.ts';
 import { findDrone, frameOf, hasSpot, isLift, spotDef } from '../../core/state.ts';
@@ -137,10 +138,10 @@ export interface TripAsk {
   quick?: boolean;
 }
 
-/** Tow speed as a share of normal, for wind and list. */
+/** Tow speed as a share of normal, for wind, list and the people who walk the wings. */
 export function towPace(s: SimState): number {
   const list = Math.abs(s.ship.list) * 57.29577951308232;
-  return (s.ship.wod.speed > TOW.windSlow ? TOW.windFactor : 1) * Math.max(TOW.listMin, 1 - TOW.listLoss * list);
+  return (s.ship.wod.speed > TOW.windSlow ? TOW.windFactor : 1) * Math.max(TOW.listMin, 1 - TOW.listLoss * list) * crewTow(s);
 }
 export const noseOffset = (d: Drone): number => frameOf(d).parked.reduce((a, p) => Math.max(a, p[0]), 0) * 0.62;
 export function nose(d: Drone): Vec2 { const k = noseOffset(d); return { x: d.pose.x + cos(d.pose.h) * k, y: d.pose.y + sin(d.pose.h) * k }; }

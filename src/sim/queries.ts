@@ -28,3 +28,6 @@ export { previewMove, routeOf, footprint, occupantOf, sweepRadius, stripFoul, la
 export { launchCheck, landCheck, launchLimits, landLimits, minutesLeft, marginSeconds, secondsToTouch, nextFinalIn, launchCost, linkRange } from './systems/flight/api.ts';
 export { previewHelm, steadyWind } from './systems/ship/api.ts';
 export { powerAfter, maxSpeedFor, notchesForSpeed } from './systems/power/api.ts';
+export { crewRates, crewSensors, crewReload, bridgeDark, teamPreview, teamNow, teamsNow, trappedNow, sealCheck, headcount, peopleIn } from './systems/crew/api.ts';
+export { forecast, troubles, magazineWarning, LOSS as lossOf } from './systems/damage/forecast.ts';
+export { doorRefusal, doorName, counterFloodCheck } from './systems/damage/index.ts';

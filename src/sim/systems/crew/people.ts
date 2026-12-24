@@ -41,18 +41,18 @@ export function wound(s: SimState, t: Team, m: CrewMember, how: string, because:
   m.state = 'hurt'; m.hurtAt = s.time; m.care = 'team'; m.left = HURT.bleed[0] + (HURT.bleed[1] - HURT.bleed[0]) * roll(s.seed, 'crew', t.id * 100 + t.members.indexOf(m), s.tick); bump(s, 'wounded');
   emit(s, 'hurt', { kind: 'team', id: t.id }, t.pose);
   if (!quiet) report(s, 'warn', t.callsign, `${m.name} is hurt. ${how}, ${lower(t.comp)}.`, { ref: { kind: 'team', id: t.id }, because });
-  relead(s, t);
+  relead(t);
 }
 export function kill(s: SimState, t: Team, m: CrewMember, how: string, because: number | null): void {
   if (m.state === 'dead') return; const at = whereIs(s, t, m);
   m.state = 'dead'; m.left = null; m.care = 'team'; if (m.hurtAt === null) m.hurtAt = s.time; bump(s, 'dead');
   emit(s, 'death', { kind: 'team', id: t.id }, t.pose);
   report(s, 'bad', t.callsign, `${m.name} is dead. ${how}, ${lower(at)}.`, { ref: { kind: 'team', id: t.id }, because });
-  relead(s, t);
+  relead(t);
 }
 /** Somebody takes over when the lead is down. A stand-in is not as good. */
-function relead(s: SimState, t: Team): void {
+function relead(t: Team): void {
   const lead = t.members.find((m) => m.name === t.lead.name); if (lead?.state === 'fit') return;
   const next = t.members.find((m) => m.state === 'fit'); if (!next) return;
-  t.lead = { name: next.name, skill: Math.max(0.8, t.lead.skill - 0.06) }; report(s, 'info', t.callsign, `${next.name} takes over ${t.callsign}.`, { ref: { kind: 'team', id: t.id } });
+  t.lead = { name: next.name, skill: Math.max(0.8, t.lead.skill - 0.06) };
 }
