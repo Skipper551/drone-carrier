@@ -3,7 +3,6 @@ import { DEG, KN, PI, approach, approachAngle, clamp01, sin, wrapPi, wrapTau } f
 import { report } from '../../core/log.ts';
 import { gauss } from '../../core/rng.ts';
 import { DT } from '../../core/state.ts';
-import type { ScenarioDef } from '../../data/scenario.ts';
 import type { SimState } from '../../types.ts';
 
 /** Angles in degrees and speeds in knots, as scenario files write them. */
@@ -23,11 +22,6 @@ export function setWeather(s: SimState, change: WeatherChange, over: number): vo
   if (Math.abs(swing) < 15 * DEG && Math.abs(more) < 4) return;
   const how = Math.abs(swing) >= 15 * DEG ? (swing > 0 ? 'Wind veering' : 'Wind backing') : more > 0 ? 'Wind rising' : 'Wind easing';
   report(s, 'warn', 'Bridge', `${how}. It will be ${Math.round(e.windSpeedTarget / KN)} knots from ${compass(e.windFromTarget)}.`, { cause: { by: 'scenario' }, ref: { kind: 'env', id: 'wind' } });
-}
-
-/** For the director: start every change on a scenario's weather timeline that falls due in this step. */
-export function runWeather(s: SimState, timeline: ScenarioDef['weather']): void {
-  for (const w of timeline ?? []) if (s.time >= w.t && s.time - DT < w.t) setWeather(s, w, w.over);
 }
 
 /** Drift towards the targets, gusts, and waves slowly coming round to the wind. */

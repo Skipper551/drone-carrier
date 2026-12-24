@@ -9,7 +9,7 @@ import { driveNow, windOver } from './api.ts';
 import { advance, advanceSwell, restingRoll, seaMotion, swellAt } from './motion.ts';
 import { stepWeather, windNow } from './weather.ts';
 
-export { runWeather, setWeather, type WeatherChange } from './weather.ts';
+export { setWeather, type WeatherChange } from './weather.ts';
 
 /** Weather, then the ship's answer to helm, engines and sea, then the wind over her deck. */
 export function shipSystem(s: SimState): void {

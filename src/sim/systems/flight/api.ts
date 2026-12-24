@@ -1,18 +1,23 @@
-import type { Drone, DroneTypeId, SimState } from '../../types.ts';
+/** What other systems, previews and bots may ask of the flight system. */
+import { findDrone } from '../../core/state.ts';
+import { reason } from '../../core/log.ts';
+import { FLIGHT, type Limits } from '../../data/flight.ts';
+import type { DroneTypeId, SimState } from '../../types.ts';
 import type { Check } from '../../queries.ts';
+import { checkLaunch, type From } from './launch.ts';
 
-const FINE: Check = { odds: { good: 1, bolter: 0, hard: 0, crash: 0 }, factors: [], blocked: [] };
+export type { Limits };
+export { landCheck, launchCost } from './odds.ts';
+export { minutesLeft, marginSeconds } from './energy.ts';
+export { nextFinalIn, secondsToTouch } from './eta.ts';
+export { linkRange } from './link.ts';
 
 /** Needs and limits for an airframe, m/s and radians. */
-export interface Limits { head: number; cross: number; pitch: number }
-export function launchLimits(_type: DroneTypeId): Limits { return { head: 8, cross: 5, pitch: 0.035 }; }
-export function landLimits(_type: DroneTypeId): Limits { return { head: 8, cross: 5, pitch: 0.035 }; }
+export function launchLimits(type: DroneTypeId): Limits { return FLIGHT[type].launch; }
+export function landLimits(type: DroneTypeId): Limits { return FLIGHT[type].land; }
 
-/** `at` asks about another course and speed instead of now. */
-export function launchCheck(_s: SimState, _drone: number, _from: 'C1' | 'C2' | 'PAD', _at?: { heading: number; speed: number }): Check { return FINE; }
-export function landCheck(_s: SimState, _drone: number, _at?: { heading: number; speed: number }): Check { return FINE; }
-
-/** Minutes of battery left at the present rate of use. */
-export function minutesLeft(_s: SimState, d: Drone): number { return d.battery * 10; }
-/** Seconds of flying to spare after getting home and landing. Negative means it will not make it. */
-export function marginSeconds(_s: SimState, d: Drone): number { return d.battery * 600; }
+/** `at` asks about another course and speed (radians, m/s) instead of now. Numbers in factors are in knots, degrees and percent, as in their text. */
+export function launchCheck(s: SimState, drone: number, from: From, at?: { heading: number; speed: number }): Check {
+  const d = findDrone(s, drone); if (!d) return { odds: { good: 0, bolter: 0, hard: 0, crash: 1 }, factors: [], blocked: [reason('noDrone', 'No such airframe')] };
+  return checkLaunch(s, d, from, at);
+}

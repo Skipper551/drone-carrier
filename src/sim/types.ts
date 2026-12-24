@@ -265,7 +265,7 @@ export interface Drone {
   cookoff: number | null;
   hotUntil: number;
   /** Last or current recovery. */
-  landing: { odds: Odds; wire: number; offset: number; factors: Reason[] } | null;
+  landing: { odds: Odds; wire: number; offset: number; factors: Reason[]; hard: boolean } | null;
   waypoint: Vec2 | null;
   bolters: number;
   link: 'good' | 'weak' | 'lost'; linkLostAt: number | null;

@@ -47,6 +47,4 @@ export function previewHelm(s: SimState, heading: number, speed: number): HelmPr
   const settled = Math.min(order.speed, vmax), w = steadyWind(s, heading, settled);
   return { samples, steady: { speed: settled, cat: w.cat, strip: w.strip }, notches: notchesForSpeed(s, order.speed) };
 }
-export interface WeatherChange { windFrom?: number; windSpeed?: number; seaState?: number; rain?: number; fog?: number }
-/** Let the weather drift to new values (degrees, knots, metres) over some seconds. */
-export function setWeather(_s: SimState, _change: WeatherChange, _over: number): void {}
+export { setWeather, type WeatherChange } from './weather.ts';

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { applyOrder, createState, hashState, q, SCENARIOS, step, type ScenarioDef, type SimState } from '../src/sim/index.ts';
 import { DEG, KN, wrapPi } from '../src/sim/core/math.ts';
 import { STRIP_ANGLE, windOver } from '../src/sim/systems/ship/api.ts';
-import { runWeather, setWeather } from '../src/sim/systems/ship/index.ts';
+import { setWeather } from '../src/sim/systems/ship/index.ts';
 
 function sea(over: { kn?: number; heading?: number; windFrom?: number; windSpeed?: number; seaState?: number; propulsion?: number } = {}, seed = 1): SimState {
   const d = JSON.parse(JSON.stringify(SCENARIOS.sandbox)) as ScenarioDef;
@@ -104,8 +104,10 @@ describe('weather', () => {
     run(s, 40); expect(s.env.windFrom / DEG).toBeCloseTo(110, 5); expect(s.env.windSpeed / KN).toBeCloseTo(22, 5); expect(s.reports).toHaveLength(1);
   });
   test('it goes the short way through north', () => { const s = sea({ windFrom: 350, windSpeed: 14 }); setWeather(s, { windFrom: 20 }, 10); run(s, 5); expect(Math.abs(wrapPi(s.env.windFrom - 5 * DEG)) / DEG).toBeLessThan(0.5); });
-  test('a scenario timeline fires each entry once', () => {
-    const s = sea({ windFrom: 0, windSpeed: 10 }); run(s, 12, () => runWeather(s, [{ t: 5, over: 5, windSpeed: 20 }])); expect(s.reports).toHaveLength(1); expect(s.env.windSpeed / KN).toBeCloseTo(20, 5);
+  test('a scenario timeline, run by the director, fires each entry once', () => {
+    const d = JSON.parse(JSON.stringify(SCENARIOS.sandbox)) as ScenarioDef; d.weather = [{ t: 5, over: 5, windSpeed: 24 }]; SCENARIOS['weatherTest'] = { ...d, id: 'weatherTest' };
+    const s = createState(SCENARIOS['weatherTest']!, 1); run(s, 12); delete SCENARIOS['weatherTest'];
+    expect(s.reports.filter((r) => r.from === 'Bridge')).toHaveLength(1); expect(s.env.windSpeed / KN).toBeCloseTo(24, 5);
   });
 });
 
