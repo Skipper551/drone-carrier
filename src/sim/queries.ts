@@ -24,7 +24,7 @@ export interface HelmPreview {
 /** Chances plus what drives them, biggest first. `blocked` = physically impossible right now. */
 export interface Check { odds: import('./types.ts').Odds; factors: Reason[]; blocked: Reason[] }
 
-export { previewMove, routeOf, footprint, occupantOf, sweepRadius, stripFoul, launchLane, nearestFree, spotFree, towPace, wingsOut } from './systems/deck/api.ts';
+export { previewMove, routeOf, footprint, occupantOf, sweepRadius, stripFoul, launchLane, nearestFree, spotFree, towPace, wingsOut, planWhy, spreadRefusal, chargeSpeed, repairSeconds } from './systems/deck/api.ts';
 export { launchCheck, landCheck, launchLimits, landLimits, minutesLeft, marginSeconds, secondsToTouch, nextFinalIn, launchCost, linkRange } from './systems/flight/api.ts';
 export { previewHelm, steadyWind } from './systems/ship/api.ts';
 export { powerAfter, maxSpeedFor, notchesForSpeed } from './systems/power/api.ts';

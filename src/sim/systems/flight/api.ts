@@ -11,6 +11,8 @@ export { landCheck, launchCost } from './odds.ts';
 export { minutesLeft, marginSeconds } from './energy.ts';
 export { nextFinalIn, secondsToTouch } from './eta.ts';
 export { linkRange } from './link.ts';
+export { lose } from './losses.ts';
+export { pickCatapult } from './orders.ts';
 
 /** Needs and limits for an airframe, m/s and radians. */
 export function launchLimits(type: DroneTypeId): Limits { return FLIGHT[type].launch; }

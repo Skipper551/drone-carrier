@@ -27,7 +27,7 @@ function tooRisky(d: Drone, what: string, c: Check, again: Order): OrderResult {
 }
 
 /** Best place to launch from: free and healthy first, then the one whose track is clear, then the nearer one. */
-function pickCatapult(s: SimState, d: Drone): From | null {
+export function pickCatapult(s: SimState, d: Drone): From | null {
   if (AIRFRAMES[d.type].vertical) return 'PAD';
   let best: From | null = null, score = Infinity;
   for (const id of ['C1', 'C2'] as const) {

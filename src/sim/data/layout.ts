@@ -31,7 +31,8 @@ export const CATS = {
 };
 
 export const LIFTS: Record<LiftId, { x: number; y: number; l: number; w: number; big: boolean; name: string }> = {
-  L1: { x: 36, y: 19.6, l: 13, w: 12, big: false, name: 'Lift 1' },
+  // Narrow enough for a scout to open its wings on catapult 2 beside it.
+  L1: { x: 36, y: 19.6, l: 13, w: 11, big: false, name: 'Lift 1' },
   L2: { x: -12, y: 17, l: 18, w: 18, big: true, name: 'Lift 2' },
 };
 

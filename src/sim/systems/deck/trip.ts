@@ -162,7 +162,7 @@ function legSeconds(s: SimState, d: Drone, length: number, botDist: number | nul
   return drive + (length > 0.5 ? length / (TOW.speed * towPace(s)) + 2.5 : 0) + TOW.uncouple;
 }
 
-const busyText = (s: SimState, d: Drone): Reason | null => {
+export const busyText = (s: SimState, d: Drone): Reason | null => {
   if (d.phase === 'launch') return reason('launching', `${d.tail} is about to launch`, [droneRef(d.id)], { fix: { type: 'abortLaunch', drone: d.id } });
   if (d.job) { const left = d.job.need - d.job.progress, what = d.job.kind === 'repair' ? 'under repair' : d.job.kind === 'lash' ? 'being lashed down' : 'being fitted out'; return reason('job', `${d.tail} is ${what}, ${secs(left)} left`, [droneRef(d.id)], { fix: { type: 'cancelJob', drone: d.id } }); }
   return null;

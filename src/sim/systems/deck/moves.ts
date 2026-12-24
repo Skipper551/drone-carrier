@@ -237,7 +237,7 @@ function ride(s: SimState, m: Move, d: Drone): void {
   m.t = 0; const back = m.from && m.from !== m.to && spotFree(s, d, m.from) ? m.from : nearestFree(s, d, (id) => id !== m.to);
   if (!back) return;
   report(s, 'warn', 'Deck', `No way through for ${d.tail}, it goes to ${spotDef(back).name}.`, { cause: auto('no way through'), ref: { kind: 'drone', id: d.id } });
-  m.onward = null; m.to = back; m.source = auto('no way through'); m.tried = -1; s.deck.rev++;
+  d.plan = []; m.onward = null; m.to = back; m.source = auto('no way through'); m.tried = -1; s.deck.rev++;
 }
 
 // ---------------------------------------------------------------- lifts and robots

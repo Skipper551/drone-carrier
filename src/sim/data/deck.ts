@@ -67,9 +67,9 @@ export const WORK = {
   repairFull: 150, repairMin: 20,
   /** Share of wear a workshop visit takes out. */
   wearFixed: 0.6,
+  /** Below this much damage and wear there is nothing to do. */
+  soundHull: 0.995, soundWear: 0.1,
   lash: 20,
   /** Seconds to clear a wreck off the deck. */
   wreck: 40,
 };
-/** Confidence lost for shoving an airframe over the side. */
-export const OVERBOARD_CONFIDENCE = -6;

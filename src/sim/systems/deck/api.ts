@@ -67,9 +67,10 @@ export function launchLane(s: SimState, d: Drone, cat: 'C1' | 'C2'): Reason[] {
   }
   return out;
 }
-function corridorMeets(m: Move, zone: Poly): boolean {
+/** Would the rest of this tow sweep through the zone, with some room to spare? */
+export function corridorMeets(m: Move, zone: Poly, spare = 0): boolean {
   const p = rest(m.legs[m.leg]!.path, m.dist);
-  for (let i = 0; i < Math.max(1, p.length - 1); i++) if (convexOverlap(segPoly(p[i]!, p[Math.min(i + 1, p.length - 1)]!, m.radius, m.radius), zone)) return true;
+  for (let i = 0; i < Math.max(1, p.length - 1); i++) if (convexOverlap(segPoly(p[i]!, p[Math.min(i + 1, p.length - 1)]!, m.radius + spare, m.radius + spare), zone)) return true;
   return false;
 }
 /** A granted tow still has to pass this hangar bulkhead, so it must stay open. */
@@ -126,3 +127,5 @@ export function clearFromStrip(s: SimState, d: Drone): void {
   if (m) startMove(s, d, to, null, why, QUEUE.priority.strip); else newMove(s, d, to, null, why, QUEUE.priority.strip);
 }
 export { wide as wingsOut };
+export { chargeSpeed, repairSeconds, spreadRefusal, workRate } from './work.ts';
+export { planWhy } from './plans.ts';
