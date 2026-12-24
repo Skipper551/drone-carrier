@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run && vite build"
+    "check": "bash scripts/check.sh",
+    "play": "node scripts/play.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
